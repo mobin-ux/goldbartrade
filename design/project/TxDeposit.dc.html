@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>جزئیات تراکنش</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+
+<style>
+@font-face{font-family:'Yekan Bakh';src:url('/_blob/b53b1ad8b915d7e715e69d4afe1dc38c') format('woff2');font-weight:100 950;font-stretch:62.5% 150%;font-style:normal;font-display:swap}
+:root{font-variation-settings:"wdth" 100;--bg-page:#f5f3f0;--bg-surface:#ffffff;--bg-raised:#ffffff;--bg-sunken:#eeebe7;--bg-hover:#eeebe7;--bg-pressed:#e6e2dd;--bg-overlay:rgba(23, 22, 20, 0.5);--text-primary:#27272a;--text-secondary:#53514d;--text-tertiary:#6a6762;--text-disabled:#afaca6;--text-link:#755700;--icon-primary:#27272a;--icon-secondary:#6a6762;--icon-disabled:#afaca6;--border-subtle:#e6e2dd;--border-default:#d2cfc9;--border-control:#87847f;--border-hover:#6a6762;--border-active:#937100;--focus-halo:#f9efd9;--focus-ring:#27272a;--selected-bg:#fcf7ed;--selected-border:#937100;--selected-mark:#27272a;--action-primary:#27272a;--action-primary-hover:#3d3b38;--action-primary-pressed:#53514d;--on-action-primary:#ffffff;--action-buy:#d3b25b;--action-buy-hover:#c39e3c;--action-buy-pressed:#b28d21;--on-action-buy:#27272a;--action-secondary:#ffffff;--action-secondary-hover:#f9f7f5;--action-secondary-border:#d2cfc9;--on-action-secondary:#27272a;--action-tonal:#e6e2dd;--action-tonal-hover:#d2cfc9;--action-danger:#ca3c36;--action-danger-hover:#a42724;--action-danger-pressed:#7e1917;--on-action-danger:#ffffff;--action-danger-soft:#fff2f0;--action-danger-soft-hover:#ffe5df;--on-action-danger-soft:#a42724;--action-disabled:#eeebe7;--on-action-disabled:#afaca6;--brand-gold:#d3b25b;--brand-gold-text:#755700;--brand-gold-bg:#f9efd9;--brand-gold-bg-subtle:#fcf7ed;--brand-gold-border:#f3e0b2;--cash-fg:#475f72;--cash-bg:#e9f1f8;--success-fg:#006f3d;--success-bg:#effbf3;--success-border:#bdf0cd;--success-icon:#168c52;--warning-fg:#953f00;--warning-bg:#fff5ec;--warning-border:#ffd3b1;--warning-icon:#b85600;--danger-fg:#a42724;--danger-bg:#fff2f0;--danger-border:#ffc9bf;--danger-icon:#ca3c36;--info-fg:#1f59ab;--info-bg:#f0f9ff;--info-border:#bfe4ff;--info-icon:#3173d3;--notification:#ca3c36;--price-up:#006f3d;--price-up-bg:#effbf3;--price-down:#a42724;--price-down-bg:#fff2f0;--live:#168c52;--hero-bg:#27272a;--hero-tile:#3d3b38;--hero-border:#53514d;--hero-text:#ffffff;--hero-text-muted:#d2cfc9;--hero-gold:#d3b25b;--hero-cash:#b5cee2;--hero-up:#8ee0ab;--hero-down:#ffa295;--skeleton-base:#eeebe7;--skeleton-shine:#f9f7f5;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;--space-10:40px;--radius-xs:6px;--radius-sm:10px;--radius-md:14px;--radius-lg:20px;--radius-xl:28px;--radius-full:999px;--shadow-xs:0 1px 2px rgba(31, 28, 24, 0.08);--shadow-sm:0 1px 2px rgba(31, 28, 24, 0.06), 0 2px 8px -2px rgba(31, 28, 24, 0.08);--shadow-md:0 2px 4px rgba(31, 28, 24, 0.05), 0 10px 24px -6px rgba(31, 28, 24, 0.16);--shadow-lg:0 4px 8px rgba(31, 28, 24, 0.05), 0 20px 44px -10px rgba(31, 28, 24, 0.22);--shadow-sheet:0 -2px 6px rgba(31, 28, 24, 0.04), 0 -16px 40px -12px rgba(31, 28, 24, 0.20);--ease-standard:cubic-bezier(0.2, 0, 0, 1)}
+
+body{margin:0;background:var(--bg-page)}
+*,*::before,*::after{box-sizing:border-box}
+button,input,select,textarea{font-family:inherit}
+a{color:var(--text-link)}a:hover{color:var(--text-link);text-decoration:underline}
+:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+input::placeholder{color:var(--text-tertiary);opacity:1}
+[data-btn],[data-qa],[data-chip],[data-row]{transition:transform 120ms var(--ease-standard),background-color 120ms var(--ease-standard)}
+[data-btn]:active{transform:scale(.98)}
+[data-btn]:disabled{background:var(--action-disabled)!important;color:var(--on-action-disabled)!important;border-color:var(--action-disabled)!important;cursor:not-allowed;transform:none!important;box-shadow:none!important}
+[data-cash]{transition:transform 120ms var(--ease-standard),box-shadow 120ms var(--ease-standard)}
+[data-cash]:active{transform:scale(.98)}
+[data-qa]:active{transform:scale(.95);background:var(--bg-sunken)!important}
+[data-btn=primary]:active{background:var(--action-primary-pressed)!important}
+[data-btn=gold]:active{background:var(--action-buy-pressed)!important}
+[data-btn=danger]:active{background:var(--action-danger-pressed)!important}
+[data-row]:active,[data-btn=ghost]:active{background:var(--bg-pressed)!important}
+[data-nav]{transition:color 150ms var(--ease-standard)}
+[data-nav-ic]{transition:background-color 150ms var(--ease-standard),transform 120ms var(--ease-standard)}
+[data-nav]:active [data-nav-ic]{transform:scale(.94)}
+@media (hover:hover){
+[data-choice]:hover{border-color:var(--border-hover)!important}
+[data-cash]:hover{box-shadow:inset 0 0 0 1px var(--border-default)}
+[data-btn=primary]:hover{background:var(--action-primary-hover)!important}
+[data-btn=gold]:hover{background:var(--action-buy-hover)!important}
+[data-btn=secondary]:hover{background:var(--action-secondary-hover)!important}
+[data-btn=tonal]:hover{background:var(--action-tonal-hover)!important}
+[data-btn=danger]:hover{background:var(--action-danger-hover)!important}
+[data-btn=danger-soft]:hover{background:var(--action-danger-soft-hover)!important}
+[data-btn=ghost]:hover,[data-row]:hover,[data-qa]:hover{background:var(--bg-hover)!important}
+[data-nav=off]:hover{color:var(--text-secondary)!important}
+[data-nav=off]:hover [data-nav-ic]{background:rgba(39,39,42,.04)}
+[data-field]:hover{border-color:var(--border-hover)!important}
+}
+[data-field]:not([data-err="1"]):focus-within{border-color:var(--border-active)!important;box-shadow:0 0 0 1px var(--border-active),0 0 0 5px var(--focus-halo)}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+[data-choice]{cursor:pointer}
+[data-choice]:has(input:checked){background:var(--bg-surface)!important;border-color:var(--action-primary)!important;box-shadow:inset 0 0 0 1px var(--action-primary)}
+[data-choice="chip"]:has(input:checked){background:var(--action-primary)!important;border-color:var(--action-primary)!important;color:var(--on-action-primary)!important;box-shadow:none}
+[data-choice]:has(input:checked) [data-choice-label]{font-weight:600}
+[data-choice] [data-check]{display:none}
+[data-choice]:has(input:checked) [data-check]{display:block}
+[data-choice]:has(input:disabled){cursor:not-allowed;background:var(--bg-sunken)!important;border-color:var(--border-subtle)!important;color:var(--text-disabled)!important;text-decoration:line-through}
+[data-choice]:has(input:focus-visible),[data-seg]:has(input:focus-visible),[data-switch]:has(input:focus-visible) [data-track]{outline:2px solid var(--focus-ring);outline-offset:2px}
+[data-seg]{cursor:pointer}
+[data-seg]:has(input:checked){background:var(--action-primary)!important;color:var(--on-action-primary)!important;font-weight:700!important}
+[data-switch]{cursor:pointer}
+[data-switch] [data-track]{background:var(--border-control)}
+[data-switch]:has(input:checked) [data-track]{background:var(--selected-mark)}
+[data-switch] [data-knob]{left:21px}
+[data-switch]:has(input:checked) [data-knob]{left:3px}
+[data-track],[data-knob]{transition:all 200ms var(--ease-standard)}
+[data-field] input:focus-visible{outline:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (min-width:481px){[data-app]{border-inline:1px solid var(--border-subtle)}}
+</style>
+</helmet>
+<div dir="rtl" lang="fa" style="min-height:100vh;background:var(--bg-page);display:flex;justify-content:center;font-family:'Yekan Bakh', Tahoma, system-ui, sans-serif;color:var(--text-primary);-webkit-font-smoothing:antialiased">
+<div data-app="1" style="position:relative;width:100%;max-width:480px;min-height:100vh;display:flex;flex-direction:column;background:var(--bg-page)">
+<header style="position:sticky;top:0;z-index:20;height:56px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px;background:var(--bg-page)"><div style="display:flex;align-items:center;gap:4px;min-width:0"><a href="Transactions.dc.html" data-btn="ghost" aria-label="بازگشت" style="position:relative;width:44px;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:transparent;border:none;color:var(--icon-primary);cursor:pointer;flex-shrink:0;text-decoration:none;"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex-shrink:0;" aria-hidden="true"><path d="M5 12h14"></path><path d="M13 6l6 6-6 6"></path></svg></a><h1 style="margin:0;font-size:15px;line-height:24px;font-weight:600;color:var(--text-primary);font-weight:700white-space:nowrap;overflow:hidden;text-overflow:ellipsis">جزئیات تراکنش</h1></div><div style="display:flex;align-items:center;gap:0"></div></header>
+<main style="flex:1;display:flex;flex-direction:column;gap:20px;padding:16px 16px 24px;">
+<div style="display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:16px 4px 4px"><span style="display:inline-flex;align-items:center;gap:6px;color:var(--success-fg);font-size:14px;line-height:22px;font-weight:700"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex-shrink:0;" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12.5 3 3 5-6"></path></svg><span>انجام شد</span></span><h1 style="margin:4px 0 0;font-size:22px;line-height:32px;font-weight:800;color:var(--text-primary)">واریز تومان</h1><span style="display:inline-flex;align-items:baseline;gap:4px;flex-wrap:wrap"><span style="margin:0;font-size:32px;line-height:44px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--text-primary);">۲۰٬۰۰۰٬۰۰۰</span><span style="margin:0;font-size:12px;line-height:18px;font-weight:400;color:var(--text-tertiary);">تومان</span></span></div><div style="background:var(--bg-surface);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:4px;"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px;"><span style="margin:0;font-size:13px;line-height:20px;font-weight:500;color:var(--text-secondary);">روش</span><span style="margin:0;font-size:14px;line-height:24px;font-weight:600;color:var(--text-primary);">کارت به کارت، تأیید رسید</span></div><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px;"><span style="margin:0;font-size:13px;line-height:20px;font-weight:500;color:var(--text-secondary);">کارت</span><span style="margin:0;font-size:14px;line-height:24px;font-weight:600;color:var(--text-primary);">بانک ملت، <span dir="ltr">۶۱۰۴ ۳۳۷۸ •••• ۴۲۱۸</span></span></div><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px;"><span style="margin:0;font-size:13px;line-height:20px;font-weight:500;color:var(--text-secondary);">شماره پیگیری بانک</span><span style="margin:0;font-size:14px;line-height:24px;font-weight:600;color:var(--text-primary);">۶۶۰۲۹۱۷۷۴۵</span></div><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px;"><span style="margin:0;font-size:13px;line-height:20px;font-weight:500;color:var(--text-secondary);">تأیید شده در</span><span style="margin:0;font-size:14px;line-height:24px;font-weight:600;color:var(--text-primary);">۲۲ آبان ۱۴۰۵، ۱۴:۰۸</span></div><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;border-top:1px solid var(--border-subtle);margin-top:4px;padding-top:4px"><span style="margin:0;font-size:13px;line-height:20px;font-weight:500;color:var(--text-secondary);">کد پیگیری</span><span style="display:flex;align-items:center"><span dir="ltr" style="margin:0;font-size:14px;line-height:24px;font-weight:600;color:var(--text-primary);">SG-D-58124805</span><button type="button" data-btn="ghost" aria-label="کپی کد پیگیری" data-toast="کد پیگیری کپی شد." onClick="{{onToast}}" style="position:relative;width:44px;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:transparent;border:none;color:var(--icon-secondary);cursor:pointer;flex-shrink:0;text-decoration:none;"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex-shrink:0;" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg></button></span></div></div>
+</main>
+<div style="position:sticky;bottom:0;z-index:20;flex-shrink:0;background:var(--bg-page);padding:12px 16px 20px;display:flex;flex-direction:column;gap:4px"><button type="button" data-btn="secondary" data-toast="رسید PDF در دستگاه شما ذخیره شد." onClick="{{onToast}}"  style="display:flex;align-items:center;justify-content:center;gap:8px;height:56px;padding:0 20px;border-radius:14px;background:var(--action-secondary);color:var(--on-action-secondary);border:1px solid var(--action-secondary-border);text-decoration:none;cursor:pointer;white-space:nowrap;width:100%;margin:0;font-size:15px;line-height:24px;font-weight:700;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex-shrink:0;" aria-hidden="true"><path d="M12 4v11"></path><path d="M7 10l5 5 5-5"></path><path d="M5 20h14"></path></svg><span>دریافت رسید</span></button><a href="Support.dc.html" data-btn="link"  style="display:flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 4px;border-radius:14px;background:transparent;color:var(--text-link);border:none;text-decoration:none;cursor:pointer;white-space:nowrap;width:100%;margin:0;font-size:15px;line-height:24px;font-weight:700;align-self:center"><span>گزارش مشکل</span></a></div>
+<sc-if value="{{toastOn}}" hint-placeholder-val="{{ false }}"><div role="status" aria-live="polite" style="position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:60;max-width:calc(min(100vw, 480px) - 32px);display:flex;align-items:center;gap:8px;padding:12px 16px;border-radius:14px;background:var(--action-primary);color:var(--on-action-primary);box-shadow:var(--shadow-lg);font-size:14px;line-height:24px;font-weight:600"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex-shrink:0;" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12.5 3 3 5-6"></path></svg><span>{{toast}}</span></div></sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 390, "height": 844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {"fv": {}, "ck": {}, "toast": ""};
+  }
+  componentWillUnmount() { clearTimeout(this._tt); }
+  renderVals() {
+    const G = {};
+    const fill = (spec) => { if (!spec) return {}; const i = spec.indexOf(':'); return { [spec.slice(0, i)]: spec.slice(i + 1) }; };
+    return {
+      fv: this.state.fv, ck: this.state.ck,
+      onFv: (e) => { const k = e.target.id.replace(/-/g, '_'); this.setState({ fv: Object.assign({}, this.state.fv, { [k]: e.target.value }) }); },
+      onCk: (e) => { const k = e.target.id.replace(/-/g, '_'); const ck = Object.assign({}, this.state.ck);
+        if (G[k]) { for (const o in G) if (G[o] === G[k]) ck[o] = false; ck[k] = true; } else ck[k] = !!e.target.checked;
+        this.setState({ ck, fv: Object.assign({}, this.state.fv, fill(e.target.getAttribute('data-fill'))) }); },
+      onFill: (e) => this.setState({ fv: Object.assign({}, this.state.fv, fill(e.currentTarget.getAttribute('data-fill'))) }),
+      toastOn: !!this.state.toast, toast: this.state.toast || '',
+      onToast: (e) => { const m = e.currentTarget.getAttribute('data-toast'); clearTimeout(this._tt); this.setState({ toast: m }); this._tt = setTimeout(() => this.setState({ toast: '' }), 2400); },
+      
+    };
+  }
+}
+</script>
+</body>
+</html>

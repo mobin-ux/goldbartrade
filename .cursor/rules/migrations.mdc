@@ -1,0 +1,15 @@
+---
+description: Database migration rules
+globs:
+  - db/migrations/**/*
+alwaysApply: false
+---
+
+# Migrations
+
+- Plain SQL, forward-only, reviewed. No ORM hidden behaviour.
+- Migrations run under a separate DB role from the app.
+- Journals/entries: app role INSERT+SELECT only; triggers reject UPDATE/DELETE.
+- Deferred constraint: each journal balances per unit at commit.
+- No destructive change without an approved plan documented in the PR.
+- Prefer `BIGINT` for money/quantity columns.

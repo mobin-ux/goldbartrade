@@ -1,0 +1,18 @@
+---
+description: Rules for ledger, money types, pricing and OMS amounts
+globs:
+  - packages/money/**/*
+  - apps/api/src/modules/money-core/**/*
+  - apps/api/src/modules/trading/**/*
+alwaysApply: false
+---
+
+# Ledger and money
+
+- Use only branded integer types from `@sharghi/money` (`Rial`, `Milligram`, `CoinCount`, `Ppm`). Never `number` / float for money, quantity or price.
+- Rounding lives only in `@sharghi/money`. Server computes every amount; never trust client-supplied totals.
+- Journals and entries are append-only. Corrections are reversing journals with second approval.
+- Holds are ledger transfers between `available` and `reserved_*`.
+- Money use cases pass one DB transaction handle into the ledger so effects commit or roll back together.
+- Idempotency key required on every state-changing money endpoint.
+- Prefer failing tests first for money, pricing, limit and permission rules.

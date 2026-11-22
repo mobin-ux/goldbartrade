@@ -1,0 +1,64 @@
+services:
+  postgres:
+    image: postgres:18.7
+    container_name: sharghi-postgres
+    environment:
+      POSTGRES_USER: sharghi
+      POSTGRES_PASSWORD: sharghi
+      POSTGRES_DB: sharghi
+    ports:
+      - '5432:5432'
+    volumes:
+      - sharghi_pg:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U sharghi -d sharghi']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  valkey:
+    image: valkey/valkey:9.2.0
+    container_name: sharghi-valkey
+    ports:
+      - '6379:6379'
+    healthcheck:
+      test: ['CMD', 'valkey-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ..
+      dockerfile: infra/docker/api.Dockerfile
+    profiles: ['apps']
+    environment:
+      NODE_ENV: production
+      PORT: '3001'
+      DATABASE_URL: postgres://sharghi:sharghi@postgres:5432/sharghi
+      REDIS_URL: redis://valkey:6379
+    ports:
+      - '3001:3001'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ..
+      dockerfile: infra/docker/worker.Dockerfile
+    profiles: ['apps']
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://sharghi:sharghi@postgres:5432/sharghi
+      REDIS_URL: redis://valkey:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+
+volumes:
+  sharghi_pg:

@@ -1,0 +1,15 @@
+---
+description: Admin panel front-end rules
+globs:
+  - apps/admin/**/*
+alwaysApply: false
+---
+
+# Admin panel
+
+- Persian RTL desktop web; fluid around 1440, usable at 1280, workable at 1024.
+- Own origin, own session cookie, own API namespace.
+- Destructive and money actions always confirm with amount and target restated.
+- Second-approval actions label the button as in designs («ذخیره برای تأیید دوم»).
+- Semantic tokens only; hide-a-button is never the authorisation control.
+- Tables: server-side paginate/filter/sort. Desk queue and badges update over SSE (later phases).

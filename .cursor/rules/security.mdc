@@ -1,0 +1,19 @@
+---
+description: Security-sensitive modules
+globs:
+  - apps/api/src/modules/platform/identity-access/**/*
+  - apps/api/src/modules/platform/audit/**/*
+  - apps/api/src/modules/customer-access/payments/**/*
+  - apps/api/src/modules/control/**/*
+alwaysApply: false
+---
+
+# Security
+
+- Target OWASP ASVS 5.0 L2 overall; L3 for auth, sessions, ledger, money-moving admin actions.
+- Opaque server sessions in HttpOnly Secure SameSite=Strict cookies. No tokens in localStorage.
+- Scope every customer data query by session customer id in the repository layer.
+- Field-level encryption for national ID, birth date, card/IBAN; mask by default; unmask audited.
+- Redact PII, tokens and OTP codes in logs by allow-list.
+- No external CDN scripts/fonts/analytics at runtime. Self-host everything.
+- Secrets from env/secret store only — never commit secrets.

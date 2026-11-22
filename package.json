@@ -1,0 +1,40 @@
+{
+  "name": "sharghi-gold",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Sharghi Gold (شرقی گلد) — customer PWA, admin panel, and API",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=26.13.1",
+    "pnpm": ">=12.21.0"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev --parallel",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "tokens:build": "pnpm --filter @sharghi/design-tokens build",
+    "ci": "pnpm typecheck && pnpm lint && pnpm test && pnpm --filter @sharghi/ui build-storybook"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "sharp"
+    ]
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "eslint": "10.15.0",
+    "eslint-plugin-boundaries": "7.4.4",
+    "globals": "^16.5.0",
+    "prettier": "3.10.1",
+    "turbo": "2.11.13",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.73.0",
+    "vitest": "5.1.1"
+  }
+}

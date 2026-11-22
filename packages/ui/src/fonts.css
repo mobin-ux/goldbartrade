@@ -1,0 +1,30 @@
+/*
+ * Vazirmatn @font-face for Sharghi Gold.
+ *
+ * The font binary is NOT bundled yet. It will live at:
+ *   design/fonts/Vazirmatn-Variable.woff2
+ * (placeholder path — do not reference it until the file exists, otherwise the
+ * browser logs a 404 for every page load.)
+ *
+ * Until then we only use `local()` lookups by *family name* (local() takes a
+ * font name, not a file path) so machines that already have Vazirmatn installed
+ * get it, and everyone else falls through to the system stack declared in
+ * --font-sans (Tahoma, system-ui, sans-serif).
+ *
+ * When the file is added, append a url() source, e.g.:
+ *   src: local("Vazirmatn"), local("Vazirmatn Variable"),
+ *        url("./Vazirmatn-Variable.woff2") format("woff2-variations");
+ * and copy/serve the file from the consuming app's public assets.
+ */
+@font-face {
+  font-family: "Vazirmatn";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src:
+    local("Vazirmatn"),
+    local("Vazirmatn Variable"),
+    local("Vazirmatn-Regular");
+  /* Arabic + Persian blocks, Latin basics, Persian/Arabic digits, ZWNJ/ZWJ */
+  unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF, U+200C-200D, U+0020-007E;
+}

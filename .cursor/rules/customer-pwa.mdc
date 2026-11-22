@@ -1,0 +1,15 @@
+---
+description: Customer PWA front-end rules
+globs:
+  - apps/customer-pwa/**/*
+alwaysApply: false
+---
+
+# Customer PWA
+
+- Persian RTL mobile-only PWA. `dir=rtl` `lang=fa`. Logical CSS properties only.
+- Semantic design tokens only — no raw hex or primitive ramp colours.
+- No optimistic updates for money. Confirm sheet owns the idempotency key; disable confirm while in flight.
+- After network error on money request, ask server for outcome with the same key before retry.
+- Service worker caches app shell/static assets only — never balances, prices or API responses.
+- Max app column 480px. Touch targets ≥ 44px. Strings from `@sharghi/i18n` / designs vocabulary (نتیجه، درآمد — never سود/بهره).

@@ -1,0 +1,917 @@
+{
+ "attachments": {},
+ "boards": {
+  "BankAccounts.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "حساب‌های بانکی · Bank accounts",
+   "w": 390,
+   "x": 940,
+   "y": 6651
+  },
+  "BankAdd.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "افزودن حساب · Add bank account",
+   "w": 390,
+   "x": 1410,
+   "y": 6651
+  },
+  "BankRemove.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "حذف حساب (تأیید) · Destructive dialog",
+   "w": 390,
+   "x": 1880,
+   "y": 6651
+  },
+  "BuyCoin.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "خرید سکه امامی · Buy coin",
+   "w": 390,
+   "x": 3290,
+   "y": 3854
+  },
+  "BuyConfirm.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "تأیید خرید (قیمت قفل‌شده) · Confirm sheet",
+   "w": 390,
+   "x": 940,
+   "y": 3854
+  },
+  "BuyGold.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "خرید طلا · Buy gold",
+   "w": 390,
+   "x": 0,
+   "y": 3854
+  },
+  "BuyGoldError.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "خرید — موجودی ناکافی · Error state",
+   "w": 390,
+   "x": 470,
+   "y": 3854
+  },
+  "BuyPending.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "در انتظار تأیید (بررسی ۲ دقیقه‌ای) · Order under review",
+   "w": 390,
+   "x": 1880,
+   "y": 3854
+  },
+  "BuyPriceChanged.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "قیمت تغییر کرد · Quote expired",
+   "w": 390,
+   "x": 1410,
+   "y": 3854
+  },
+  "BuyReceipt.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "رسید خرید · Receipt",
+   "w": 390,
+   "x": 2820,
+   "y": 3854
+  },
+  "BuyRejected.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "سفارش انجام نشد · Not executed",
+   "w": 390,
+   "x": 2350,
+   "y": 3854
+  },
+  "CoinReceipt.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "رسید خرید سکه · Coin receipt",
+   "w": 390,
+   "x": 3760,
+   "y": 3854
+  },
+  "Delivery.dc.html": {
+   "h": 942,
+   "is_interactive": true,
+   "title": "تحویل فیزیکی · Physical delivery",
+   "w": 390,
+   "x": 6580,
+   "y": 3854
+  },
+  "DeliveryDone.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "نوبت تحویل · Delivery booked",
+   "w": 390,
+   "x": 7050,
+   "y": 3854
+  },
+  "Deposit.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "واریز با رسید · Deposit (manual receipt)",
+   "w": 390,
+   "x": 470,
+   "y": 5276
+  },
+  "DepositRejected.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "رسید تأیید نشد · Deposit rejected",
+   "w": 390,
+   "x": 1410,
+   "y": 5276
+  },
+  "DepositResult.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "واریز در حال بررسی · Deposit under review",
+   "w": 390,
+   "x": 940,
+   "y": 5276
+  },
+  "Foundations.dc.html": {
+   "h": 7554,
+   "title": "پایه‌ها و کامپوننت‌ها · Foundations & components",
+   "w": 1280,
+   "x": 0,
+   "y": 8077
+  },
+  "HomeNew.dc.html": {
+   "h": 1039,
+   "is_interactive": true,
+   "title": "خانه کاربر جدید · First-run home",
+   "w": 390,
+   "x": 1410,
+   "y": 300
+  },
+  "Kyc.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "احراز هویت · KYC",
+   "w": 390,
+   "x": 940,
+   "y": 300
+  },
+  "Login.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "ورود · Login",
+   "w": 390,
+   "x": 0,
+   "y": 300
+  },
+  "Logout.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "خروج (تأیید) · Logout dialog",
+   "w": 390,
+   "x": 4700,
+   "y": 6651
+  },
+  "Main.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "خانه · Home",
+   "w": 390,
+   "x": 0,
+   "y": 1819
+  },
+  "Notifications.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "اعلان‌ها · Notifications",
+   "w": 390,
+   "x": 2820,
+   "y": 1819
+  },
+  "Otp.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "کد تأیید · OTP",
+   "w": 390,
+   "x": 470,
+   "y": 300
+  },
+  "Passcode.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "تغییر رمز (کار می‌کند) · Passcode",
+   "w": 390,
+   "x": 3760,
+   "y": 6651
+  },
+  "PersonalInfo.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "اطلاعات شخصی · Personal info",
+   "w": 390,
+   "x": 470,
+   "y": 6651
+  },
+  "PriceAlert.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "هشدار قیمت · Price alert",
+   "w": 390,
+   "x": 2350,
+   "y": 1819
+  },
+  "PriceCoin.dc.html": {
+   "h": 1486,
+   "is_interactive": true,
+   "title": "جزئیات قیمت سکه · Coin price",
+   "w": 390,
+   "x": 1880,
+   "y": 1819
+  },
+  "PriceDetail.dc.html": {
+   "h": 1555,
+   "is_interactive": true,
+   "title": "جزئیات قیمت · Price detail",
+   "w": 390,
+   "x": 1410,
+   "y": 1819
+  },
+  "Profile.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "حساب کاربری · Profile",
+   "w": 390,
+   "x": 0,
+   "y": 6651
+  },
+  "QuickActions.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "گزینه‌های دکمه‌های اصلی · Home actions options",
+   "w": 390,
+   "x": 470,
+   "y": 1819
+  },
+  "Security.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "امنیت و ورود · Security",
+   "w": 390,
+   "x": 3290,
+   "y": 6651
+  },
+  "SellCoin.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "فروش سکه · Sell coin",
+   "w": 390,
+   "x": 4700,
+   "y": 3854
+  },
+  "SellConfirm.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "تأیید فروش · Sell confirm",
+   "w": 390,
+   "x": 5170,
+   "y": 3854
+  },
+  "SellGold.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "فروش طلا · Sell",
+   "w": 390,
+   "x": 4230,
+   "y": 3854
+  },
+  "SellReceipt.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "رسید فروش · Sell receipt",
+   "w": 390,
+   "x": 5640,
+   "y": 3854
+  },
+  "Settings.dc.html": {
+   "h": 946,
+   "is_interactive": true,
+   "title": "تنظیمات · Settings",
+   "w": 390,
+   "x": 2820,
+   "y": 6651
+  },
+  "Support.dc.html": {
+   "h": 866,
+   "is_interactive": true,
+   "title": "پشتیبانی · Support & FAQ",
+   "w": 390,
+   "x": 4230,
+   "y": 6651
+  },
+  "TradeClosed.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "بازار بسته · Market closed",
+   "w": 390,
+   "x": 6110,
+   "y": 3854
+  },
+  "TradeSheet.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "منوی معامله · Trade sheet",
+   "w": 390,
+   "x": 940,
+   "y": 1819
+  },
+  "Transactions.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "تراکنش‌ها · History (filters work)",
+   "w": 390,
+   "x": 2820,
+   "y": 5276
+  },
+  "TxCoin.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "جزئیات خرید سکه · Tx coin",
+   "w": 390,
+   "x": 4230,
+   "y": 5276
+  },
+  "TxDeposit.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "جزئیات واریز · Tx deposit",
+   "w": 390,
+   "x": 4700,
+   "y": 5276
+  },
+  "TxDetail.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "جزئیات خرید · Tx detail",
+   "w": 390,
+   "x": 3290,
+   "y": 5276
+  },
+  "TxFailed.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "برداشت ناموفق · Failed state",
+   "w": 390,
+   "x": 5170,
+   "y": 5276
+  },
+  "TxSell.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "جزئیات فروش · Tx sell",
+   "w": 390,
+   "x": 3760,
+   "y": 5276
+  },
+  "Verification.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "سطح کاربری · Verification levels",
+   "w": 390,
+   "x": 2350,
+   "y": 6651
+  },
+  "Wallet.dc.html": {
+   "h": 895,
+   "is_interactive": true,
+   "title": "دارایی‌ها · Wallet",
+   "w": 390,
+   "x": 0,
+   "y": 5276
+  },
+  "Withdraw.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "برداشت · Withdraw",
+   "w": 390,
+   "x": 1880,
+   "y": 5276
+  },
+  "WithdrawStatus.dc.html": {
+   "h": 844,
+   "is_interactive": true,
+   "title": "وضعیت برداشت · Withdraw status",
+   "w": 390,
+   "x": 2350,
+   "y": 5276
+  },
+  "AdminLogin.dc.html": {
+   "x": 0,
+   "y": 300,
+   "w": 1440,
+   "h": 1100,
+   "title": "ورود کارکنان · Staff sign-in",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminDashboard.dc.html": {
+   "x": 1520,
+   "y": 300,
+   "w": 1440,
+   "h": 1963,
+   "title": "داشبورد · Dashboard",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminDesk.dc.html": {
+   "x": 0,
+   "y": 2743,
+   "w": 1440,
+   "h": 1202,
+   "title": "میز معاملات · Trading desk (live)",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminDeskReject.dc.html": {
+   "x": 1520,
+   "y": 2743,
+   "w": 1440,
+   "h": 1282,
+   "title": "رد سفارش با دلیل · Reject with reason",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminOrders.dc.html": {
+   "x": 3040,
+   "y": 2743,
+   "w": 1440,
+   "h": 1255,
+   "title": "سفارش‌ها · Orders",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminOrderDetail.dc.html": {
+   "x": 4560,
+   "y": 2743,
+   "w": 1440,
+   "h": 1708,
+   "title": "جزئیات سفارش · Order detail",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminPricing.dc.html": {
+   "x": 0,
+   "y": 4931,
+   "w": 1440,
+   "h": 1642,
+   "title": "قیمت‌گذاری · Pricing",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminMarket.dc.html": {
+   "x": 1520,
+   "y": 4931,
+   "w": 1440,
+   "h": 1320,
+   "title": "بازار و ساعات معامله · Market & hours",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminHedge.dc.html": {
+   "x": 3040,
+   "y": 4931,
+   "w": 1440,
+   "h": 1521,
+   "title": "پوشش ریسک · Hedging & exposure",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminCounterparties.dc.html": {
+   "x": 4560,
+   "y": 4931,
+   "w": 1440,
+   "h": 1156,
+   "title": "همکاران تجاری · Counterparties",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminTreasury.dc.html": {
+   "x": 0,
+   "y": 7053,
+   "w": 1440,
+   "h": 1381,
+   "title": "خزانه و موجودی · Treasury & inventory",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminDelivery.dc.html": {
+   "x": 1520,
+   "y": 7053,
+   "w": 1440,
+   "h": 1100,
+   "title": "تحویل فیزیکی · Physical delivery",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminReconcile.dc.html": {
+   "x": 3040,
+   "y": 7053,
+   "w": 1440,
+   "h": 1173,
+   "title": "تطبیق روزانه · Daily reconciliation",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminDeposits.dc.html": {
+   "x": 0,
+   "y": 8914,
+   "w": 1440,
+   "h": 1175,
+   "title": "بررسی واریزها · Deposit review",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminWithdrawals.dc.html": {
+   "x": 1520,
+   "y": 8914,
+   "w": 1440,
+   "h": 1100,
+   "title": "برداشت‌ها و پرداخت · Withdrawals & payouts",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminCustomers.dc.html": {
+   "x": 0,
+   "y": 10569,
+   "w": 1440,
+   "h": 1207,
+   "title": "مشتریان · Customers",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminCustomer.dc.html": {
+   "x": 1520,
+   "y": 10569,
+   "w": 1440,
+   "h": 1330,
+   "title": "پروفایل مشتری · Customer profile",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminKyc.dc.html": {
+   "x": 3040,
+   "y": 10569,
+   "w": 1440,
+   "h": 1235,
+   "title": "بررسی احراز هویت · KYC review",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminSupport.dc.html": {
+   "x": 4560,
+   "y": 10569,
+   "w": 1440,
+   "h": 1120,
+   "title": "پشتیبانی · Support inbox",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminFinance.dc.html": {
+   "x": 0,
+   "y": 12379,
+   "w": 1440,
+   "h": 1412,
+   "title": "مالی و حسابداری · Finance",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminReports.dc.html": {
+   "x": 1520,
+   "y": 12379,
+   "w": 1440,
+   "h": 1464,
+   "title": "گزارش‌ها · Reports",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminApprovals.dc.html": {
+   "x": 0,
+   "y": 14323,
+   "w": 1440,
+   "h": 1100,
+   "title": "تأیید دوم · Second approvals",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminSettings.dc.html": {
+   "x": 1520,
+   "y": 14323,
+   "w": 1440,
+   "h": 2558,
+   "title": "تنظیمات معاملات · Trading settings",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminStaff.dc.html": {
+   "x": 3040,
+   "y": 14323,
+   "w": 1440,
+   "h": 1506,
+   "title": "کارکنان و دسترسی‌ها · Staff & roles",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminAudit.dc.html": {
+   "x": 4560,
+   "y": 14323,
+   "w": 1440,
+   "h": 1100,
+   "title": "گزارش فعالیت · Audit log",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminBroadcast.dc.html": {
+   "x": 6080,
+   "y": 14323,
+   "w": 1440,
+   "h": 1100,
+   "title": "اطلاع‌رسانی · Broadcast",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  }
+ },
+ "createdOnFiles": {
+  "at": "2026-11-14T23:10:00Z",
+  "v": 1
+ },
+ "designSystems": [
+  {
+   "artifact": "https://claude.ai/code/artifact/4ccfe616-6ff0-4276-972b-1b58a4e3af93",
+   "copiedAt": "2026-11-14T23:10:00Z",
+   "namespace": "sharghi-gold",
+   "title": "Sharghi Gold",
+   "version": "1794696148-01b3"
+  }
+ ],
+ "launch": {
+  "view": "canvas"
+ },
+ "noteOrder": [
+  "row_auth",
+  "row_home",
+  "row_trade",
+  "row_wallet",
+  "row_account",
+  "row_kit",
+  "row_a_access",
+  "row_a_desk",
+  "row_a_market",
+  "row_a_vault",
+  "row_a_money",
+  "row_a_people",
+  "row_a_fin",
+  "row_a_sys"
+ ],
+ "notes": {
+  "row_account": {
+   "kind": "title1",
+   "maxW": 3600,
+   "text": "۵ · حساب کاربری، تنظیمات و پشتیبانی — Account & settings",
+   "w": 240,
+   "x": 0,
+   "y": 6351
+  },
+  "row_auth": {
+   "kind": "title1",
+   "maxW": 3600,
+   "text": "۱ · ورود و احراز هویت — Onboarding",
+   "w": 240,
+   "x": 0,
+   "y": 0
+  },
+  "row_home": {
+   "kind": "title1",
+   "maxW": 3600,
+   "text": "۲ · خانه و بازار — Home & market",
+   "w": 240,
+   "x": 0,
+   "y": 1519
+  },
+  "row_kit": {
+   "kind": "title1",
+   "maxW": 3600,
+   "text": "۶ · پایه‌ها و کامپوننت‌ها — Foundations & components",
+   "w": 240,
+   "x": 0,
+   "y": 7777
+  },
+  "row_trade": {
+   "kind": "title1",
+   "maxW": 3600,
+   "text": "۳ · معامله طلا و سکه — Trading",
+   "w": 240,
+   "x": 0,
+   "y": 3554
+  },
+  "row_wallet": {
+   "kind": "title1",
+   "maxW": 3600,
+   "text": "۴ · کیف پول، پرداخت و تراکنش‌ها — Wallet & payments",
+   "w": 240,
+   "x": 0,
+   "y": 4976
+  },
+  "row_a_access": {
+   "x": 0,
+   "y": 0,
+   "text": "۱ · ورود کارکنان و داشبورد — Staff sign-in & overview",
+   "kind": "title1",
+   "maxW": 3600,
+   "page": "admin",
+   "w": 240
+  },
+  "row_a_desk": {
+   "x": 0,
+   "y": 2443,
+   "text": "۲ · میز معاملات و سفارش‌ها — Trading desk & orders",
+   "kind": "title1",
+   "maxW": 6000,
+   "page": "admin",
+   "w": 240
+  },
+  "row_a_market": {
+   "x": 0,
+   "y": 4631,
+   "text": "۳ · قیمت، بازار و پوشش ریسک — Pricing, market & hedging",
+   "kind": "title1",
+   "maxW": 6000,
+   "page": "admin",
+   "w": 240
+  },
+  "row_a_vault": {
+   "x": 0,
+   "y": 6753,
+   "text": "۴ · خزانه، تحویل و تطبیق — Treasury, delivery & reconciliation",
+   "kind": "title1",
+   "maxW": 4480,
+   "page": "admin",
+   "w": 240
+  },
+  "row_a_money": {
+   "x": 0,
+   "y": 8614,
+   "text": "۵ · واریز و برداشت — Deposits & payouts",
+   "kind": "title1",
+   "maxW": 3600,
+   "page": "admin",
+   "w": 240
+  },
+  "row_a_people": {
+   "x": 0,
+   "y": 10269,
+   "text": "۶ · مشتریان، احراز هویت و پشتیبانی — Customers, KYC & support",
+   "kind": "title1",
+   "maxW": 6000,
+   "page": "admin",
+   "w": 240
+  },
+  "row_a_fin": {
+   "x": 0,
+   "y": 12079,
+   "text": "۷ · مالی و گزارش‌ها — Finance & reports",
+   "kind": "title1",
+   "maxW": 3600,
+   "page": "admin",
+   "w": 240
+  },
+  "row_a_sys": {
+   "x": 0,
+   "y": 14023,
+   "text": "۸ · کنترل، تنظیمات و دسترسی‌ها — Control, settings & access",
+   "kind": "title1",
+   "maxW": 7520,
+   "page": "admin",
+   "w": 240
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Login.dc.html",
+  "Otp.dc.html",
+  "Kyc.dc.html",
+  "HomeNew.dc.html",
+  "QuickActions.dc.html",
+  "TradeSheet.dc.html",
+  "PriceDetail.dc.html",
+  "PriceCoin.dc.html",
+  "PriceAlert.dc.html",
+  "Notifications.dc.html",
+  "BuyGold.dc.html",
+  "BuyGoldError.dc.html",
+  "BuyConfirm.dc.html",
+  "BuyPriceChanged.dc.html",
+  "BuyPending.dc.html",
+  "BuyRejected.dc.html",
+  "BuyReceipt.dc.html",
+  "BuyCoin.dc.html",
+  "CoinReceipt.dc.html",
+  "SellGold.dc.html",
+  "SellCoin.dc.html",
+  "SellConfirm.dc.html",
+  "SellReceipt.dc.html",
+  "TradeClosed.dc.html",
+  "Delivery.dc.html",
+  "DeliveryDone.dc.html",
+  "Wallet.dc.html",
+  "Deposit.dc.html",
+  "DepositResult.dc.html",
+  "DepositRejected.dc.html",
+  "Withdraw.dc.html",
+  "WithdrawStatus.dc.html",
+  "Transactions.dc.html",
+  "TxDetail.dc.html",
+  "TxSell.dc.html",
+  "TxCoin.dc.html",
+  "TxDeposit.dc.html",
+  "TxFailed.dc.html",
+  "Profile.dc.html",
+  "PersonalInfo.dc.html",
+  "BankAccounts.dc.html",
+  "BankAdd.dc.html",
+  "BankRemove.dc.html",
+  "Verification.dc.html",
+  "Settings.dc.html",
+  "Security.dc.html",
+  "Passcode.dc.html",
+  "Support.dc.html",
+  "Logout.dc.html",
+  "Foundations.dc.html",
+  "AdminLogin.dc.html",
+  "AdminDashboard.dc.html",
+  "AdminDesk.dc.html",
+  "AdminDeskReject.dc.html",
+  "AdminOrders.dc.html",
+  "AdminOrderDetail.dc.html",
+  "AdminPricing.dc.html",
+  "AdminMarket.dc.html",
+  "AdminHedge.dc.html",
+  "AdminCounterparties.dc.html",
+  "AdminTreasury.dc.html",
+  "AdminDelivery.dc.html",
+  "AdminReconcile.dc.html",
+  "AdminDeposits.dc.html",
+  "AdminWithdrawals.dc.html",
+  "AdminCustomers.dc.html",
+  "AdminCustomer.dc.html",
+  "AdminKyc.dc.html",
+  "AdminSupport.dc.html",
+  "AdminFinance.dc.html",
+  "AdminReports.dc.html",
+  "AdminApprovals.dc.html",
+  "AdminSettings.dc.html",
+  "AdminStaff.dc.html",
+  "AdminAudit.dc.html",
+  "AdminBroadcast.dc.html"
+ ],
+ "pages": [
+  {
+   "id": "app",
+   "name": "اپلیکیشن مشتری — Customer app"
+  },
+  {
+   "id": "admin",
+   "name": "پنل مدیریت — Admin panel"
+  }
+ ],
+ "title": "شرقی گلد — طراحی رابط کاربری",
+ "v": 3
+}

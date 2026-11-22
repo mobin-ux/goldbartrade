@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Colours mirror design tokens: --hero-bg (#27272a) and --brand-gold (#d3b25b). -->
+  <rect width="512" height="512" fill="#27272a" />
+  <path d="M136 316h240l40 72H96z" fill="#d3b25b" />
+  <path d="M176 244h160l40 72H136z" fill="#e5c77f" />
+  <path d="M216 172h80l40 72H176z" fill="#f3e0b2" />
+</svg>

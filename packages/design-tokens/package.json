@@ -1,0 +1,23 @@
+{
+  "name": "@sharghi/design-tokens",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./generated/tokens.css",
+    "./theme.css": "./generated/theme.css",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsx src/build.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src --max-warnings=0",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "tsx": "^4.20.6",
+    "typescript": "6.0.3",
+    "vitest": "5.1.1"
+  }
+}

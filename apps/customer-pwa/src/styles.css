@@ -1,0 +1,51 @@
+@import "@sharghi/design-tokens";
+@import "@sharghi/ui/fonts.css";
+@import "@sharghi/ui/styles.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-block-size: 100dvh;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  color: var(--text-primary);
+  background: var(--bg-sunken);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Mobile column: 480px max, centred on wide screens. */
+.app {
+  display: flex;
+  flex-direction: column;
+  inline-size: 100%;
+  max-inline-size: var(--screen-max);
+  min-block-size: 100dvh;
+  margin-inline: auto;
+  background: var(--bg-page);
+  box-shadow: var(--shadow-sm);
+}
+
+.app__main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+.app__section {
+  padding-block: var(--space-2);
+}
+
+.app__section h2 {
+  margin: 0;
+}
