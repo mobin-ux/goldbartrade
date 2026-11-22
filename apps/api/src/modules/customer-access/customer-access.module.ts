@@ -1,0 +1,53 @@
+import { Module } from '@nestjs/common';
+import { LedgerModule } from '../money-core/ledger/ledger.module.js';
+import { AuditModule } from '../platform/audit/audit.module.js';
+import { IdempotencyModule } from '../platform/idempotency/idempotency.module.js';
+import { IdentityModule } from '../platform/identity-access/identity.module.js';
+import { OutboxModule } from '../platform/outbox/outbox.module.js';
+import { SettingsModule } from '../platform/settings/settings.module.js';
+import { CustomerContextLoader } from './common/customer-context.js';
+import { PiiCipher } from './common/pii-cipher.js';
+import { BankInstrumentService } from './kyc-aml/application/bank-instrument.service.js';
+import { CustomerDirectoryService } from './kyc-aml/application/customer-directory.service.js';
+import { KycService } from './kyc-aml/application/kyc.service.js';
+import { KycController } from './kyc-aml/http/kyc.controller.js';
+import { StaffCustomersController, StaffKycController } from './kyc-aml/http/staff-kyc.controller.js';
+import { NotificationOutboxConsumer, NotificationService } from './notifications/notification.service.js';
+import { NotificationsController } from './notifications/notifications.controller.js';
+import { DepositService } from './payments/application/deposit.service.js';
+import { StatementImportService } from './payments/application/statement-import.service.js';
+import { WithdrawalService } from './payments/application/withdrawal.service.js';
+import { CustomerPaymentsController } from './payments/http/customer-payments.controller.js';
+import { StaffDepositsController, StaffWithdrawalsController } from './payments/http/staff-payments.controller.js';
+import { WalletController } from './wallet/wallet.controller.js';
+import { WalletService } from './wallet/wallet.service.js';
+
+/** Layer 3 — customer access: KYC/AML, bank instruments, payments, wallet, notifications (Phase 2). */
+@Module({
+  imports: [IdentityModule, LedgerModule, AuditModule, OutboxModule, SettingsModule, IdempotencyModule],
+  controllers: [
+    WalletController,
+    CustomerPaymentsController,
+    StaffDepositsController,
+    StaffWithdrawalsController,
+    KycController,
+    StaffKycController,
+    StaffCustomersController,
+    NotificationsController,
+  ],
+  providers: [
+    PiiCipher,
+    CustomerContextLoader,
+    WalletService,
+    KycService,
+    BankInstrumentService,
+    CustomerDirectoryService,
+    DepositService,
+    StatementImportService,
+    WithdrawalService,
+    NotificationService,
+    NotificationOutboxConsumer,
+  ],
+  exports: [WalletService, DepositService, WithdrawalService, KycService, NotificationOutboxConsumer],
+})
+export class CustomerAccessModule {}

@@ -1,0 +1,51 @@
+import type { ApprovalType } from '@sharghi/contracts';
+import type { Db } from '../../../../db/kysely.js';
+import type { ApprovalState, JsonValue } from '../../../../db/types.js';
+
+export interface ApprovalRecord {
+  id: string;
+  type: string;
+  state: ApprovalState;
+  payload: JsonValue;
+  makerId: string;
+  checkerId: string | null;
+  outcome: string | null;
+  createdAt: Date;
+  decidedAt: Date | null;
+}
+
+export interface StaffActor {
+  id: string;
+  permissions: ReadonlySet<string>;
+}
+
+export interface ApprovalExecutionContext {
+  requestId: string;
+  type: string;
+  payload: JsonValue;
+  makerId: string;
+  checkerId: string;
+}
+
+/** Executes the stored command inside the approving transaction. */
+export interface ApprovalHandler {
+  /** Returns an error message when the payload is malformed, otherwise undefined. */
+  validatePayload(payload: unknown): string | undefined;
+  /** Throw to abort (the approval stays PENDING and the transaction rolls back). Returns outcome text. */
+  execute(trx: Db, ctx: ApprovalExecutionContext): Promise<string>;
+}
+
+/** Permission a maker needs to submit each command type (OPEN P1-5: confirm with owner). */
+export const SUBMIT_PERMISSION: Readonly<Record<ApprovalType, string>> = {
+  UPDATE_SPREAD_FEE: 'submit_price_fee_changes',
+  SET_MANUAL_PRICE: 'submit_price_fee_changes',
+  CREATE_STAFF: 'settings_staff',
+  CHANGE_STAFF_ROLE: 'settings_staff',
+  UPDATE_SETTING_MONEY: 'settings_staff',
+  REVERSE_JOURNAL: 'second_approval_money_price',
+  DEPOSIT_SECOND_APPROVAL: 'approve_deposits',
+  WITHDRAWAL_SECOND_APPROVAL: 'pay_withdrawals',
+};
+
+/** Permission a checker needs to approve or reject any request. */
+export const CHECKER_PERMISSION = 'second_approval_money_price';

@@ -49,3 +49,59 @@ body {
 .app__section h2 {
   margin: 0;
 }
+
+.app__stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.app__row {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.app__muted {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.app__card {
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.app__fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.app__select {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.app__select select,
+.app__select input {
+  min-block-size: var(--tap-min);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 16px;
+}
+
+.app__progress {
+  inline-size: 100%;
+  accent-color: var(--brand-gold);
+}

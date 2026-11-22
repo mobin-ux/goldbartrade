@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatGramsFromMg, formatToman, normaliseDigits, t, toPersianDigits } from './index.js';
+import { formatGramsFromMg, formatToman, formatTomanFromRial, normaliseDigits, t, tDynamic, toPersianDigits } from './index.js';
 
 describe('i18n', () => {
   it('normalises mixed digits', () => {
@@ -13,5 +13,17 @@ describe('i18n', () => {
 
   it('returns catalog strings', () => {
     expect(t('app.name')).toBe('شرقی گلد');
+  });
+
+  it('has a Persian reason for every deposit rejection code', () => {
+    for (const code of ['CARD_OWNER_MISMATCH', 'NOT_IN_STATEMENT', 'DUPLICATE_TRACKING', 'AMOUNT_MISMATCH', 'UNREADABLE_IMAGE']) {
+      expect(tDynamic(`depositReject.${code}`)).toMatch(/[\u0600-\u06FF]/);
+    }
+    expect(tDynamic('no.such.key')).toBe('no.such.key');
+  });
+
+  it('formats Rial strings as whole Toman', () => {
+    expect(formatTomanFromRial('15000005')).toBe(toPersianDigits('1٬500٬000'));
+    expect(formatTomanFromRial(-50n)).toBe(`-${toPersianDigits('5')}`);
   });
 });

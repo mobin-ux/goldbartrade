@@ -1,7 +1,9 @@
+import { newIdempotencyKey } from '@sharghi/contracts';
 import { t } from '@sharghi/i18n';
-import { IconButton, Icons } from '@sharghi/ui';
-import { Link, Outlet, useRouterState } from '@tanstack/react-router';
+import { Button, IconButton, Icons } from '@sharghi/ui';
+import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useState } from 'react';
+import { staffApi } from './api.js';
 import { HealthStrip } from './HealthStrip.js';
 
 export const NAV_GROUPS = [
@@ -9,13 +11,33 @@ export const NAV_GROUPS = [
   { id: 'desk', to: '/desk', label: t('admin.desk'), icon: <Icons.Trade /> },
   { id: 'orders', to: '/orders', label: t('admin.orders'), icon: <Icons.List /> },
   { id: 'pricing', to: '/pricing', label: t('admin.pricing'), icon: <Icons.Wallet /> },
+  { id: 'deposits', to: '/deposits', label: t('admin.deposits'), icon: <Icons.ArrowDown /> },
+  { id: 'withdrawals', to: '/withdrawals', label: t('admin.withdrawals'), icon: <Icons.ArrowUp /> },
   { id: 'customers', to: '/customers', label: t('admin.customers'), icon: <Icons.User /> },
+  { id: 'kyc', to: '/kyc', label: t('admin.kyc'), icon: <Icons.Check /> },
   { id: 'settings', to: '/settings', label: t('admin.settings'), icon: <Icons.Bell /> },
 ] as const;
 
 export function Shell() {
   const [open, setOpen] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const navigate = useNavigate();
+
+  async function logout() {
+    try {
+      await staffApi('/v1/staff/auth/logout', { method: 'POST', body: {}, idempotencyKey: newIdempotencyKey() });
+    } finally {
+      void navigate({ to: '/login' });
+    }
+  }
+
+  if (pathname === '/login') {
+    return (
+      <div className="sg-root admin admin--centered">
+        <Outlet />
+      </div>
+    );
+  }
 
   return (
     <div className="sg-root admin" data-sidebar-open={open}>
@@ -28,6 +50,9 @@ export function Shell() {
         />
         <span className="admin__brand sg-t-title">{t('app.name')}</span>
         <HealthStrip />
+        <Button variant="ghost" size="sm" onPress={() => void logout()}>
+          {t('admin.logout')}
+        </Button>
       </header>
 
       <div className="admin__body">

@@ -4,8 +4,14 @@ packages:
 allowBuilds:
   '@nestjs/core': true
   '@swc/core': true
+  # argon2 ships N-API prebuilds; its install script (node-gyp-build) only verifies them.
+  argon2: true
   esbuild: true
   unrs-resolver: true
+  # testcontainers optional native add-ons: not needed (pure-JS fallbacks).
+  cpu-features: false
+  protobufjs: false
+  ssh2: false
 minimumReleaseAgeExclude:
   - fast-check@4.11.0
   - pg-boss@12.39.0

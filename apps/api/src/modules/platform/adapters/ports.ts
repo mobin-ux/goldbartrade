@@ -12,8 +12,50 @@ export interface PriceFeedPort {
   }>;
 }
 
+export type InquiryOutcome = 'match' | 'mismatch' | 'unknown';
+
 export interface IdentityInquiryPort {
-  matchMobileNationalId(mobile: string, nationalId: string): Promise<'match' | 'mismatch' | 'unknown'>;
+  matchMobileNationalId(mobile: string, nationalId: string): Promise<InquiryOutcome>;
+  /** Civil-registry lookup: national ID + birth date (as entered, `yyyy/mm/dd` Jalali or ISO). */
+  civilRegistry(
+    nationalId: string,
+    birthDate: string,
+  ): Promise<{ result: 'match'; firstName: string; lastName: string } | { result: 'mismatch' | 'unknown' }>;
+}
+
+/** Ownership inquiry for a card or IBAN: does the account belong to this national ID? */
+export interface CardIbanInquiryPort {
+  inquire(input: { kind: 'CARD' | 'IBAN'; number: string; nationalId: string }): Promise<{
+    result: InquiryOutcome;
+    holderName: string | null;
+    /** Three-digit bank code (IBAN digits 5–7) when the provider reports it. */
+    bankCode: string | null;
+  }>;
+}
+
+/** A parsed bank-statement credit line (amounts are integer Rial). */
+export interface StatementLine {
+  trackingNumber: string;
+  amountIrr: bigint;
+  occurredAt: Date;
+  /** Paying card (16 digits) or IBAN (`IR` + 24 digits). */
+  counterpartyRef: string;
+  companyIban: string;
+}
+
+export class StatementFormatError extends Error {
+  constructor(
+    readonly line: number,
+    message: string,
+  ) {
+    super(`Statement line ${line}: ${message}`);
+    this.name = 'StatementFormatError';
+  }
+}
+
+/** Parses a bank-statement export. Pure: no network, so it may run anywhere. */
+export interface BankStatementImportPort {
+  parse(content: string): StatementLine[];
 }
 
 export interface ObjectStoragePort {
@@ -25,3 +67,5 @@ export const SMS_PORT = Symbol('SMS_PORT');
 export const PRICE_FEED_PORT = Symbol('PRICE_FEED_PORT');
 export const IDENTITY_INQUIRY_PORT = Symbol('IDENTITY_INQUIRY_PORT');
 export const OBJECT_STORAGE_PORT = Symbol('OBJECT_STORAGE_PORT');
+export const CARD_IBAN_INQUIRY_PORT = Symbol('CARD_IBAN_INQUIRY_PORT');
+export const BANK_STATEMENT_IMPORT_PORT = Symbol('BANK_STATEMENT_IMPORT_PORT');

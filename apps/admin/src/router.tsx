@@ -5,6 +5,12 @@ import {
   createRouter,
   type RouterHistory,
 } from '@tanstack/react-router';
+import type { ReactNode } from 'react';
+import { CustomerDetailPage, CustomersPage } from './pages/customers.js';
+import { DepositsPage } from './pages/deposits.js';
+import { KycReviewPage } from './pages/kyc.js';
+import { StaffLoginPage } from './pages/login.js';
+import { WithdrawalsPage } from './pages/withdrawals.js';
 import { Shell } from './Shell.js';
 
 function Placeholder({ titleKey }: { titleKey: MessageKey }) {
@@ -17,21 +23,21 @@ function Placeholder({ titleKey }: { titleKey: MessageKey }) {
 
 const rootRoute = createRootRoute({ component: Shell });
 
-function page(path: '/' | '/desk' | '/orders' | '/pricing' | '/customers' | '/settings', key: MessageKey) {
-  return createRoute({
-    getParentRoute: () => rootRoute,
-    path,
-    component: () => <Placeholder titleKey={key} />,
-  });
-}
+const page = <P extends string>(path: P, component: () => ReactNode) =>
+  createRoute({ getParentRoute: () => rootRoute, path, component });
 
 const routeTree = rootRoute.addChildren([
-  page('/', 'admin.dashboard'),
-  page('/desk', 'admin.desk'),
-  page('/orders', 'admin.orders'),
-  page('/pricing', 'admin.pricing'),
-  page('/customers', 'admin.customers'),
-  page('/settings', 'admin.settings'),
+  page('/', () => <Placeholder titleKey="admin.dashboard" />),
+  page('/desk', () => <Placeholder titleKey="admin.desk" />),
+  page('/orders', () => <Placeholder titleKey="admin.orders" />),
+  page('/pricing', () => <Placeholder titleKey="admin.pricing" />),
+  page('/settings', () => <Placeholder titleKey="admin.settings" />),
+  page('/login', StaffLoginPage),
+  page('/deposits', DepositsPage),
+  page('/withdrawals', WithdrawalsPage),
+  page('/kyc', KycReviewPage),
+  page('/customers', CustomersPage),
+  page('/customers/$id', CustomerDetailPage),
 ]);
 
 export function createAppRouter(history?: RouterHistory) {

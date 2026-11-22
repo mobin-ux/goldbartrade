@@ -1,0 +1,233 @@
+import { Body, Controller, Get, Inject, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import {
+  ErrorCode,
+  DEPOSIT_STATES,
+  depositRejectSchema,
+  payoutBatchCreateSchema,
+  statementImportSchema,
+  WITHDRAWAL_STATES,
+  withdrawalPaySchema,
+  withdrawalReturnSchema,
+} from '@sharghi/contracts';
+import type { FastifyReply } from 'fastify';
+import { z } from 'zod';
+import { getRequestMeta, parseBody } from '../../../../common/http.js';
+import type { Db } from '../../../../db/kysely.js';
+import type { JsonValue } from '../../../../db/types.js';
+import { IdempotencyService, type HandlerResult } from '../../../platform/idempotency/idempotency.service.js';
+import type { AuthedRequest, StaffPrincipal } from '../../../platform/identity-access/domain/principal.js';
+import { CurrentStaff, RequirePermission, StaffGuard } from '../../../platform/identity-access/http/auth.guards.js';
+import { idempotent, idempotentWithPrepare, notFound, parseId } from '../../common/http-helpers.js';
+import { okResult, refusal } from '../../common/results.js';
+import { WalletService } from '../../wallet/wallet.service.js';
+import { DepositService } from '../application/deposit.service.js';
+import { StatementImportService } from '../application/statement-import.service.js';
+import { WithdrawalService } from '../application/withdrawal.service.js';
+
+const depositListQuery = z.object({ state: z.enum(DEPOSIT_STATES).optional(), customerId: z.string().uuid().optional() });
+const withdrawalListQuery = z.object({ state: z.enum(WITHDRAWAL_STATES).optional(), customerId: z.string().uuid().optional() });
+
+const actorOf = (s: StaffPrincipal) => ({ id: s.id, permissions: s.permissions });
+
+@Controller('v1/staff/deposits')
+@UseGuards(StaffGuard)
+export class StaffDepositsController {
+  constructor(
+    @Inject(DepositService) private readonly deposits: DepositService,
+    @Inject(StatementImportService) private readonly statements: StatementImportService,
+    @Inject(WalletService) private readonly wallet: WalletService,
+    @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
+  ) {}
+
+  @Get()
+  @RequirePermission('approve_deposits')
+  async list(@Query() raw: unknown): Promise<JsonValue> {
+    const q = parseBody(depositListQuery, raw);
+    return { deposits: await this.deposits.staffList(q) };
+  }
+
+  /** Segregation check: customer-funds bank account vs total customer Rial liabilities. */
+  @Get('reconciliation')
+  @RequirePermission('approve_deposits')
+  async reconciliation(): Promise<JsonValue> {
+    const r = await this.wallet.customerFundsReconciliation();
+    return { bankIrr: r.bank.toString(), liabilitiesIrr: r.liabilities.toString(), differenceIrr: r.difference.toString(), balanced: r.difference === 0n };
+  }
+
+  @Post('statements')
+  @RequirePermission('approve_deposits')
+  async importStatement(
+    @Req() req: AuthedRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+    @CurrentStaff() staff: StaffPrincipal,
+    @Body() raw: unknown,
+  ): Promise<JsonValue> {
+    const body = parseBody(statementImportSchema, raw);
+    const meta = getRequestMeta(req);
+    return idempotent(
+      { idempotency: this.idempotency, req, reply, actor: { type: 'staff', id: staff.id }, endpoint: 'POST /v1/staff/deposits/statements', request: body },
+      (trx) => this.statements.importCsv(trx, staff.id, body.csv, meta),
+    );
+  }
+
+  @Post(':id/approve')
+  @RequirePermission('approve_deposits')
+  async approve(
+    @Req() req: AuthedRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+    @CurrentStaff() staff: StaffPrincipal,
+    @Param('id') rawId: string,
+  ): Promise<JsonValue> {
+    const id = parseId(rawId);
+    const meta = getRequestMeta(req);
+    return idempotent(
+      { idempotency: this.idempotency, req, reply, actor: { type: 'staff', id: staff.id }, endpoint: `POST /v1/staff/deposits/${id}/approve`, request: { id } },
+      (trx) => this.deposits.staffApprove(trx, actorOf(staff), id, meta),
+    );
+  }
+
+  @Post(':id/reject')
+  @RequirePermission('approve_deposits')
+  async reject(
+    @Req() req: AuthedRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+    @CurrentStaff() staff: StaffPrincipal,
+    @Param('id') rawId: string,
+    @Body() raw: unknown,
+  ): Promise<JsonValue> {
+    const id = parseId(rawId);
+    const body = parseBody(depositRejectSchema, raw);
+    const meta = getRequestMeta(req);
+    return idempotent(
+      { idempotency: this.idempotency, req, reply, actor: { type: 'staff', id: staff.id }, endpoint: `POST /v1/staff/deposits/${id}/reject`, request: { id, ...body } },
+      (trx) => this.deposits.staffReject(trx, actorOf(staff), id, body.reason, body.note, meta),
+    );
+  }
+
+  /** Re-run the automatic checks (e.g. after an UNKNOWN inquiry outcome). Adapter call runs first. */
+  @Post(':id/recheck')
+  @RequirePermission('approve_deposits')
+  async recheck(
+    @Req() req: AuthedRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+    @CurrentStaff() staff: StaffPrincipal,
+    @Param('id') rawId: string,
+  ): Promise<JsonValue> {
+    const id = parseId(rawId);
+    return idempotentWithPrepare(
+      { idempotency: this.idempotency, req, reply, actor: { type: 'staff', id: staff.id }, endpoint: `POST /v1/staff/deposits/${id}/recheck`, request: { id } },
+      () => this.deposits.runChecks(id),
+      async (trx) => {
+        const [deposit] = await this.deposits.staffList({ id }, trx);
+        return deposit ? okResult(200, { deposit }) : refusal(404, ErrorCode.NOT_FOUND, 'Deposit not found');
+      },
+    );
+  }
+}
+
+@Controller('v1/staff/withdrawals')
+@UseGuards(StaffGuard)
+export class StaffWithdrawalsController {
+  constructor(
+    @Inject(WithdrawalService) private readonly withdrawals: WithdrawalService,
+    @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
+  ) {}
+
+  @Get()
+  @RequirePermission('pay_withdrawals')
+  async list(@Query() raw: unknown): Promise<JsonValue> {
+    const q = parseBody(withdrawalListQuery, raw);
+    return { withdrawals: await this.withdrawals.staffList(q) };
+  }
+
+  @Post('payout-batches')
+  @RequirePermission('pay_withdrawals')
+  async createBatch(
+    @Req() req: AuthedRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+    @CurrentStaff() staff: StaffPrincipal,
+    @Body() raw: unknown,
+  ): Promise<JsonValue> {
+    const body = parseBody(payoutBatchCreateSchema, raw);
+    const meta = getRequestMeta(req);
+    return idempotent(
+      { idempotency: this.idempotency, req, reply, actor: { type: 'staff', id: staff.id }, endpoint: 'POST /v1/staff/withdrawals/payout-batches', request: body },
+      (trx) => this.withdrawals.createPayoutBatch(trx, actorOf(staff), body.withdrawalIds, meta),
+    );
+  }
+
+  @Get('payout-batches/:id/file')
+  @RequirePermission('pay_withdrawals')
+  async batchFile(
+    @Req() req: AuthedRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+    @CurrentStaff() staff: StaffPrincipal,
+    @Param('id') rawId: string,
+  ): Promise<string> {
+    const file = await this.withdrawals.payoutFile(staff.id, parseId(rawId), getRequestMeta(req));
+    if (file === null) throw notFound('Payout batch');
+    void reply.header('Content-Type', 'text/csv; charset=utf-8').header('Cache-Control', 'no-store');
+    return file;
+  }
+
+  private act(
+    req: AuthedRequest,
+    reply: FastifyReply,
+    staff: StaffPrincipal,
+    id: string,
+    action: string,
+    request: Record<string, unknown>,
+    run: (trx: Db) => Promise<HandlerResult>,
+  ): Promise<JsonValue> {
+    return idempotent(
+      { idempotency: this.idempotency, req, reply, actor: { type: 'staff', id: staff.id }, endpoint: `POST /v1/staff/withdrawals/${id}/${action}`, request: { id, ...request } },
+      run,
+    );
+  }
+
+  @Post(':id/release')
+  @RequirePermission('pay_withdrawals')
+  async release(@Req() req: AuthedRequest, @Res({ passthrough: true }) reply: FastifyReply, @CurrentStaff() staff: StaffPrincipal, @Param('id') rawId: string): Promise<JsonValue> {
+    const id = parseId(rawId);
+    const meta = getRequestMeta(req);
+    return this.act(req, reply, staff, id, 'release', {}, (trx) => this.withdrawals.staffRelease(trx, actorOf(staff), id, meta));
+  }
+
+  @Post(':id/approve')
+  @RequirePermission('pay_withdrawals')
+  async approve(@Req() req: AuthedRequest, @Res({ passthrough: true }) reply: FastifyReply, @CurrentStaff() staff: StaffPrincipal, @Param('id') rawId: string): Promise<JsonValue> {
+    const id = parseId(rawId);
+    const meta = getRequestMeta(req);
+    return this.act(req, reply, staff, id, 'approve', {}, (trx) => this.withdrawals.staffApprove(trx, actorOf(staff), id, meta));
+  }
+
+  @Post(':id/pay')
+  @RequirePermission('pay_withdrawals')
+  async pay(
+    @Req() req: AuthedRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+    @CurrentStaff() staff: StaffPrincipal,
+    @Param('id') rawId: string,
+    @Body() raw: unknown,
+  ): Promise<JsonValue> {
+    const id = parseId(rawId);
+    const body = parseBody(withdrawalPaySchema, raw);
+    const meta = getRequestMeta(req);
+    return this.act(req, reply, staff, id, 'pay', body, (trx) => this.withdrawals.staffMarkPaid(trx, actorOf(staff), id, body.trackingNumber, meta));
+  }
+
+  @Post(':id/return')
+  @RequirePermission('pay_withdrawals')
+  async returnWithdrawal(
+    @Req() req: AuthedRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+    @CurrentStaff() staff: StaffPrincipal,
+    @Param('id') rawId: string,
+    @Body() raw: unknown,
+  ): Promise<JsonValue> {
+    const id = parseId(rawId);
+    const body = parseBody(withdrawalReturnSchema, raw);
+    const meta = getRequestMeta(req);
+    return this.act(req, reply, staff, id, 'return', body, (trx) => this.withdrawals.staffReturn(trx, actorOf(staff), id, body.reason, meta));
+  }
+}

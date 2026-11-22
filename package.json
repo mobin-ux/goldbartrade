@@ -17,6 +17,8 @@
     "typecheck": "turbo run typecheck",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "db:migrate": "tsx db/migrate.ts",
+    "db:typecheck": "tsc -p db/tsconfig.json --noEmit",
     "tokens:build": "pnpm --filter @sharghi/design-tokens build",
     "ci": "pnpm typecheck && pnpm lint && pnpm test && pnpm --filter @sharghi/ui build-storybook"
   },
@@ -28,10 +30,14 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
+    "@types/node": "^24.19.2",
+    "@types/pg": "8.23.1",
     "eslint": "10.15.0",
     "eslint-plugin-boundaries": "7.4.4",
     "globals": "^16.5.0",
+    "pg": "8.23.1",
     "prettier": "3.10.1",
+    "tsx": "^4.23.15",
     "turbo": "2.11.13",
     "typescript": "6.0.3",
     "typescript-eslint": "8.73.0",

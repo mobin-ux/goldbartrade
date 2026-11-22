@@ -90,3 +90,64 @@ export function to750EquivalentMg(weightMg: Milligram, purityPartsPerThousand: b
   }
   return asMilligram((weightMg * purityPartsPerThousand) / 750n);
 }
+
+const PPM_DENOMINATOR = 1_000_000n;
+
+/** Integer division of non-negative `num` by positive `den`, rounding half away from zero. */
+function divRoundHalfAway(num: bigint, den: bigint): bigint {
+  if (den <= 0n) {
+    throw new Error('Denominator must be positive');
+  }
+  const negative = num < 0n;
+  const abs = negative ? -num : num;
+  const q = (2n * abs + den) / (2n * den);
+  return negative ? -q : q;
+}
+
+/**
+ * Round a Toman amount to the nearest multiple of `stepToman`, ties away from zero
+ * (open question P1-3 default; matches the designs' `Math.round` for positive prices).
+ */
+export function roundHalfAwayToStepToman(toman: bigint, stepToman: bigint): bigint {
+  if (stepToman <= 0n) {
+    throw new Error('Price step must be positive');
+  }
+  return divRoundHalfAway(toman, stepToman) * stepToman;
+}
+
+export interface CustomerPrices {
+  /** Price the customer pays (UI «قیمت خرید»), Toman per gram / per coin. */
+  customerBuyToman: bigint;
+  /** Price the customer receives (UI «قیمت فروش»), Toman per gram / per coin. */
+  customerSellToman: bigint;
+}
+
+/**
+ * customerBuy  = roundToStep(mid * (1 + buySpread))
+ * customerSell = roundToStep(mid * (1 - sellSpread))
+ * Computed exactly in integers and rounded ONCE (half away from zero) so there is no double
+ * rounding. Commission is separate and not part of the published price.
+ */
+export function publishCustomerPrices(
+  mid: bigint,
+  buySpreadPpm: Ppm,
+  sellSpreadPpm: Ppm,
+  stepToman: bigint,
+): CustomerPrices {
+  if (mid <= 0n) {
+    throw new Error('Mid price must be positive');
+  }
+  if (stepToman <= 0n) {
+    throw new Error('Price step must be positive');
+  }
+  if (sellSpreadPpm >= PPM_DENOMINATOR) {
+    throw new Error('Sell spread must be below 100%');
+  }
+  const den = PPM_DENOMINATOR * stepToman;
+  const customerBuyToman = divRoundHalfAway(mid * (PPM_DENOMINATOR + buySpreadPpm), den) * stepToman;
+  const customerSellToman = divRoundHalfAway(mid * (PPM_DENOMINATOR - sellSpreadPpm), den) * stepToman;
+  if (customerSellToman <= 0n) {
+    throw new Error('Customer sell price rounds to zero');
+  }
+  return { customerBuyToman, customerSellToman };
+}
