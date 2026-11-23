@@ -45,6 +45,10 @@ export const SUBMIT_PERMISSION: Readonly<Record<ApprovalType, string>> = {
   REVERSE_JOURNAL: 'second_approval_money_price',
   DEPOSIT_SECOND_APPROVAL: 'approve_deposits',
   WITHDRAWAL_SECOND_APPROVAL: 'pay_withdrawals',
+  // P4-8 / P4-9: the plan's `trade_with_counterparties` is the seeded `trade_counterparties`
+  SUSPEND_COUNTERPARTY: 'trade_counterparties',
+  UPDATE_COUNTERPARTY_CREDIT: 'trade_counterparties',
+  HEDGE_DISCREPANCY_SETTLE: 'trade_counterparties',
 };
 
 /** Permission a checker needs to approve or reject any request. */

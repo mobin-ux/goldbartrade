@@ -151,3 +151,185 @@ export function publishCustomerPrices(
   }
   return { customerBuyToman, customerSellToman };
 }
+
+// ---------------------------------------------------------------------------
+// Quote amounts (Phase 3). Prices are Toman per gram (GOLD) or per coin (COIN);
+// quantities are mg of 750-equivalent gold or whole coins; fee / gross / total are Rial.
+// ---------------------------------------------------------------------------
+
+export type QuoteUnit = 'GOLD' | 'COIN';
+
+export interface QuoteAmounts {
+  /** Milligrams (GOLD) or coins (COIN). */
+  quantity: bigint;
+  /** Notional applied to the metal. BUY by Toman: total − fee; otherwise quantity × price. */
+  grossIrr: Rial;
+  feeIrr: Rial;
+  /** BUY: what the customer pays (gross + fee). SELL: what the customer receives (gross − fee). */
+  totalIrr: Rial;
+  /** Fee for customer-facing Toman lines, never a half Toman (P3-2). */
+  feeTomanDisplay: bigint;
+}
+
+export interface BuyByTomanInput {
+  payToman: bigint;
+  priceTomanPerUnit: bigint;
+  feePpm: Ppm;
+  unit: QuoteUnit;
+}
+
+export interface QuantityQuoteInput {
+  quantity: bigint;
+  priceTomanPerUnit: bigint;
+  feePpm: Ppm;
+  unit: QuoteUnit;
+}
+
+/** ceil(feeIrr / 10): the whole-Toman fee shown to customers (P3-2). */
+export function feeTomanDisplayFromRial(feeIrr: Rial): bigint {
+  return (feeIrr + 9n) / 10n;
+}
+
+function assertQuoteInputs(priceTomanPerUnit: bigint, feePpm: Ppm): void {
+  if (priceTomanPerUnit <= 0n) {
+    throw new Error('Price must be positive');
+  }
+  if (feePpm < 0n || feePpm >= PPM_DENOMINATOR) {
+    throw new Error('Fee must be at least 0% and below 100%');
+  }
+}
+
+/** quantity × price in Rial. Gold: mg × Toman/g ÷ 1000, rounded to 1 Rial in `mode` direction. */
+function notionalRial(quantity: bigint, priceTomanPerUnit: bigint, unit: QuoteUnit, mode: 'down' | 'up'): Rial {
+  if (unit === 'COIN') {
+    return tomanToRial(quantity * priceTomanPerUnit);
+  }
+  const num = quantity * priceTomanPerUnit * 10n;
+  const q = num / 1000n;
+  return asRial(mode === 'up' && num % 1000n !== 0n ? q + 1n : q);
+}
+
+/**
+ * BUY by amount: the customer pays exactly `payToman`. fee = ceil(pay × feePpm) in Rial;
+ * quantity = floor((pay − displayed fee) / price) (gold in whole mg). The flooring residual
+ * stays inside the notional so total = gross + fee holds exactly. Quantity may be 0 —
+ * callers enforce the instrument minimum.
+ */
+export function computeBuyByToman(input: BuyByTomanInput): QuoteAmounts {
+  const { payToman, priceTomanPerUnit, feePpm, unit } = input;
+  if (payToman <= 0n) {
+    throw new Error('Pay amount must be positive');
+  }
+  assertQuoteInputs(priceTomanPerUnit, feePpm);
+  const totalIrr = tomanToRial(payToman);
+  const feeIrr = feeCeilRial(totalIrr, feePpm);
+  const feeTomanDisplay = feeTomanDisplayFromRial(feeIrr);
+  const netToman = payToman - feeTomanDisplay;
+  const quantity = unit === 'GOLD' ? tomanAmountToMilligrams(netToman, priceTomanPerUnit) : netToman / priceTomanPerUnit;
+  return { quantity, grossIrr: asRial(totalIrr - feeIrr), feeIrr, totalIrr, feeTomanDisplay };
+}
+
+/** BUY by quantity: gross = qty × price (rounded up to 1 Rial), fee = ceil(gross × feePpm), total = gross + fee. */
+export function computeBuyByQuantity(input: QuantityQuoteInput): QuoteAmounts {
+  const { quantity, priceTomanPerUnit, feePpm, unit } = input;
+  if (quantity <= 0n) {
+    throw new Error('Quantity must be positive');
+  }
+  assertQuoteInputs(priceTomanPerUnit, feePpm);
+  const grossIrr = notionalRial(quantity, priceTomanPerUnit, unit, 'up');
+  const feeIrr = feeCeilRial(grossIrr, feePpm);
+  return { quantity, grossIrr, feeIrr, totalIrr: asRial(grossIrr + feeIrr), feeTomanDisplay: feeTomanDisplayFromRial(feeIrr) };
+}
+
+/** SELL by quantity: gross = qty × price (rounded down to 1 Rial), fee = ceil(gross × feePpm), net = gross − fee. */
+export function computeSell(input: QuantityQuoteInput): QuoteAmounts {
+  const { quantity, priceTomanPerUnit, feePpm, unit } = input;
+  if (quantity <= 0n) {
+    throw new Error('Quantity must be positive');
+  }
+  assertQuoteInputs(priceTomanPerUnit, feePpm);
+  const grossIrr = notionalRial(quantity, priceTomanPerUnit, unit, 'down');
+  const feeIrr = feeCeilRial(grossIrr, feePpm);
+  return { quantity, grossIrr, feeIrr, totalIrr: asRial(grossIrr - feeIrr), feeTomanDisplay: feeTomanDisplayFromRial(feeIrr) };
+}
+
+/**
+ * Move of the market mid against the company since the quote locked `referenceMid`, in ppm.
+ * Customer BUY (company sells metal): adverse when the mid rises. Customer SELL: when it falls.
+ * Negative = the market moved in the company's favour. Truncated toward zero (display only;
+ * gate decisions use `exceedsTolerance`, which is exact).
+ */
+export function adverseMovePpm(side: 'BUY' | 'SELL', referenceMid: bigint, currentMid: bigint): bigint {
+  if (referenceMid <= 0n || currentMid <= 0n) {
+    throw new Error('Mid prices must be positive');
+  }
+  const delta = side === 'BUY' ? currentMid - referenceMid : referenceMid - currentMid;
+  return (delta * 1_000_000n) / referenceMid;
+}
+
+/** Exact check: adverse move strictly greater than `tolerancePpm` (no rounding). */
+export function exceedsTolerance(side: 'BUY' | 'SELL', referenceMid: bigint, currentMid: bigint, tolerancePpm: Ppm): boolean {
+  if (referenceMid <= 0n || currentMid <= 0n) {
+    throw new Error('Mid prices must be positive');
+  }
+  const delta = side === 'BUY' ? currentMid - referenceMid : referenceMid - currentMid;
+  return delta * 1_000_000n > tolerancePpm * referenceMid;
+}
+
+// ---------------------------------------------------------------------------
+// Hedging (Phase 4). `side` is the COMPANY's side against the counterparty: BUY = the company
+// buys metal and pays (gross rounded up + fee), SELL = it sells and receives (gross rounded
+// down − fee). Fee is the counterparty's fee from its settlement terms.
+// ---------------------------------------------------------------------------
+
+export type HedgeSide = 'BUY' | 'SELL';
+
+/** Cash-leg amounts for a hedge trade (same rounding as customer quotes, seen from the company). */
+export function hedgeAmounts(side: HedgeSide, quantity: bigint, priceTomanPerUnit: bigint, feePpm: Ppm, unit: QuoteUnit): QuoteAmounts {
+  const input = { quantity, priceTomanPerUnit, feePpm, unit };
+  return side === 'BUY' ? computeBuyByQuantity(input) : computeSell(input);
+}
+
+/**
+ * Effective price after the counterparty fee, scaled by 1,000,000 (exact, for ranking):
+ * BUY price × (1 + fee), SELL price × (1 − fee). Lower is better for BUY, higher for SELL.
+ */
+export function hedgeEffectivePriceScaled(side: HedgeSide, priceTomanPerUnit: bigint, feePpm: Ppm): bigint {
+  assertQuoteInputs(priceTomanPerUnit, feePpm);
+  return priceTomanPerUnit * (side === 'BUY' ? PPM_DENOMINATOR + feePpm : PPM_DENOMINATOR - feePpm);
+}
+
+/** Display value of `hedgeEffectivePriceScaled`: whole Toman, half away from zero. */
+export function hedgeEffectivePriceToman(side: HedgeSide, priceTomanPerUnit: bigint, feePpm: Ppm): bigint {
+  return divRoundHalfAway(hedgeEffectivePriceScaled(side, priceTomanPerUnit, feePpm), PPM_DENOMINATOR);
+}
+
+/** Largest quantity whose cash-leg total fits in `budget` (credit headroom). 0 when none fits. */
+export function maxHedgeQuantityWithinRial(side: HedgeSide, budget: Rial, priceTomanPerUnit: bigint, feePpm: Ppm, unit: QuoteUnit): bigint {
+  assertQuoteInputs(priceTomanPerUnit, feePpm);
+  if (budget <= 0n) {
+    return 0n;
+  }
+  const perUnitScale = unit === 'GOLD' ? 1000n : 1n;
+  const effective = hedgeEffectivePriceScaled(side, priceTomanPerUnit, feePpm) * 10n;
+  let q = (budget * perUnitScale * PPM_DENOMINATOR) / effective;
+  const total = (n: bigint): bigint => hedgeAmounts(side, n, priceTomanPerUnit, feePpm, unit).totalIrr;
+  while (q > 0n && total(q) > budget) {
+    q -= 1n;
+  }
+  while (total(q + 1n) <= budget) {
+    q += 1n;
+  }
+  return q;
+}
+
+/**
+ * Weight tolerance for a delivery: floor(quantity × tolerance per 100 g ÷ 100,000 mg).
+ * Coins have no weight tolerance (pass 0).
+ */
+export function weightToleranceMg(quantityMg: Milligram, tolerancePer100gMg: bigint): Milligram {
+  if (tolerancePer100gMg < 0n) {
+    throw new Error('Tolerance cannot be negative');
+  }
+  return asMilligram((quantityMg * tolerancePer100gMg) / 100_000n);
+}

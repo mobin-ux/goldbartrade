@@ -1,5 +1,14 @@
-import { apiErrorSchema, newIdempotencyKey } from '@sharghi/contracts';
-import { useMutation, useQuery, type UseQueryOptions } from '@tanstack/react-query';
+import {
+  apiErrorSchema,
+  createSseParser,
+  newIdempotencyKey,
+  orderResponseSchema,
+  quoteResponseSchema,
+  type CreateQuote,
+  type OrderView,
+  type QuoteView,
+} from '@sharghi/contracts';
+import { useMutation, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
 import { API_URL } from './health.js';
@@ -99,6 +108,74 @@ export function useMoneyMutation<TVars, TResult>(run: (vars: TVars, key: string)
     },
   });
   return mutation;
+}
+
+/**
+ * Customer SSE (`/v1/stream`, P3-11), read with fetch so the device / CSRF headers go along and
+ * resumed with `Last-Event-ID`. Events only invalidate queries: figures are always refetched from
+ * the API (no optimistic money UI), and callers keep their polling as the fallback.
+ */
+export function useCustomerStream(invalidate: Partial<Record<'price' | 'order' | 'resync', readonly (readonly unknown[])[]>>) {
+  const queryClient = useQueryClient();
+  const keysRef = useRef(invalidate);
+  keysRef.current = invalidate;
+  useEffect(() => {
+    if (typeof ReadableStream === 'undefined' || typeof TextDecoder === 'undefined') return;
+    let stopped = false;
+    let lastId: string | null = null;
+    let controller: AbortController | null = null;
+    const refresh = (event: string) => {
+      const keys = event === 'resync' ? Object.values(keysRef.current).flat() : (keysRef.current[event as 'price' | 'order'] ?? []);
+      for (const key of keys) void queryClient.invalidateQueries({ queryKey: key });
+    };
+    async function loop(): Promise<void> {
+      while (!stopped) {
+        controller = new AbortController();
+        try {
+          const headers: Record<string, string> = { 'X-Requested-With': 'sharghi', 'X-Device-Id': deviceId(), Accept: 'text/event-stream' };
+          if (lastId) headers['Last-Event-ID'] = lastId;
+          const res = await fetch(`${API_URL}/v1/stream`, { credentials: 'include', cache: 'no-store', headers, signal: controller.signal });
+          if (res.status === 401 || res.status === 403) return;
+          if (!res.ok || !res.body) throw new Error('stream unavailable');
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          const feed = createSseParser((frame) => {
+            if (frame.id) lastId = frame.id;
+            refresh(frame.event);
+          });
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            feed(decoder.decode(value, { stream: true }));
+          }
+        } catch {
+          // network drop or abort: polling keeps the screen current until we reconnect
+        }
+        if (!stopped) await new Promise((r) => setTimeout(r, 5_000));
+      }
+    }
+    void loop();
+    return () => {
+      stopped = true;
+      controller?.abort();
+    };
+  }, [queryClient]);
+}
+
+/** Preview inputs only: the server prices the quote and every figure comes back from it. */
+export function requestQuote(body: CreateQuote, key: string): Promise<{ quote: QuoteView }> {
+  return api('/v1/quotes', { method: 'POST', body, idempotencyKey: key }, quoteResponseSchema);
+}
+
+/** Submits a live quote; the body is the quote id and nothing else. */
+export function submitOrder(quoteId: string, key: string): Promise<{ order: OrderView }> {
+  return api('/v1/orders', { method: 'POST', body: { quoteId }, idempotencyKey: key }, orderResponseSchema);
+}
+
+/** Milliseconds left until `deadlineIso` on the server clock (`serverNowIso` was read at `receivedAtMs`). */
+export function msLeft(deadlineIso: string, serverNowIso: string, receivedAtMs: number, nowMs: number = Date.now()): number {
+  const serverNow = Date.parse(serverNowIso) + (nowMs - receivedAtMs);
+  return Math.max(0, Date.parse(deadlineIso) - serverNow);
 }
 
 export function errorText(err: unknown, fallback: string): string {

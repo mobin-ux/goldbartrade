@@ -1,17 +1,19 @@
-# Threat model — pricing (STRIDE) — stub
+# Threat model — pricing and quotes (STRIDE)
 
-Status: tables (`price_sources`, `price_ticks`, `published_prices`, `manual_prices`), instruments seed and
-the integer pricing math in `@sharghi/money` exist. Feed adapters, publishing use cases and the worker
-poller are **not built yet**; update this file in the same change that adds them.
+Status: **implemented (Phase 3)**. Feed ticks (`PriceFeedPort`, fake adapter), publishing
+(`POST /v1/staff/pricing/publish`), manual prices (`SET_MANUAL_PRICE` approval), spread / fee changes
+(`UPDATE_SPREAD_FEE` approval), customer price reads (`GET /v1/prices*`), quotes (`POST /v1/quotes`) and
+the `price.published` SSE event. Order-side threats live in [`oms.md`](oms.md).
 
-| STRIDE | Threat | Planned / current mitigation |
-|---|---|---|
-| **S**poofing | Fake feed pushes a bad mid price | Feeds only through the `PriceFeedPort` adapter; source recorded on every tick and published price |
-| **T**ampering | Price changed without oversight | Spread/fee/manual price changes only via `UPDATE_SPREAD_FEE` / `SET_MANUAL_PRICE` approvals; `published_prices` is append-only (trigger); `manual_prices` has a CHECK that creator ≠ approver and an ACTIVE row needs an approver |
-| T | Rounding drift or float error | Integer-only `roundHalfAwayToStepToman` / `publishCustomerPrices`, single rounding step, property-tested |
-| **R**epudiation | "Who set that price?" | Published row stores source and ppm inputs; approvals + audit record maker/checker |
-| **I**nformation disclosure | Customer sees both buy and sell prices | Naming rule (`customerBuyToman` / `customerSellToman`); UI shows one price per screen |
-| **D**enial of service | Stale or spiking feed | `pricing.staleness_seconds` and `pricing.spike_ppm_per_minute` settings (enforcement lands with the feed poller) |
-| **E**levation of privilege | Manual emergency price abused | Needs second approval and `effective_until` (expiry job pending) |
-
-Open: spreads have no seed value (P1-10); feed JSON shape is a fixture until a provider is chosen (P1-4).
+| STRIDE | Threat | Mitigation (current) | Residual / open |
+|---|---|---|---|
+| **S**poofing | Fake feed pushes a bad mid price | Feeds only through the `PriceFeedPort` adapter; every tick and published row records its source; staff ingest / publish need `submit_price_fee_changes`, the staff IP allow-list and an Idempotency-Key | Real providers and BACKUP failover are Q7 / P3-20 |
+| S | Customer forges a quote or a price | `POST /v1/quotes` takes preview inputs only (instrument, side, amount or quantity); price, fee and totals come from the latest published row; `POST /v1/orders` takes `{ quoteId }` only | — |
+| **T**ampering | Price changed without oversight | Spread / fee / manual price only via approvals (maker ≠ checker); `published_prices` and `quotes` are append-only / immutable figures; publishing never edits a row | Kill switches and special days change directly (P3-13 / P3-14) |
+| T | Rounding drift or float error | Integer-only `@sharghi/money` (`publishCustomerPrices`, `lockedPriceToman`, `computeQuoteAmounts`), one rounding step, property-tested; ESLint forbids float literals in money / trading code | — |
+| T | Calendar extra (Friday) bypassed | `extraSpreadPpm` is read from `market.trading_hours` / special days at quote time and stored on the quote (`calendar_extra_ppm`); covered by `trading.hardening.test.ts` | Extra also widens SELL (P3-24) |
+| **R**epudiation | "Who set that price?" | Published row stores source and ppm inputs; approvals + hash-chained audit record maker / checker; publish audited as `pricing.published` | — |
+| **I**nformation disclosure | Customer sees both buy and sell prices / internal mid | Customer views carry one side price; quotes hide the reference mid and calendar extra (P3-27); SSE price events carry only published customer prices | — |
+| **D**enial of service | Feed hangs during publish | Feed call happens before the transaction with a timeout (`PRICE_FEED_TIMEOUT_MS`, default 5 s) → 503, nothing written (exit test 6) | Spike guard not enforced (P3-16) |
+| D | Stale price traded | Quotes refuse a published row older than `pricing.staleness_seconds` (`PRICE_STALE`, exit test 5); quotes expire by the DB clock (`QUOTE_EXPIRED`) | — |
+| **E**levation of privilege | Manual emergency price abused | Second approval and `effective_until`; a newer manual price expires the previous one | Expiry is evaluated at read time (no job) |

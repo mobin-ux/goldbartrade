@@ -255,6 +255,645 @@ export const messages = {
   'admin.block': 'مسدودسازی',
   /** PROVISIONAL */
   'admin.unblock': 'رفع مسدودی',
+
+  // ---- Phase 3 — pricing and market (AdminPricing, AdminMarket, TradeClosed) unless PROVISIONAL
+  'instrument.GOLD_750': 'طلای ۱۸ عیار',
+  'instrument.EMAMI_COIN': 'سکه امامی',
+  'unit.perGram': 'هر گرم',
+  'unit.perCoin': 'هر عدد',
+  'common.to': 'تا',
+  'unit.grams': 'گرم',
+  'unit.coins': 'عدد',
+  'market.closed': 'بازار بسته است',
+  'market.open': 'بازار باز است',
+  'admin.market': 'بازار و ساعات معامله',
+  'admin.market.subtitle': 'وضعیت لحظه‌ای بازار، کلید توقف هر طرف و برنامه ساعات. همه تغییرها در گزارش فعالیت ثبت می‌شود.',
+  'admin.market.status': 'وضعیت بازار',
+  'admin.market.closesAt': 'بسته می‌شود ساعت',
+  /** PROVISIONAL */
+  'admin.market.reopensAt': 'بازگشایی',
+  'admin.market.stopAll': 'توقف همه معاملات',
+  /** PROVISIONAL */
+  'admin.market.resumeAll': 'ازسرگیری همه معاملات',
+  /** PROVISIONAL */
+  'admin.market.globalKill': 'همه معاملات متوقف است',
+  'admin.market.kills': 'کلیدهای توقف هر طرف',
+  'admin.market.killsHint': 'توقف یک طرف فقط همان دکمه را در اپ غیرفعال می‌کند و مشتری پیام «موقتاً متوقف» را می‌بیند. سفارش‌های در میز ادامه دارند.',
+  'admin.market.asset': 'دارایی',
+  'admin.market.customerBuy': 'خرید مشتری',
+  'admin.market.customerSell': 'فروش مشتری',
+  'admin.market.active': 'فعال',
+  'admin.market.paused': 'موقتاً متوقف',
+  'admin.market.weekly': 'برنامه هفتگی معامله',
+  'admin.market.day': 'روز',
+  'admin.market.hours': 'ساعات معامله',
+  'admin.market.closedSession': 'بسته',
+  'admin.market.spread': 'اسپرد',
+  'admin.market.orderCap': 'سقف هر سفارش',
+  'admin.market.specialDays': 'روزهای خاص',
+  'admin.market.addSpecialDay': 'افزودن روز خاص',
+  'admin.market.shortHours': 'ساعت کوتاه',
+  /** PROVISIONAL */
+  'admin.market.holiday': 'تعطیل',
+  'admin.market.closedMessage': 'پیام بازار بسته در اپ',
+  'admin.market.messageText': 'متن پیام',
+  'admin.market.messageHint': 'مشتری به‌جای دکمه خرید و فروش این پیام را می‌بیند و می‌تواند هشدار بازگشایی بگیرد.',
+  /** PROVISIONAL */
+  'admin.save': 'ذخیره',
+  /** PROVISIONAL */
+  'admin.delete': 'حذف',
+  'weekday.sat': 'شنبه',
+  'weekday.sun': 'یکشنبه',
+  'weekday.mon': 'دوشنبه',
+  'weekday.tue': 'سه‌شنبه',
+  'weekday.wed': 'چهارشنبه',
+  'weekday.thu': 'پنجشنبه',
+  'weekday.fri': 'جمعه',
+  'admin.pricing.published': 'قیمت منتشرشده',
+  'admin.pricing.hint': 'مشتری در هر صفحه فقط یک قیمت می‌بیند؛ در خرید قیمت خرید و در فروش قیمت فروش.',
+  'admin.pricing.mid': 'قیمت مرجع (میانه)',
+  'admin.pricing.buySpread': 'اسپرد خرید',
+  'admin.pricing.sellSpread': 'اسپرد فروش',
+  'admin.pricing.fee': 'کارمزد',
+  'admin.pricing.feeHint': 'جدا نمایش داده می‌شود',
+  'admin.pricing.publishedBuy': 'قیمت خرید منتشرشده',
+  'admin.pricing.publishedSell': 'قیمت فروش منتشرشده',
+  'admin.pricing.live': 'زنده',
+  /** PROVISIONAL */
+  'admin.pricing.stale': 'قیمت قدیمی است',
+  'admin.pricing.submitSecond': 'ارسال برای تأیید دوم',
+  'admin.pricing.submitted': 'تغییر ثبت شد و پس از تأیید نفر دوم منتشر می‌شود',
+  'admin.pricing.manual': 'قیمت دستی',
+  /** PROVISIONAL */
+  'admin.pricing.publish': 'انتشار قیمت',
+  /** PROVISIONAL */
+  'admin.pricing.ingest': 'دریافت قیمت از منبع',
+  /** PROVISIONAL */
+  'admin.pricing.capacity': 'ظرفیت فروش (خزانه منهای دارایی مشتریان)',
+  'admin.pricing.source': 'منبع',
+  'admin.pricing.source.PRIMARY': 'منبع اصلی',
+  'admin.pricing.source.BACKUP': 'منبع پشتیبان',
+  'admin.pricing.source.MANUAL': 'قیمت دستی',
+  /** PROVISIONAL */
+  'admin.pricing.none': 'هنوز قیمتی منتشر نشده است.',
+  /** PROVISIONAL — percent label for ppm inputs */
+  'admin.pricing.ppmHint': 'به ppm (۵۰۰۰ = ۰٫۵٪)',
+
+  // ---- Phase 3 — trade shell (BuyGold, BuyCoin, SellGold, SellCoin, *Confirm, BuyPending, *Receipt, BuyRejected, TradeClosed)
+  'trade.title.BUY.GOLD_750': 'خرید طلای ۱۸ عیار',
+  'trade.title.BUY.EMAMI_COIN': 'خرید سکه امامی',
+  'trade.title.SELL.GOLD_750': 'فروش طلا',
+  'trade.title.SELL.EMAMI_COIN': 'فروش سکه امامی',
+  'trade.confirm.BUY': 'تأیید خرید',
+  'trade.confirm.SELL': 'تأیید فروش',
+  'trade.receipt.BUY': 'رسید خرید',
+  'trade.receipt.SELL': 'رسید فروش',
+  'trade.pendingTitle': 'سفارش در انتظار تأیید',
+  'trade.buy': 'خرید',
+  'trade.sell': 'فروش',
+  'trade.live': 'لحظه‌ای',
+  'trade.balance': 'موجودی:',
+  'trade.all': 'همه',
+  'trade.sellAll': 'فروش همه',
+  'trade.buyPrice': 'قیمت خرید',
+  'trade.sellPrice': 'قیمت فروش',
+  'trade.buyAmount': 'مبلغ خرید',
+  'trade.goldAmount': 'مقدار طلا',
+  'trade.coinCount': 'تعداد سکه',
+  'trade.sellAmount': 'مقدار فروش',
+  'trade.sellCount': 'تعداد فروش',
+  'trade.payTotal': 'مبلغ قابل پرداخت',
+  'trade.paid': 'مبلغ پرداختی',
+  'trade.goldReceived': 'طلای دریافتی',
+  'trade.walletCredit': 'مبلغ واریزی به کیف پول',
+  'trade.lockedPrice': 'قیمت ثابت‌شده',
+  'trade.fee': 'کارمزد',
+  'trade.continue.BUY': 'ادامه خرید',
+  'trade.continue.SELL': 'ادامه فروش',
+  'trade.submit.BUY': 'ثبت سفارش خرید',
+  'trade.submit.SELL': 'ثبت سفارش فروش',
+  'trade.reviewNote': 'پس از ثبت، سفارش حداکثر ۲ دقیقه برای تأیید نهایی بررسی می‌شود. قیمت شما ثابت می‌ماند و',
+  'trade.awaiting': 'در انتظار تأیید',
+  'trade.finalizing': 'در حال تأیید نهایی',
+  'trade.notifyNote': 'نتیجه را با اعلان هم خبر می‌دهیم.',
+  'trade.failed': 'سفارش انجام نشد',
+  'trade.reason': 'دلیل',
+  'trade.trackingCode': 'کد پیگیری',
+  'trade.time': 'زمان',
+  'trade.backHome': 'بازگشت به خانه',
+  'trade.newPriceOrder': 'سفارش با قیمت جدید',
+  'trade.priceChanged': 'قیمت تغییر کرد',
+  'trade.continueNewPrice': 'ادامه با قیمت جدید',
+  'trade.editAmount': 'ویرایش مقدار',
+  'trade.newPriceLock': 'قیمت جدید دوباره ۳۰ ثانیه برای شما ثابت می‌ماند.',
+  'trade.depositToman': 'واریز تومان',
+  'trade.insufficient.IRR': 'موجودی نقدی کافی نیست',
+  'trade.insufficient.GOLD_750': 'موجودی طلای شما کافی نیست',
+  'trade.insufficient.EMAMI_COIN': 'تعداد سکه‌های شما کافی نیست',
+  'trade.refund.IRR': 'مبلغ کامل به کیف پول تومانی شما برگشت.',
+  'trade.refund.GOLD_750': 'طلای شما به موجودی‌تان برگشت.',
+  'trade.refund.EMAMI_COIN': 'سکه‌های شما به موجودی‌تان برگشت.',
+  'orderOutcome.PRICE_MOVE': 'قیمت بازار در زمان بررسی بیش از حد مجاز تغییر کرد.',
+  'orderOutcome.EXPIRED': 'زمان بررسی سفارش تمام شد و سفارش به‌طور خودکار لغو شد.',
+  'orderOutcome.CAPACITY': 'موجودی قابل معامله شرکت در این لحظه کافی نبود.',
+  /** from AdminDeskReject («مشتری می‌بیند») */
+  'orderOutcome.OTHER': 'سفارش انجام نشد و مبلغ به کیف پول شما برگشت.',
+  /** PROVISIONAL */
+  'trade.underReview': 'سفارش شما در حال بررسی است.',
+  /** PROVISIONAL */
+  'trade.quoteExpired': 'زمان قیمت ثابت تمام شد.',
+  /** PROVISIONAL */
+  'trade.done': 'انجام شد',
+  /** PROVISIONAL */
+  'trade.priceStale': 'در حال به‌روزرسانی قیمت',
+  'market.closedTitle': 'بازار بسته است',
+  'market.notifyOnOpen': 'وقتی باز شد خبرم کن',
+  /** PROVISIONAL */
+  'notification.ORDER_COMPLETED': 'سفارش شما انجام شد',
+  'notification.ORDER_REJECTED': 'سفارش انجام نشد',
+  /** PROVISIONAL */
+  'notification.ORDER_EXPIRED': 'زمان بررسی سفارش تمام شد',
+
+  // ---- Phase 3 — desk (AdminDesk, AdminDeskReject)
+  'admin.desk.subtitle': 'سفارش‌هایی که از سقف تأیید خودکار بزرگ‌ترند یا پرچم دارند، اینجا بررسی می‌شوند. اگر مهلت تمام شود، سفارش منقضی و رزرو آزاد می‌شود.',
+  /** PROVISIONAL — P4-7 desk red header */
+  'admin.desk.exposureBreached': 'وضعیت باز بیرون از محدوده یا سقف ریسک — تأیید خودکار متوقف است',
+  'admin.desk.queue': 'صف بررسی',
+  /** PROVISIONAL (design text continues with the window length) */
+  'admin.desk.queueHint': 'به ترتیب نزدیکی مهلت',
+  'admin.desk.capacityGold': 'ظرفیت فروش طلا',
+  'admin.desk.freeLiquidity': 'نقدینگی آزاد',
+  'admin.desk.forBuyback': 'برای خرید از مشتری',
+  'admin.desk.tolerance': 'حد مجاز جابه‌جایی',
+  'admin.desk.toleranceHint': 'بیشتر از آن: مجوز مدیر ارشد',
+  'admin.desk.free': 'آزاد',
+  'admin.desk.mine': 'در دست شما',
+  'admin.desk.overCap': 'بیشتر از سقف تأیید خودکار',
+  'admin.desk.priceMove': 'جابه‌جایی قیمت',
+  'admin.desk.deadline': 'مهلت',
+  'admin.desk.valueLocked': 'ارزش به قیمت قفل‌شده',
+  'admin.desk.checks': 'بررسی‌های پیش از تأیید',
+  'admin.desk.moveSinceLock': 'جابه‌جایی قیمت از لحظه قفل',
+  'admin.desk.outOfToleranceNote': 'قیمت بازار بیش از حد مجاز به زیان شرکت جابه‌جا شده است. تأیید این سفارش مجوز «تأیید خارج از محدوده» می‌خواهد.',
+  'admin.desk.claim': 'برداشتن سفارش برای بررسی',
+  'admin.desk.claimNote': 'تا وقتی سفارش در دست شماست، دیگران نمی‌توانند روی آن تصمیم بگیرند. برداشتن سفارش مهلت را تمدید نمی‌کند.',
+  'admin.desk.reject': 'رد سفارش',
+  'admin.desk.approve': 'تأیید و اجرا',
+  'admin.desk.approveOutOfTolerance': 'تأیید خارج از محدوده',
+  'admin.desk.release': 'رها کردن سفارش',
+  'admin.desk.handover': 'درخواست واگذاری',
+  'admin.desk.approvedNote': 'تأیید شد. طلا و وجه در یک تراکنش جابه‌جا شد و به مشتری اطلاع داده شد.',
+  'admin.desk.rejectedNote': 'رد شد. مبلغ یا طلای رزروشده آزاد شد و مشتری «انجام نشد، وجه برگشت» را می‌بیند.',
+  'admin.desk.expiredNote': 'مهلت تمام شد و سیستم سفارش را منقضی کرد. رزرو آزاد شد.',
+  'admin.desk.rejectHint': 'دلیل رد از فهرست انتخاب می‌شود تا نرخ رد به تفکیک دلیل و جهت قابل گزارش باشد.',
+  'admin.desk.internalNote': 'یادداشت داخلی',
+  'admin.desk.customerSees': 'مشتری می‌بیند: «سفارش انجام نشد و مبلغ به کیف پول شما برگشت.»',
+  'admin.desk.rejectSubmit': 'ثبت رد و آزاد کردن رزرو',
+  'admin.desk.recent': 'تصمیم‌های اخیر',
+  'admin.desk.autoApproved': 'تأیید خودکار',
+  'admin.desk.number': 'شماره',
+  'admin.desk.type': 'نوع',
+  'admin.desk.asset': 'دارایی',
+  'admin.desk.quantity': 'مقدار',
+  'admin.desk.result': 'نتیجه',
+  /** PROVISIONAL */
+  'admin.desk.manualReview': 'بررسی دستی',
+  /** PROVISIONAL */
+  'admin.desk.handoverTo': 'واگذاری به (شناسه همکار)',
+  'admin.order.COMPLETED': 'تأیید شد',
+  'admin.order.REJECTED': 'رد شد',
+  'admin.order.EXPIRED': 'منقضی شد',
+  /** PROVISIONAL */
+  'admin.order.FAILED': 'ناموفق',
+  'orderReject.PRICE_MOVE': 'جابه‌جایی قیمت بیش از حد مجاز',
+  'orderReject.CAPACITY_OR_LIQUIDITY': 'ظرفیت یا نقدینگی کافی نیست',
+  'orderReject.ACCOUNT_RESTRICTION': 'محدودیت حساب یا مغایرت اطلاعات',
+  'orderReject.SUSPECTED_FRAUD': 'مشکوک به تقلب — نیاز به بررسی',
+  'orderReject.OTHER': 'سایر',
+  /** PROVISIONAL */
+  'admin.desk.customerWatch': 'مشتری تحت نظر',
+  /** PROVISIONAL */
+  'admin.desk.sessionCap': 'بیشتر از سقف این نوبت',
+  /** PROVISIONAL */
+  'admin.desk.openDetail': 'جزئیات سفارش',
+
+  // ---- Phase 3 — orders (AdminOrders, AdminOrderDetail)
+  'admin.orders.subtitle': 'همه سفارش‌های خرید و فروش مشتریان با وضعیت، تأییدکننده و سند حسابداری.',
+  'admin.orders.export': 'خروجی اکسل',
+  'admin.orders.today': 'سفارش امروز',
+  'admin.orders.value': 'ارزش معاملات',
+  'admin.orders.tab.all': 'همه',
+  'admin.orders.tab.DESK': 'در انتظار میز',
+  'admin.orders.tab.COMPLETED': 'تکمیل',
+  'admin.orders.tab.NOT_DONE': 'انجام‌نشده',
+  'admin.orders.tab.MANUAL_REVIEW': 'بررسی دستی',
+  'admin.orders.allAssets': 'همه دارایی‌ها',
+  'admin.orders.bothSides': 'خرید و فروش',
+  'admin.orders.buyOnly': 'فقط خرید',
+  'admin.orders.sellOnly': 'فقط فروش',
+  'admin.orders.lockedPrice': 'قیمت قفل‌شده',
+  'admin.orders.totalToman': 'مبلغ کل (تومان)',
+  'admin.orders.approver': 'تأییدکننده',
+  'admin.orders.hour': 'ساعت',
+  'admin.orders.system': 'سیستم',
+  'admin.orders.completedAuto': 'تکمیل · خودکار',
+  'admin.orders.completed': 'تکمیل',
+  'admin.orders.rejected': 'رد شد',
+  'admin.orders.expired': 'منقضی',
+  /** PROVISIONAL */
+  'admin.orders.atDesk': 'در میز',
+  /** PROVISIONAL */
+  'admin.orders.failed': 'ناموفق',
+  /** PROVISIONAL (design: «نمایش ۱ تا ۱۰ از ۱۸۶ سفارش امروز») */
+  'admin.orders.showing': 'نمایش',
+  'admin.orders.to': 'تا',
+  'admin.orders.of': 'از',
+  /** PROVISIONAL */
+  'admin.orders.prev': 'قبلی',
+  /** PROVISIONAL */
+  'admin.orders.next': 'بعدی',
+  /** PROVISIONAL */
+  'admin.orders.from': 'از تاریخ',
+  /** PROVISIONAL */
+  'admin.orders.toDate': 'تا تاریخ',
+  /** PROVISIONAL */
+  'admin.orders.search': 'شماره سفارش یا شناسه مشتری',
+  'admin.orderDetail.title': 'سفارش',
+  'admin.orderDetail.summary': 'خلاصه سفارش',
+  'admin.orderDetail.typeAsset': 'نوع و دارایی',
+  'admin.orderDetail.value': 'ارزش',
+  'admin.orderDetail.netCredit': 'خالص واریز به کیف پول',
+  'admin.orderDetail.quoteId': 'شناسه استعلام قیمت',
+  'admin.orderDetail.journal': 'سند حسابداری',
+  'admin.orderDetail.ledgerNote': 'دفتر کل به ریال و میلی‌گرم نگه داشته می‌شود؛ هر واحد جداگانه تراز است.',
+  'admin.orderDetail.account': 'حساب',
+  'admin.orderDetail.debit': 'بدهکار',
+  'admin.orderDetail.credit': 'بستانکار',
+  'admin.orderDetail.unit': 'واحد',
+  'admin.orderDetail.timeline': 'روند سفارش',
+  'admin.orderDetail.supervisory': 'ثبت در سامانه ناظر',
+  'admin.orderDetail.supervisoryOff': 'غیرفعال در تنظیمات — بعداً قابل روشن‌شدن است',
+  /** PROVISIONAL */
+  'admin.orderDetail.supervisoryOn': 'فعال؛ پیش از ثبت سند استعلام می‌شود',
+  'admin.orderDetail.reversalNote': 'اصلاح یا برگشت سند فقط با سند معکوس و تأیید نفر دوم انجام می‌شود؛ سند اصلی هرگز ویرایش نمی‌شود.',
+  /** PROVISIONAL */
+  'admin.orderDetail.internalNote': 'یادداشت داخلی',
+  /** PROVISIONAL */
+  'admin.orderDetail.noJournal': 'هنوز سندی ثبت نشده است.',
+  /** PROVISIONAL — timeline event names */
+  'orderEvent.quote_locked': 'استعلام قیمت صادر شد',
+  'orderEvent.reserved': 'سفارش ثبت شد و رزرو شد',
+  'orderEvent.queued': 'به میز رفت',
+  'orderEvent.claim': 'سفارش را برداشت',
+  'orderEvent.release': 'سفارش رها شد',
+  'orderEvent.handover': 'سفارش واگذار شد',
+  'orderEvent.approve': 'تأیید شد',
+  'orderEvent.autoApprove': 'تأیید خودکار',
+  'orderEvent.complete': 'سند حسابداری ثبت شد',
+  'orderEvent.reject': 'رد شد',
+  'orderEvent.expire': 'منقضی شد',
+  'orderEvent.escalate': 'به بررسی دستی رفت',
+  'orderEvent.fail': 'ناموفق',
+  /** PROVISIONAL — ledger account names for the ledger preview */
+  'ledgerAccount.customer.available': 'کیف پول مشتری',
+  'ledgerAccount.customer.reserved_order': 'رزرو سفارش مشتری',
+  'ledgerAccount.company.trading_position_xau': 'موقعیت معاملاتی طلا',
+  'ledgerAccount.company.trading_position_emami': 'موقعیت معاملاتی سکه',
+  'ledgerAccount.company.trading_position_irr': 'موقعیت معاملاتی ریال',
+  'ledgerAccount.company.fee_revenue': 'درآمد کارمزد',
+  'ledgerUnit.IRR': 'ریال',
+  'ledgerUnit.XAU750_MG': 'میلی‌گرم',
+  /** PROVISIONAL */
+  'ledgerUnit.EMAMI_PC': 'عدد',
+
+  // ---- Phase 3 — dashboard (AdminDashboard)
+  'admin.dashboardPage.needsAction': 'نیاز به اقدام',
+  'admin.dashboardPage.deskOrders': 'سفارش در میز',
+  'admin.dashboardPage.nearestDeadline': 'نزدیک‌ترین مهلت',
+  'admin.dashboardPage.deposits': 'رسید واریز',
+  'admin.dashboardPage.withdrawals': 'درخواست برداشت',
+  'admin.dashboardPage.kyc': 'احراز هویت',
+  'admin.dashboardPage.approvals': 'تأیید دوم',
+  'admin.dashboardPage.coverage': 'پوشش طلای مشتریان',
+  'admin.dashboardPage.coverageHint': 'بالای حداقل ۱۰۰٪',
+  'admin.dashboardPage.sellCapacity': 'ظرفیت فروش',
+  'admin.dashboardPage.sellCapacityHint': 'پس از کسر سفارش‌های باز',
+  'admin.dashboardPage.liquidity': 'نقدینگی آزاد شرکت',
+  'admin.dashboardPage.liquidityHint': 'جدا از وجوه مشتریان',
+  'admin.dashboardPage.emergencyStop': 'توقف اضطراری',
+  /** PROVISIONAL */
+  'admin.dashboardPage.killsActive': 'توقف‌های فعال',
+  /** PROVISIONAL */
+  'admin.dashboardPage.coinCoverage': 'پوشش سکه',
+
+  // ---- Phase 4 — treasury (AdminTreasury); verbatim from the design unless marked PROVISIONAL
+  'admin.treasury': 'خزانه و موجودی',
+  'admin.treasury.subtitle': 'طلای پشتوانه در گاوصندوق شرکت نگهداری می‌شود. فروش به مشتری فقط تا سقف طلای آزاد ممکن است.',
+  'admin.treasury.intake': 'ثبت ورود قطعه',
+  'admin.treasury.dailyCount': 'شمارش روزانه',
+  'admin.treasury.coverage': 'پوشش طلای مشتریان',
+  'admin.treasury.coverageHealthy': 'حداقل مجاز ۱۰۰٪ · وضعیت سالم',
+  /** PROVISIONAL */
+  'admin.treasury.coverageBreach': 'زیر حداقل مجاز ۱۰۰٪',
+  'admin.treasury.vaultGold': 'طلای گاوصندوق',
+  'admin.treasury.eq750': 'معادل ۷۵۰',
+  'admin.treasury.pieceUnit': 'قطعه',
+  'admin.treasury.liabilities': 'تعهد به مشتریان',
+  'admin.treasury.sellCapacity': 'ظرفیت فروش',
+  'admin.treasury.sellCapacityHint': 'پس از رزرو سفارش‌ها و تحویل‌ها',
+  'admin.treasury.coinsUnit': 'عدد',
+  'admin.treasury.coinLiability': 'تعهد',
+  'admin.treasury.companyOwned': 'متعلق به شرکت',
+  /** PROVISIONAL */
+  'admin.treasury.ledgerVault': 'موجودی دفتر کل',
+  /** PROVISIONAL */
+  'admin.treasury.sourceLedger': 'هنوز قطعه‌ای ثبت نشده؛ ظرفیت از دفتر کل خوانده می‌شود',
+  'admin.treasury.pieces': 'قطعه‌ها و شمش‌ها',
+  'admin.treasury.piecesNote': 'فقط قطعه‌های عیارسنجی‌شده با انگ معتبر پشتوانه حساب می‌شوند. معادل ۷۵۰ = وزن × عیار ÷ ۷۵۰',
+  'admin.treasury.filter.ALL': 'همه',
+  'admin.treasury.filter.MELTED': 'آبشده',
+  'admin.treasury.filter.DELIVERY_BAR': 'شمش تحویل',
+  'admin.treasury.filter.COIN_BATCH': 'سکه',
+  'admin.treasury.filter.IN_TRANSIT': 'در راه',
+  'admin.treasury.col.code': 'کد',
+  'admin.treasury.col.kind': 'نوع',
+  'admin.treasury.col.weight': 'وزن ترازو',
+  'admin.treasury.col.purity': 'عیار',
+  'admin.treasury.col.eq750': 'معادل ۷۵۰',
+  'admin.treasury.col.assay': 'انگ، آزمایشگاه و محل',
+  'admin.treasury.col.status': 'وضعیت',
+  'admin.treasury.kind.MELTED': 'آبشده',
+  'admin.treasury.kind.DELIVERY_BAR': 'شمش تحویل',
+  'admin.treasury.kind.COIN_BATCH': 'سکه',
+  'admin.treasury.kind.HEDGE_IN_TRANSIT': 'آبشده (در راه)',
+  'admin.treasury.status.FREE': 'آزاد',
+  'admin.treasury.status.RESERVED_DELIVERY': 'رزرو تحویل',
+  'admin.treasury.status.IN_TRANSIT': 'در انتظار تحویل',
+  /** PROVISIONAL */
+  'admin.treasury.status.DELIVERED': 'تحویل شد',
+  /** PROVISIONAL */
+  'admin.treasury.status.CONVERTED': 'تبدیل شد',
+  'admin.treasury.assay': 'انگ',
+  'admin.treasury.lab': 'آزمایشگاه',
+  'admin.treasury.seal': 'پلمب',
+  'admin.treasury.batchOf': 'دسته',
+  'admin.treasury.grams': 'گرم',
+  'admin.treasury.lastCount': 'آخرین شمارش',
+  'admin.treasury.counters': 'شمارندگان',
+  'admin.treasury.diffWithLedger': 'اختلاف با دفتر کل',
+  'admin.treasury.coin': 'سکه',
+  'admin.treasury.todayCount': 'شمارش امروز',
+  'admin.treasury.startCount': 'شروع شمارش امروز',
+  'admin.treasury.bars': 'شمش‌های آماده تحویل',
+  'admin.treasury.barSize': 'اندازه',
+  'admin.treasury.barFree': 'آزاد',
+  'admin.treasury.barReserved': 'رزرو',
+  'admin.treasury.barNone': 'ناموجود',
+  'admin.treasury.safeAccess': 'دسترسی به گاوصندوق',
+  'admin.treasury.safeNote': 'هر باز شدن گاوصندوق دو نفر لازم دارد و در گزارش فعالیت ثبت می‌شود.',
+  /** PROVISIONAL — safe session actions and states */
+  'admin.treasury.safeRequest': 'درخواست باز کردن گاوصندوق',
+  /** PROVISIONAL */
+  'admin.treasury.safeConfirm': 'تأیید نفر دوم',
+  /** PROVISIONAL */
+  'admin.treasury.safeClose': 'بستن گاوصندوق',
+  /** PROVISIONAL */
+  'admin.treasury.safePurpose': 'هدف',
+  /** PROVISIONAL */
+  'admin.treasury.purpose.COUNT': 'شمارش',
+  /** PROVISIONAL */
+  'admin.treasury.purpose.INTAKE': 'ورود قطعه',
+  /** PROVISIONAL */
+  'admin.treasury.purpose.OUTBOUND': 'خروج قطعه',
+  /** PROVISIONAL */
+  'admin.treasury.purpose.INSPECT': 'بازدید',
+  /** PROVISIONAL */
+  'admin.treasury.safeState.AWAITING_CONFIRM': 'در انتظار نفر دوم',
+  /** PROVISIONAL */
+  'admin.treasury.safeState.OPEN': 'باز',
+  /** PROVISIONAL */
+  'admin.treasury.safeState.CLOSED': 'بسته',
+  /** PROVISIONAL */
+  'admin.treasury.safeState.CANCELLED': 'لغو شد',
+  /** PROVISIONAL */
+  'admin.treasury.noOpenSession': 'ابتدا گاوصندوق را با تأیید نفر دوم باز کنید.',
+  /** PROVISIONAL — intake form */
+  'admin.treasury.form.kind': 'نوع قطعه',
+  /** PROVISIONAL */
+  'admin.treasury.form.inTransit': 'هنوز نرسیده (در راه)',
+  /** PROVISIONAL */
+  'admin.treasury.form.weightMg': 'وزن ترازو (میلی‌گرم)',
+  /** PROVISIONAL */
+  'admin.treasury.form.purity': 'عیار (از ۱۰۰۰)',
+  /** PROVISIONAL */
+  'admin.treasury.form.coinCount': 'تعداد سکه',
+  /** PROVISIONAL */
+  'admin.treasury.form.location': 'محل نگهداری',
+  /** PROVISIONAL */
+  'admin.treasury.form.session': 'جلسه گاوصندوق',
+  /** PROVISIONAL */
+  'admin.treasury.form.serverComputes': 'معادل ۷۵۰ را سرور محاسبه و سند حسابداری را ثبت می‌کند.',
+  /** PROVISIONAL — count */
+  'admin.treasury.count.goldMg': 'طلای شمرده‌شده (میلی‌گرم معادل ۷۵۰)',
+  /** PROVISIONAL */
+  'admin.treasury.count.coins': 'سکه شمرده‌شده',
+  /** PROVISIONAL */
+  'admin.treasury.count.awaiting': 'در انتظار تأیید نفر دوم',
+  /** PROVISIONAL */
+  'admin.treasury.count.confirm': 'تأیید شمارش',
+  /** PROVISIONAL */
+  'admin.treasury.count.cancel': 'لغو شمارش',
+  /** PROVISIONAL */
+  'admin.treasury.count.none': 'هنوز شمارشی انجام نشده است.',
+  /** PROVISIONAL */
+  'admin.treasury.countDiffOpen': 'اختلاف شمارش باز است؛ تأیید خودکار سفارش‌ها متوقف شد.',
+  /** PROVISIONAL */
+  'admin.treasury.waive': 'چشم‌پوشی (مدیر کل)',
+  /** PROVISIONAL */
+  'admin.treasury.waiveNote': 'دلیل',
+
+  // AdminCounterparties (design labels; PROVISIONAL where marked)
+  'admin.counterparties': 'همکاران تجاری',
+  'admin.counterparties.subtitle': 'عمده‌فروش‌ها، کارگاه‌های ذوب و صرافی‌هایی که شرکت با آن‌ها پوشش می‌گیرد؛ با سقف اعتبار و سابقه عملکرد.',
+  'admin.counterparties.add': 'افزودن همکار',
+  'admin.counterparties.filter.ALL': 'همه انواع',
+  'admin.counterparties.type.WHOLESALE': 'عمده‌فروش',
+  'admin.counterparties.type.MELT_ASSAY': 'ذوب و عیارسنجی',
+  'admin.counterparties.type.COIN': 'سکه',
+  'admin.counterparties.col.name': 'همکار',
+  'admin.counterparties.col.terms': 'شرایط تسویه',
+  'admin.counterparties.col.lots': 'حداقل و حداکثر',
+  'admin.counterparties.col.credit': 'سقف اعتبار',
+  'admin.counterparties.col.used': 'مصرف اعتبار',
+  'admin.counterparties.col.score': 'امتیاز',
+  'admin.counterparties.col.status': 'وضعیت',
+  'admin.counterparties.usedSuffix': 'مصرف',
+  'admin.counterparties.status.ACTIVE': 'فعال',
+  'admin.counterparties.status.LIMITED': 'محدود',
+  /** PROVISIONAL */
+  'admin.counterparties.status.SUSPENDED': 'معلق',
+  'admin.counterparties.mode.PREPAY': 'پیش‌پرداخت',
+  'admin.counterparties.mode.DVP': 'تحویل هم‌زمان',
+  'admin.counterparties.mode.PAY_AFTER_DELIVERY': 'پرداخت پس از تحویل',
+  'admin.counterparties.sameDay': 'همان روز',
+  'admin.counterparties.nextDay': 'فردا',
+  /** PROVISIONAL */
+  'admin.counterparties.days': 'روز',
+  'admin.counterparties.to': 'تا',
+  'admin.counterparties.grams': 'گرم',
+  'admin.counterparties.coins': 'سکه',
+  'admin.counterparties.fillRate': 'نرخ انجام معامله',
+  'admin.counterparties.avgDelay': 'میانگین تأخیر تحویل',
+  'admin.counterparties.assayDiffRate': 'نرخ اختلاف عیار',
+  'admin.counterparties.tolerance': 'تحمل اختلاف وزن',
+  /** PROVISIONAL */
+  'admin.counterparties.perHundredGrams': 'میلی‌گرم در هر ۱۰۰ گرم',
+  /** PROVISIONAL */
+  'admin.counterparties.hours': 'ساعت',
+  'admin.counterparties.openReceivable': 'طلب طلایی باز',
+  'admin.counterparties.openCashPayable': 'بدهی نقدی باز',
+  'admin.counterparties.editTerms': 'ویرایش شرایط',
+  'admin.counterparties.suspend': 'تعلیق',
+  /** PROVISIONAL */
+  'admin.counterparties.reactivate': 'رفع تعلیق',
+  /** PROVISIONAL */
+  'admin.counterparties.changeCredit': 'تغییر سقف اعتبار',
+  'admin.counterparties.saveForSecond': 'ذخیره برای تأیید دوم',
+  /** PROVISIONAL */
+  'admin.counterparties.pendingApproval': 'در انتظار تأیید دوم',
+  'admin.counterparties.recentTrades': 'آخرین معاملات با این همکار',
+  /** PROVISIONAL */
+  'admin.counterparties.reason': 'دلیل',
+  /** PROVISIONAL */
+  'admin.counterparties.form.name': 'نام همکار',
+  /** PROVISIONAL */
+  'admin.counterparties.form.minLot': 'حداقل (میلی‌گرم یا سکه)',
+  /** PROVISIONAL */
+  'admin.counterparties.form.maxLot': 'حداکثر (میلی‌گرم یا سکه)',
+  /** PROVISIONAL */
+  'admin.counterparties.form.feePpm': 'کارمزد (در میلیون)',
+  /** PROVISIONAL */
+  'admin.counterparties.form.days': 'روز تا تسویه',
+  /** PROVISIONAL */
+  'admin.counterparties.form.toleranceMg': 'تحمل اختلاف (میلی‌گرم در ۱۰۰ گرم)',
+  /** PROVISIONAL */
+  'admin.counterparties.form.creditToman': 'سقف اعتبار (تومان)',
+  /** PROVISIONAL */
+  'admin.counterparties.select': 'برای جزئیات یک همکار را انتخاب کنید.',
+
+  // AdminHedge (design labels; PROVISIONAL where marked)
+  'admin.hedge': 'پوشش ریسک',
+  'admin.hedge.subtitle': 'میز یک وضعیت خالص را مدیریت می‌کند، نه هر سفارش را جدا. خرید و فروش مشتریان یکدیگر را خنثی می‌کنند و فقط مانده با همکاران معامله می‌شود.',
+  'admin.hedge.goldVsTarget': 'وضعیت طلا نسبت به هدف',
+  'admin.hedge.vault': 'طلای گاوصندوق (تأییدشده)',
+  'admin.hedge.receivable': 'طلب طلایی از همکاران',
+  'admin.hedge.payable': 'بدهی طلایی به همکاران',
+  'admin.hedge.liabilities': 'تعهد به مشتریان',
+  'admin.hedge.hardNet': 'وضعیت خالص قطعی',
+  'admin.hedge.economicNet': 'وضعیت خالص با احتساب طلب‌ها',
+  'admin.hedge.target': 'هدف شرکت',
+  'admin.hedge.open': 'وضعیت باز',
+  /** PROVISIONAL */
+  'admin.hedge.inBand': 'در محدوده',
+  /** PROVISIONAL */
+  'admin.hedge.outOfBand': 'بیرون از محدوده',
+  /** PROVISIONAL */
+  'admin.hedge.breachedTitle': 'سقف ریسک رد شده — تأیید خودکار متوقف است',
+  /** PROVISIONAL */
+  'admin.hedge.breach.GOLD_BAND': 'وضعیت طلا بیرون از محدوده هدف',
+  /** PROVISIONAL */
+  'admin.hedge.breach.COIN_BAND': 'وضعیت سکه بیرون از محدوده هدف',
+  /** PROVISIONAL */
+  'admin.hedge.breach.MAX_LONG': 'سقف وضعیت بلند',
+  /** PROVISIONAL */
+  'admin.hedge.breach.MAX_SHORT': 'سقف وضعیت کوتاه',
+  /** PROVISIONAL */
+  'admin.hedge.breach.MAX_EXPOSURE_TOMAN': 'سقف ارزش ریالی وضعیت باز',
+  /** PROVISIONAL */
+  'admin.hedge.breach.MAX_OPEN_HOURS': 'سقف مدت باز ماندن معامله پوشش',
+  'admin.hedge.rankingNote': 'رتبه‌بندی بر اساس قیمت مؤثر پس از کارمزد، سپس حجم، زمان تسویه، اعتبار باقی‌مانده و سابقه.',
+  'admin.hedge.col.counterparty': 'همکار',
+  'admin.hedge.col.effectivePrice': 'قیمت مؤثر هر گرم',
+  'admin.hedge.col.available': 'حجم آماده',
+  'admin.hedge.col.settlement': 'تسویه',
+  'admin.hedge.col.headroom': 'اعتبار باقی‌مانده',
+  'admin.hedge.col.share': 'سهم پیشنهادی',
+  'admin.hedge.record': 'ثبت معامله پوشش',
+  'admin.hedge.limits': 'سقف‌های ریسک',
+  'admin.hedge.limitsNote': 'رد شدن از هر سقف، نوار بالای میز را قرمز و تأیید خودکار را متوقف می‌کند.',
+  'admin.hedge.maxLong': 'وضعیت باز بلند',
+  'admin.hedge.maxShort': 'وضعیت باز کوتاه',
+  'admin.hedge.maxValue': 'ارزش ریالی وضعیت باز',
+  'admin.hedge.maxOpen': 'مدت باز ماندن',
+  'admin.hedge.coinsInVault': 'سکه در گاوصندوق',
+  'admin.hedge.companyOwned': 'متعلق به شرکت',
+  'admin.hedge.trades': 'معاملات پوشش',
+  'admin.hedge.tradesNote': 'هر معامله پوشش جدا از سفارش مشتری است و فقط با «تخصیص» به آن وصل می‌شود.',
+  'admin.hedge.manual': 'معامله دستی',
+  'admin.hedge.col.code': 'شماره',
+  'admin.hedge.col.side': 'جهت',
+  'admin.hedge.col.quantity': 'مقدار',
+  'admin.hedge.col.price': 'قیمت هر واحد',
+  'admin.hedge.col.cash': 'پایه نقدی',
+  'admin.hedge.col.gold': 'پایه طلا',
+  'admin.hedge.col.status': 'وضعیت',
+  'admin.hedge.side.BUY': 'خرید از همکار',
+  'admin.hedge.side.SELL': 'فروش به همکار',
+  'admin.hedge.cash.PAID': 'پرداخت شد',
+  'admin.hedge.cash.RECEIVED': 'دریافت شد',
+  /** PROVISIONAL */
+  'admin.hedge.cash.PENDING': 'در انتظار',
+  /** PROVISIONAL */
+  'admin.hedge.cash.CANCELLED': 'لغو شد',
+  'admin.hedge.gold.PENDING_DELIVERY': 'در انتظار تحویل',
+  'admin.hedge.gold.DELIVERED': 'تحویل شد',
+  /** PROVISIONAL */
+  'admin.hedge.gold.DISCREPANCY': 'اختلاف عیار',
+  /** PROVISIONAL */
+  'admin.hedge.gold.DISCREPANCY_SETTLED': 'اختلاف تسویه شد',
+  /** PROVISIONAL */
+  'admin.hedge.gold.CANCELLED': 'لغو شد',
+  'admin.hedge.state.OPEN': 'باز',
+  'admin.hedge.state.SETTLED': 'تسویه',
+  'admin.hedge.state.DISCREPANCY': 'اختلاف · تسویه ریالی',
+  /** PROVISIONAL */
+  'admin.hedge.state.CANCELLED': 'لغو شد',
+  /** PROVISIONAL */
+  'admin.hedge.pay': 'پرداخت پایه نقدی',
+  /** PROVISIONAL */
+  'admin.hedge.receive': 'دریافت پایه نقدی',
+  /** PROVISIONAL */
+  'admin.hedge.cancel': 'لغو معامله',
+  /** PROVISIONAL */
+  'admin.hedge.purpose': 'هدف معامله',
+  /** PROVISIONAL */
+  'admin.hedge.purpose.BAND_REBALANCE': 'بازگشت به محدوده',
+  /** PROVISIONAL */
+  'admin.hedge.purpose.B2B_FILL': 'پشت‌به‌پشت',
+  /** PROVISIONAL */
+  'admin.hedge.purpose.COIN_REBALANCE': 'تنظیم سکه',
+  /** PROVISIONAL */
+  'admin.hedge.purpose.OTHER': 'سایر',
+  /** PROVISIONAL */
+  'admin.hedge.form.quantity': 'مقدار (میلی‌گرم یا سکه)',
+  /** PROVISIONAL */
+  'admin.hedge.form.price': 'قیمت توافقی (تومان هر گرم یا سکه)',
+  /** PROVISIONAL */
+  'admin.hedge.form.serverComputes': 'مبلغ پایه نقدی و کارمزد را سرور محاسبه می‌کند.',
+  /** PROVISIONAL */
+  'admin.hedge.proposal': 'پیشنهاد تقسیم بین همکاران',
+  /** PROVISIONAL */
+  'admin.hedge.rank': 'رتبه‌بندی',
+  /** PROVISIONAL */
+  'admin.hedge.policy.BACK_TO_BACK': 'پشت‌به‌پشت',
+  /** PROVISIONAL */
+  'admin.hedge.policy.NET': 'محدوده خالص',
+  /** PROVISIONAL */
+  'admin.hedge.unfilled': 'پوشش‌داده‌نشده',
+  /** PROVISIONAL */
+  'admin.hedge.netReason': 'دلیل معامله خالص بالای آستانه',
+  /** PROVISIONAL */
+  'admin.hedge.ineligible': 'خارج از رتبه‌بندی',
 } as const;
 
 export function t(key: MessageKey): string {
@@ -311,6 +950,15 @@ export function formatGramsFromMg(mg: bigint): string {
   const frac = (abs % 1000n).toString().padStart(3, '0');
   const body = `${whole.toString()}٫${frac}`;
   return toPersianDigits(neg ? `-${body}` : body);
+}
+
+/** Parts-per-million as a Persian percentage with two decimals (5000 -> ۰٫۵۰٪), truncated. */
+export function formatPpmPercent(ppm: string | bigint): string {
+  const value = typeof ppm === 'bigint' ? ppm : BigInt(ppm);
+  const neg = value < 0n;
+  const hundredths = (neg ? -value : value) / 100n;
+  const body = `${(hundredths / 100n).toString()}٫${(hundredths % 100n).toString().padStart(2, '0')}`;
+  return `${toPersianDigits(neg ? `-${body}` : body)}٪`;
 }
 
 export function formatTehranJalali(date: Date, pattern = 'yyyy/MM/dd HH:mm'): string {

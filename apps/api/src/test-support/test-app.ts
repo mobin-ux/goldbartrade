@@ -17,7 +17,7 @@ export interface TestApp {
   app: NestFastifyApplication;
   /** Cookie header value (`name=value`) from a Set-Cookie header, for follow-up requests. */
   request(
-    method: 'GET' | 'POST' | 'DELETE',
+    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
     url: string,
     options?: { body?: unknown; cookie?: string | undefined; key?: string | null; csrf?: boolean; headers?: Record<string, string> },
   ): Promise<HttpResult>;
@@ -27,6 +27,12 @@ export interface TestApp {
 /** Boots the full AppModule against `databaseUrl` (the DB pool reads DATABASE_URL at creation). */
 export async function createTestApp(databaseUrl: string): Promise<TestApp> {
   process.env['DATABASE_URL'] = databaseUrl;
+  // Suites drive the order-expiry sweeper explicitly (`OrderExpiryService.sweepOnce`).
+  process.env['ORDER_EXPIRY_SWEEP_MS'] ??= '0';
+  // ... and the SSE relay (`StreamRelay.pollOnce`); adapter timeouts are short so hang tests stay fast.
+  process.env['SSE_RELAY_MS'] ??= '0';
+  process.env['SUPERVISORY_TIMEOUT_MS'] ??= '300';
+  process.env['PRICE_FEED_TIMEOUT_MS'] ??= '300';
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
   await app.init();
   await app.getHttpAdapter().getInstance().ready();

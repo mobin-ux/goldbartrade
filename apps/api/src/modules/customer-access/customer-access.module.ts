@@ -9,6 +9,7 @@ import { CustomerContextLoader } from './common/customer-context.js';
 import { PiiCipher } from './common/pii-cipher.js';
 import { BankInstrumentService } from './kyc-aml/application/bank-instrument.service.js';
 import { CustomerDirectoryService } from './kyc-aml/application/customer-directory.service.js';
+import { CustomerWatchService } from './kyc-aml/application/customer-watch.service.js';
 import { KycService } from './kyc-aml/application/kyc.service.js';
 import { KycController } from './kyc-aml/http/kyc.controller.js';
 import { StaffCustomersController, StaffKycController } from './kyc-aml/http/staff-kyc.controller.js';
@@ -42,12 +43,22 @@ import { WalletService } from './wallet/wallet.service.js';
     KycService,
     BankInstrumentService,
     CustomerDirectoryService,
+    CustomerWatchService,
     DepositService,
     StatementImportService,
     WithdrawalService,
     NotificationService,
     NotificationOutboxConsumer,
   ],
-  exports: [WalletService, DepositService, WithdrawalService, KycService, NotificationOutboxConsumer],
+  exports: [
+    CustomerContextLoader,
+    WalletService,
+    DepositService,
+    WithdrawalService,
+    KycService,
+    CustomerWatchService,
+    NotificationService,
+    NotificationOutboxConsumer,
+  ],
 })
 export class CustomerAccessModule {}

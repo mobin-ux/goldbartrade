@@ -6,6 +6,7 @@ import {
   FakeObjectStorageAdapter,
   FakePriceFeedAdapter,
   FakeSmsAdapter,
+  FakeSupervisoryAdapter,
 } from './fakes.js';
 import {
   BANK_STATEMENT_IMPORT_PORT,
@@ -14,6 +15,7 @@ import {
   OBJECT_STORAGE_PORT,
   PRICE_FEED_PORT,
   SMS_PORT,
+  SUPERVISORY_PORT,
 } from './ports.js';
 
 @Global()
@@ -25,6 +27,7 @@ import {
     { provide: OBJECT_STORAGE_PORT, useClass: FakeObjectStorageAdapter },
     { provide: CARD_IBAN_INQUIRY_PORT, useClass: FakeCardIbanInquiryAdapter },
     { provide: BANK_STATEMENT_IMPORT_PORT, useClass: FakeBankStatementImportAdapter },
+    { provide: SUPERVISORY_PORT, useClass: FakeSupervisoryAdapter },
   ],
   exports: [
     SMS_PORT,
@@ -33,6 +36,7 @@ import {
     OBJECT_STORAGE_PORT,
     CARD_IBAN_INQUIRY_PORT,
     BANK_STATEMENT_IMPORT_PORT,
+    SUPERVISORY_PORT,
   ],
 })
 export class AdaptersModule {}

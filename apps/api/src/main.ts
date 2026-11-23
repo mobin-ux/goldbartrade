@@ -15,6 +15,7 @@ async function bootstrap(): Promise<void> {
       process.env['ADMIN_ORIGIN'] ?? 'http://localhost:5174',
     ],
     credentials: true,
+    methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'],
   });
 
   const port = Number(process.env['PORT'] ?? 3001);

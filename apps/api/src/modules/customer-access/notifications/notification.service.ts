@@ -16,10 +16,13 @@ export const NOTIFICATION_KINDS: Readonly<Record<string, string>> = {
   'withdrawal.returned': 'WITHDRAWAL_RETURNED',
   'withdrawal.cancelled': 'WITHDRAWAL_CANCELLED',
   'kyc.decided': 'KYC_DECIDED',
+  'order.completed': 'ORDER_COMPLETED',
+  'order.rejected': 'ORDER_REJECTED',
+  'order.expired': 'ORDER_EXPIRED',
 };
 
 /** Payload keys copied onto the notification (never PII: ids, amounts, states, reason codes). */
-const SAFE_KEYS = ['depositId', 'withdrawalId', 'amountIrr', 'reason', 'level', 'state'] as const;
+const SAFE_KEYS = ['depositId', 'withdrawalId', 'orderId', 'instrument', 'side', 'quantity', 'amountIrr', 'reason', 'level', 'state'] as const;
 
 interface OutboxRow {
   id: string;

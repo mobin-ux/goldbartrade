@@ -8,6 +8,8 @@ import {
   type PriceFeedPort,
   type SmsPort,
   type StatementLine,
+  type SupervisoryPort,
+  type SupervisoryTradeReport,
 } from './ports.js';
 
 export class FakeSmsAdapter implements SmsPort {
@@ -19,12 +21,19 @@ export class FakeSmsAdapter implements SmsPort {
   }
 }
 
+/** Never settles: simulates a provider that accepted the connection and then went silent. */
+const forever = <T>(): Promise<T> => new Promise<T>(() => undefined);
+
+/** Fixed mids. Tests may set `hang` to simulate a feed that never answers (timeout path). */
 export class FakePriceFeedAdapter implements PriceFeedPort {
+  hang = false;
+
   async getMidTomanPerGram(instrument: 'GOLD_750' | 'EMAMI_COIN'): Promise<{
     midToman: bigint;
     source: string;
     observedAt: Date;
   }> {
+    if (this.hang) return forever();
     const midToman = instrument === 'GOLD_750' ? 24_700_000n : 85_000_000n;
     return { midToman, source: 'fake-primary', observedAt: new Date() };
   }
@@ -156,6 +165,28 @@ export class FakeBankStatementImportAdapter implements BankStatementImportPort {
       });
     }
     return out;
+  }
+}
+
+/**
+ * Supervisory fake (P3-8): answers `outcome` (default OK). Tests may switch it to UNKNOWN or make
+ * it hang to exercise the timeout path.
+ */
+export class FakeSupervisoryAdapter implements SupervisoryPort {
+  outcome: 'OK' | 'UNKNOWN' = 'OK';
+  hang = false;
+  readonly calls: SupervisoryTradeReport[] = [];
+
+  reset(): void {
+    this.outcome = 'OK';
+    this.hang = false;
+    this.calls.length = 0;
+  }
+
+  async checkTrade(report: SupervisoryTradeReport): Promise<'OK' | 'UNKNOWN'> {
+    this.calls.push(report);
+    if (this.hang) return forever();
+    return this.outcome;
   }
 }
 

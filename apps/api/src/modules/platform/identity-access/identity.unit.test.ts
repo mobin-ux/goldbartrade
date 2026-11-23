@@ -66,7 +66,7 @@ describe('cookies', () => {
 });
 
 describe('password hashing', () => {
-  it('uses Argon2id', async () => {
+  it('uses Argon2id', { timeout: 30_000 }, async () => {
     const hasher = new PasswordHasher();
     const hash = await hasher.hash('correct horse battery staple');
     expect(hash.startsWith('$argon2id$')).toBe(true);

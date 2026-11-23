@@ -63,7 +63,23 @@ export interface ObjectStoragePort {
   signedGetUrl(key: string, ttlSeconds: number): Promise<string>;
 }
 
+/** A trade about to settle, as sent to the supervisory system (ids and figures only, no PII). */
+export interface SupervisoryTradeReport {
+  orderId: string;
+  customerId: string;
+  instrument: 'GOLD_750' | 'EMAMI_COIN';
+  side: 'BUY' | 'SELL';
+  quantity: bigint;
+  totalIrr: bigint;
+}
+
+/** Supervisory (regulator) check before settlement (P3-8). `UNKNOWN` = could not confirm the trade. */
+export interface SupervisoryPort {
+  checkTrade(report: SupervisoryTradeReport): Promise<'OK' | 'UNKNOWN'>;
+}
+
 export const SMS_PORT = Symbol('SMS_PORT');
+export const SUPERVISORY_PORT = Symbol('SUPERVISORY_PORT');
 export const PRICE_FEED_PORT = Symbol('PRICE_FEED_PORT');
 export const IDENTITY_INQUIRY_PORT = Symbol('IDENTITY_INQUIRY_PORT');
 export const OBJECT_STORAGE_PORT = Symbol('OBJECT_STORAGE_PORT');

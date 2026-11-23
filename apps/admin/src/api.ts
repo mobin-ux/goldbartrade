@@ -1,4 +1,4 @@
-import { apiErrorSchema, newIdempotencyKey } from '@sharghi/contracts';
+import { apiErrorSchema, createSseParser, newIdempotencyKey } from '@sharghi/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
@@ -16,7 +16,7 @@ export class ApiError extends Error {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST';
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
   idempotencyKey?: string;
 }
@@ -50,17 +50,70 @@ export async function staffText(path: string): Promise<string> {
   return (await request(path, {})).text();
 }
 
-export function useStaffQuery<T>(key: readonly unknown[], path: string) {
+export function useStaffQuery<T>(key: readonly unknown[], path: string, options: { refetchIntervalMs?: number } = {}) {
   const navigate = useNavigate();
   const query = useQuery<T>({
     queryKey: key,
     queryFn: () => staffApi<T>(path),
     retry: (count, err) => !(err instanceof ApiError && err.status < 500) && count < 2,
+    ...(options.refetchIntervalMs ? { refetchInterval: options.refetchIntervalMs } : {}),
   });
   useEffect(() => {
     if (query.error instanceof ApiError && query.error.status === 401) void navigate({ to: '/login' });
   }, [query.error, navigate]);
   return query;
+}
+
+/**
+ * Staff SSE (`/v1/staff/stream`, P3-11): read with fetch so the CSRF header and cookie go along,
+ * resumed with `Last-Event-ID`. Each event just invalidates the given query keys — the data is
+ * always refetched from the normal API, and the pages keep their polling as the fallback.
+ */
+export function useStaffStream(invalidate: Partial<Record<'price' | 'desk' | 'resync', readonly (readonly unknown[])[]>>) {
+  const queryClient = useQueryClient();
+  const keysRef = useRef(invalidate);
+  keysRef.current = invalidate;
+  useEffect(() => {
+    if (typeof ReadableStream === 'undefined' || typeof TextDecoder === 'undefined') return;
+    let stopped = false;
+    let lastId: string | null = null;
+    let controller: AbortController | null = null;
+    const refresh = (event: string) => {
+      const keys = event === 'resync' ? Object.values(keysRef.current).flat() : (keysRef.current[event as 'price' | 'desk'] ?? []);
+      for (const key of keys) void queryClient.invalidateQueries({ queryKey: key });
+    };
+    async function loop(): Promise<void> {
+      while (!stopped) {
+        controller = new AbortController();
+        try {
+          const headers: Record<string, string> = { 'X-Requested-With': 'sharghi', Accept: 'text/event-stream' };
+          if (lastId) headers['Last-Event-ID'] = lastId;
+          const res = await fetch(`${API_URL}/v1/staff/stream`, { credentials: 'include', cache: 'no-store', headers, signal: controller.signal });
+          if (res.status === 401 || res.status === 403) return;
+          if (!res.ok || !res.body) throw new Error('stream unavailable');
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          const feed = createSseParser((frame) => {
+            if (frame.id) lastId = frame.id;
+            refresh(frame.event);
+          });
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            feed(decoder.decode(value, { stream: true }));
+          }
+        } catch {
+          // network drop or abort: polling keeps the page current until we reconnect
+        }
+        if (!stopped) await new Promise((r) => setTimeout(r, 5_000));
+      }
+    }
+    void loop();
+    return () => {
+      stopped = true;
+      controller?.abort();
+    };
+  }, [queryClient]);
 }
 
 /**
@@ -73,11 +126,15 @@ export function useStaffAction(invalidate: readonly unknown[]) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function run(path: string, body: unknown = {}): Promise<Record<string, unknown> | null> {
+  async function run(
+    path: string,
+    body: unknown = {},
+    method: 'POST' | 'PATCH' | 'DELETE' = 'POST',
+  ): Promise<Record<string, unknown> | null> {
     setBusy(true);
     setError(null);
     try {
-      const res = await staffApi(path, { method: 'POST', body, idempotencyKey: keyRef.current });
+      const res = await staffApi(path, { method, ...(method === 'DELETE' ? {} : { body }), idempotencyKey: keyRef.current });
       keyRef.current = newIdempotencyKey();
       await queryClient.invalidateQueries({ queryKey: invalidate });
       return res;

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export { createSseParser, type SseFrame } from './sse.js';
+
 export const ErrorCode = {
   INTERNAL: 'INTERNAL',
   VALIDATION: 'VALIDATION',
@@ -39,6 +41,25 @@ export const ErrorCode = {
   CHECKS_NOT_PASSED: 'CHECKS_NOT_PASSED',
   STATEMENT_INVALID: 'STATEMENT_INVALID',
   UPLOAD_REJECTED: 'UPLOAD_REJECTED',
+  // Phase 3 — trading
+  MARKET_CLOSED: 'MARKET_CLOSED',
+  SIDE_DISABLED: 'SIDE_DISABLED',
+  PRICE_STALE: 'PRICE_STALE',
+  QUOTE_EXPIRED: 'QUOTE_EXPIRED',
+  QUOTE_CONSUMED: 'QUOTE_CONSUMED',
+  INSUFFICIENT_CAPACITY: 'INSUFFICIENT_CAPACITY',
+  OUT_OF_TOLERANCE: 'OUT_OF_TOLERANCE',
+  DEADLINE_PASSED: 'DEADLINE_PASSED',
+  NOT_CLAIMANT: 'NOT_CLAIMANT',
+  // Phase 4 — company side
+  SAFE_SESSION_REQUIRED: 'SAFE_SESSION_REQUIRED',
+  DUAL_CONTROL_REQUIRED: 'DUAL_CONTROL_REQUIRED',
+  COUNT_IN_PROGRESS: 'COUNT_IN_PROGRESS',
+  COUNTERPARTY_UNAVAILABLE: 'COUNTERPARTY_UNAVAILABLE',
+  LOT_OUT_OF_RANGE: 'LOT_OUT_OF_RANGE',
+  CREDIT_LIMIT_EXCEEDED: 'CREDIT_LIMIT_EXCEEDED',
+  PURPOSE_CODE_REQUIRED: 'PURPOSE_CODE_REQUIRED',
+  ALLOCATION_EXCEEDED: 'ALLOCATION_EXCEEDED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -125,6 +146,10 @@ export const APPROVAL_TYPES = [
   // registered now, handlers land in Phase 2
   'DEPOSIT_SECOND_APPROVAL',
   'WITHDRAWAL_SECOND_APPROVAL',
+  // Phase 4 (P4-8 / P4-9)
+  'SUSPEND_COUNTERPARTY',
+  'UPDATE_COUNTERPARTY_CREDIT',
+  'HEDGE_DISCREPANCY_SETTLE',
 ] as const;
 export type ApprovalType = (typeof APPROVAL_TYPES)[number];
 
@@ -374,6 +399,11 @@ export const customerStatusChangeSchema = z.object({
   status: z.enum(['ACTIVE', 'RESTRICTED', 'BLOCKED']),
   reason: z.string().min(1).max(500),
 });
+/** Trade watch list: watched customers never auto-approve (Phase 3). */
+export const customerTradeWatchSchema = z.object({
+  watched: z.boolean(),
+  reason: z.string().min(1).max(500).optional(),
+});
 
 export const TRANSACTION_KINDS = ['deposit', 'withdraw'] as const;
 export const transactionViewSchema = z.object({
@@ -413,3 +443,1087 @@ export const withdrawOtpResponseSchema = z.object({
   expiresInSeconds: z.number().int(),
   resendAfterSeconds: z.number().int(),
 });
+
+// ---------------------------------------------------------------------------
+// Phase 3: pricing, market calendar and kill switches
+// ---------------------------------------------------------------------------
+
+export const INSTRUMENT_CODES = ['GOLD_750', 'EMAMI_COIN'] as const;
+export const instrumentCodeSchema = z.enum(INSTRUMENT_CODES);
+export type InstrumentCode = z.infer<typeof instrumentCodeSchema>;
+
+export const TRADE_SIDES = ['BUY', 'SELL'] as const;
+export const tradeSideSchema = z.enum(TRADE_SIDES);
+export type TradeSide = z.infer<typeof tradeSideSchema>;
+
+/** Parts per million below 100% as an integer string, e.g. "5000" = 0.5%. */
+export const ppmStringSchema = z.string().regex(/^(0|[1-9][0-9]{0,5})$/, 'must be an integer ppm below 1,000,000');
+
+export const PRICE_SOURCE_CODES = ['PRIMARY', 'BACKUP', 'MANUAL'] as const;
+
+/** One side-appropriate customer price (the customer UI shows a single price per side). */
+export const publishedPriceViewSchema = z.object({
+  instrument: instrumentCodeSchema,
+  side: tradeSideSchema,
+  /** Toman per gram (GOLD_750) or per coin (EMAMI_COIN). */
+  priceToman: integerStringSchema,
+  /** Change against the last price published at least 24 h earlier; null when there is none. */
+  change24hToman: integerStringSchema.nullable(),
+  publishedAt: z.string(),
+  stale: z.boolean(),
+});
+export type PublishedPriceView = z.infer<typeof publishedPriceViewSchema>;
+export const publishedPriceListResponseSchema = z.object({ prices: z.array(publishedPriceViewSchema) });
+export const publishedPriceResponseSchema = z.object({ price: publishedPriceViewSchema });
+
+/** Staff view of the latest published row (both sides plus inputs). */
+export const staffPublishedPriceSchema = z.object({
+  id: uuidSchema,
+  instrument: instrumentCodeSchema,
+  midToman: integerStringSchema,
+  buySpreadPpm: integerStringSchema,
+  sellSpreadPpm: integerStringSchema,
+  feePpm: integerStringSchema,
+  customerBuyToman: integerStringSchema,
+  customerSellToman: integerStringSchema,
+  source: z.enum(PRICE_SOURCE_CODES),
+  publishedAt: z.string(),
+  expiresAt: z.string().nullable(),
+  stale: z.boolean(),
+});
+export type StaffPublishedPrice = z.infer<typeof staffPublishedPriceSchema>;
+
+export const sellCapacityViewSchema = z.object({
+  instrument: instrumentCodeSchema,
+  unit: z.enum(['XAU750_MG', 'EMAMI_PC']),
+  vault: integerStringSchema,
+  customerLiabilities: integerStringSchema,
+  /** Metal promised to open BUY orders (P3-7). */
+  openBuyOrders: integerStringSchema,
+  capacity: integerStringSchema,
+});
+export type SellCapacityView = z.infer<typeof sellCapacityViewSchema>;
+
+export const staffPricingViewSchema = z.object({
+  instruments: z.array(
+    z.object({
+      instrument: instrumentCodeSchema,
+      priceStepToman: integerStringSchema,
+      latest: staffPublishedPriceSchema.nullable(),
+      latestTick: z.object({ midToman: integerStringSchema, source: z.enum(PRICE_SOURCE_CODES), observedAt: z.string() }).nullable(),
+      manual: z.object({ midToman: integerStringSchema, effectiveUntil: z.string() }).nullable(),
+      capacity: sellCapacityViewSchema,
+    }),
+  ),
+  settings: z.object({
+    buySpreadPpm: integerStringSchema,
+    sellSpreadPpm: integerStringSchema,
+    feePpm: integerStringSchema,
+    stalenessSeconds: z.number().int(),
+  }),
+  now: z.string(),
+});
+export type StaffPricingView = z.infer<typeof staffPricingViewSchema>;
+
+export const pricingPublishSchema = z.object({
+  /** Omitted = publish every enabled instrument. */
+  instrument: instrumentCodeSchema.optional(),
+});
+export type PricingPublish = z.infer<typeof pricingPublishSchema>;
+
+export const pricingPreviewQuerySchema = z.object({
+  instrument: instrumentCodeSchema,
+  midToman: z.string().regex(/^[1-9][0-9]{0,15}$/),
+  buySpreadPpm: ppmStringSchema,
+  sellSpreadPpm: ppmStringSchema,
+});
+
+/** UPDATE_SPREAD_FEE approval payload. At least one figure must be present. */
+export const updateSpreadFeePayloadSchema = z
+  .object({
+    buySpreadPpm: ppmStringSchema.optional(),
+    sellSpreadPpm: ppmStringSchema.optional(),
+    feePpm: ppmStringSchema.optional(),
+    /** When set, republish this instrument from the latest fresh tick inside the approval. */
+    instrumentCode: instrumentCodeSchema.optional(),
+  })
+  .refine((p) => p.buySpreadPpm !== undefined || p.sellSpreadPpm !== undefined || p.feePpm !== undefined, {
+    message: 'at least one of buySpreadPpm, sellSpreadPpm, feePpm is required',
+  });
+export type UpdateSpreadFeePayload = z.infer<typeof updateSpreadFeePayloadSchema>;
+
+/** SET_MANUAL_PRICE approval payload. */
+export const setManualPricePayloadSchema = z.object({
+  instrumentCode: instrumentCodeSchema,
+  midToman: z.string().regex(/^[1-9][0-9]{0,15}$/),
+  effectiveUntil: z.string().datetime({ offset: true }),
+});
+export type SetManualPricePayload = z.infer<typeof setManualPricePayloadSchema>;
+
+export const KILL_SCOPES = ['GLOBAL', 'INSTRUMENT_SIDE'] as const;
+export const MARKET_CLOSED_REASONS = ['HOURS', 'HOLIDAY', 'GLOBAL_KILL'] as const;
+
+export const killSwitchViewSchema = z.object({
+  scope: z.enum(KILL_SCOPES),
+  instrument: instrumentCodeSchema.nullable(),
+  side: tradeSideSchema.nullable(),
+  reason: z.string().nullable(),
+  setAt: z.string(),
+});
+
+export const marketStatusSchema = z.object({
+  open: z.boolean(),
+  closedReason: z.enum(MARKET_CLOSED_REASONS).nullable(),
+  /** End of the current session (open) or null. */
+  closesAt: z.string().nullable(),
+  /** Start of the next session (closed) or null when none within the look-ahead window. */
+  nextOpenAt: z.string().nullable(),
+  messageFa: z.string().nullable(),
+  /** Calendar extras for the current session (e.g. Friday), integer strings. */
+  extraSpreadPpm: integerStringSchema.nullable(),
+  orderCapMg: integerStringSchema.nullable(),
+  /** Every instrument/side currently disabled (global kill disables all of them). */
+  disabledSides: z.array(z.object({ instrument: instrumentCodeSchema, side: tradeSideSchema })),
+  now: z.string(),
+});
+export type MarketStatus = z.infer<typeof marketStatusSchema>;
+export const marketStatusResponseSchema = z.object({ market: marketStatusSchema });
+
+export const setKillSwitchSchema = z.discriminatedUnion('scope', [
+  z.object({ scope: z.literal('GLOBAL'), enabled: z.boolean(), reason: z.string().min(1).max(500).optional() }),
+  z.object({
+    scope: z.literal('INSTRUMENT_SIDE'),
+    instrument: instrumentCodeSchema,
+    side: tradeSideSchema,
+    enabled: z.boolean(),
+    reason: z.string().min(1).max(500).optional(),
+  }),
+]);
+export type SetKillSwitch = z.infer<typeof setKillSwitchSchema>;
+
+export const staffMarketPatchSchema = z
+  .object({
+    kill: setKillSwitchSchema.optional(),
+    closedMessageFa: z.string().min(1).max(500).optional(),
+  })
+  .refine((p) => p.kill !== undefined || p.closedMessageFa !== undefined, { message: 'nothing to change' });
+export type StaffMarketPatch = z.infer<typeof staffMarketPatchSchema>;
+
+const hhmmSchema = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, 'must be HH:MM');
+
+export const specialDayUpsertSchema = z
+  .object({
+    /** Tehran calendar day, Gregorian `yyyy-mm-dd`. */
+    day: z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/),
+    kind: z.enum(['HOLIDAY', 'SPECIAL']),
+    openTime: hhmmSchema.optional(),
+    closeTime: hhmmSchema.optional(),
+    extraSpreadPpm: ppmStringSchema.optional(),
+    orderCapMg: z.string().regex(/^[1-9][0-9]{0,12}$/).optional(),
+    messageFa: z.string().min(1).max(500).optional(),
+  })
+  .refine((d) => (d.openTime === undefined) === (d.closeTime === undefined), { message: 'openTime and closeTime go together' })
+  .refine((d) => d.openTime === undefined || d.closeTime === undefined || d.openTime < d.closeTime, {
+    message: 'openTime must be before closeTime',
+  });
+export type SpecialDayUpsert = z.infer<typeof specialDayUpsertSchema>;
+
+export const specialDayViewSchema = z.object({
+  id: uuidSchema,
+  day: z.string(),
+  kind: z.enum(['HOLIDAY', 'SPECIAL']),
+  openTime: z.string().nullable(),
+  closeTime: z.string().nullable(),
+  extraSpreadPpm: integerStringSchema.nullable(),
+  orderCapMg: integerStringSchema.nullable(),
+  messageFa: z.string().nullable(),
+});
+export type SpecialDayView = z.infer<typeof specialDayViewSchema>;
+
+export const WEEKDAY_CODES = ['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri'] as const;
+
+export const tradingHoursViewSchema = z.object({
+  timezone: z.string(),
+  weekly: z.array(
+    z.object({
+      day: z.enum(WEEKDAY_CODES),
+      sessions: z.array(
+        z.object({
+          open: z.string(),
+          close: z.string(),
+          extraSpreadPpm: integerStringSchema.nullable(),
+          orderCapMg: integerStringSchema.nullable(),
+        }),
+      ),
+    }),
+  ),
+  closedOnOfficialHolidays: z.boolean(),
+});
+export type TradingHoursView = z.infer<typeof tradingHoursViewSchema>;
+
+export const staffMarketViewSchema = z.object({
+  status: marketStatusSchema,
+  kills: z.array(killSwitchViewSchema),
+  closedMessageFa: z.string(),
+  tradingHours: tradingHoursViewSchema,
+  specialDays: z.array(specialDayViewSchema),
+});
+export type StaffMarketView = z.infer<typeof staffMarketViewSchema>;
+
+// ---------------------------------------------------------------------------
+// Phase 3: quotes
+// ---------------------------------------------------------------------------
+
+export const QUOTE_INPUT_MODES = ['TOMAN', 'QUANTITY'] as const;
+export const QUOTE_STATUSES = ['ISSUED', 'CONSUMED', 'EXPIRED'] as const;
+
+/** mg of 750-equivalent gold (GOLD_750) or whole coins (EMAMI_COIN). */
+export const quoteQuantitySchema = z.string().regex(/^[1-9][0-9]{0,12}$/, 'must be a positive integer quantity');
+
+/**
+ * Quote request. Only preview inputs: the server computes price, fee and totals.
+ * SELL is by quantity only (plan §3).
+ */
+export const createQuoteSchema = z
+  .discriminatedUnion('inputMode', [
+    z.object({
+      instrument: instrumentCodeSchema,
+      side: tradeSideSchema,
+      inputMode: z.literal('TOMAN'),
+      amountToman: tomanAmountSchema,
+    }),
+    z.object({
+      instrument: instrumentCodeSchema,
+      side: tradeSideSchema,
+      inputMode: z.literal('QUANTITY'),
+      quantity: quoteQuantitySchema,
+    }),
+  ])
+  .refine((q) => !(q.side === 'SELL' && q.inputMode === 'TOMAN'), { message: 'SELL quotes are by quantity', path: ['inputMode'] });
+export type CreateQuote = z.infer<typeof createQuoteSchema>;
+
+export const quoteViewSchema = z.object({
+  id: uuidSchema,
+  humanCode: z.string(),
+  instrument: instrumentCodeSchema,
+  side: tradeSideSchema,
+  inputMode: z.enum(QUOTE_INPUT_MODES),
+  status: z.enum(QUOTE_STATUSES),
+  /** Locked customer price, Toman per gram / per coin (calendar extra included). */
+  priceToman: integerStringSchema,
+  feePpm: integerStringSchema,
+  quantity: integerStringSchema,
+  notionalIrr: integerStringSchema,
+  feeIrr: integerStringSchema,
+  /** Whole-Toman fee for display, ceil(feeIrr / 10). */
+  feeToman: integerStringSchema,
+  /** BUY: what the customer pays. SELL: what the customer receives. */
+  totalIrr: integerStringSchema,
+  expiresAt: z.string(),
+  createdAt: z.string(),
+  /** Server clock, for the countdown. */
+  now: z.string(),
+});
+export type QuoteView = z.infer<typeof quoteViewSchema>;
+export const quoteResponseSchema = z.object({ quote: quoteViewSchema });
+
+// ---------------------------------------------------------------------------
+// Phase 3: orders (OMS) and the desk
+// ---------------------------------------------------------------------------
+
+export const ORDER_STATES = [
+  'PENDING_REVIEW',
+  'CLAIMED',
+  'APPROVING',
+  'COMPLETED',
+  'REJECTED',
+  'EXPIRED',
+  'FAILED',
+  'MANUAL_REVIEW',
+] as const;
+export type OrderStateCode = (typeof ORDER_STATES)[number];
+
+export const ORDER_REJECT_REASONS = ['PRICE_MOVE', 'CAPACITY_OR_LIQUIDITY', 'ACCOUNT_RESTRICTION', 'SUSPECTED_FRAUD', 'OTHER'] as const;
+export type OrderRejectReasonCode = (typeof ORDER_REJECT_REASONS)[number];
+
+/** What the customer sees: desk-internal states collapse into one waiting state (plan §2). */
+export const CUSTOMER_ORDER_STATUSES = ['PENDING', 'COMPLETED', 'FAILED', 'UNDER_REVIEW'] as const;
+export type CustomerOrderStatus = (typeof CUSTOMER_ORDER_STATUSES)[number];
+
+/** Customer-safe outcome family for a failed order (fraud/restriction reasons are never shown). */
+export const ORDER_OUTCOME_REASONS = ['PRICE_MOVE', 'CAPACITY', 'EXPIRED', 'OTHER'] as const;
+export type OrderOutcomeReason = (typeof ORDER_OUTCOME_REASONS)[number];
+
+/** Order submit: the quote is the only input; every figure comes from it server-side. */
+export const submitOrderSchema = z.object({ quoteId: uuidSchema });
+export type SubmitOrder = z.infer<typeof submitOrderSchema>;
+
+export const orderViewSchema = z.object({
+  id: uuidSchema,
+  humanCode: z.string(),
+  instrument: instrumentCodeSchema,
+  side: tradeSideSchema,
+  status: z.enum(CUSTOMER_ORDER_STATUSES),
+  outcomeReason: z.enum(ORDER_OUTCOME_REASONS).nullable(),
+  priceToman: integerStringSchema,
+  feePpm: integerStringSchema,
+  quantity: integerStringSchema,
+  notionalIrr: integerStringSchema,
+  feeIrr: integerStringSchema,
+  feeToman: integerStringSchema,
+  /** BUY: what the customer pays. SELL: what the customer receives. */
+  totalIrr: integerStringSchema,
+  reviewDeadline: z.string(),
+  createdAt: z.string(),
+  decidedAt: z.string().nullable(),
+  /** Server clock, for the pending countdown. */
+  now: z.string(),
+});
+export type OrderView = z.infer<typeof orderViewSchema>;
+export const orderResponseSchema = z.object({ order: orderViewSchema });
+
+export const deskOrderViewSchema = z.object({
+  id: uuidSchema,
+  humanCode: z.string(),
+  customerId: uuidSchema,
+  customerName: z.string().nullable(),
+  kycLevel: z.enum(KYC_LEVELS),
+  instrument: instrumentCodeSchema,
+  side: tradeSideSchema,
+  state: z.enum(ORDER_STATES),
+  quantity: integerStringSchema,
+  priceToman: integerStringSchema,
+  referenceMidToman: integerStringSchema,
+  feePpm: integerStringSchema,
+  notionalIrr: integerStringSchema,
+  feeIrr: integerStringSchema,
+  totalIrr: integerStringSchema,
+  reviewDeadline: z.string(),
+  claimedBy: uuidSchema.nullable(),
+  claimedByName: z.string().nullable(),
+  claimedAt: z.string().nullable(),
+  decidedBy: uuidSchema.nullable(),
+  rejectReasonCode: z.enum(ORDER_REJECT_REASONS).nullable(),
+  /** Failed auto-approval gates (`OVER_AUTO_CAP`, `PRICE_MOVE`, …) plus `adverseMovePpm` at submit. */
+  riskFlags: z.record(z.string(), z.union([z.boolean(), z.string()])),
+  autoApproved: z.boolean(),
+  /** Adverse move of the current mid against the locked reference mid, ppm (company's loss side). */
+  adverseMovePpm: integerStringSchema.nullable(),
+  withinTolerance: z.boolean().nullable(),
+  version: z.number().int(),
+  createdAt: z.string(),
+});
+export type DeskOrderView = z.infer<typeof deskOrderViewSchema>;
+
+export const deskQueueSchema = z.object({
+  orders: z.array(deskOrderViewSchema),
+  /** Recent decisions (newest first) for the "تصمیم‌های اخیر" table. */
+  recent: z.array(deskOrderViewSchema),
+  strip: z.object({
+    capacity: z.array(sellCapacityViewSchema),
+    freeLiquidityIrr: integerStringSchema,
+    priceTolerancePpm: integerStringSchema,
+    autoApprovalCapMg: integerStringSchema,
+    autoApprovalCapCoins: integerStringSchema,
+    reviewWindowSeconds: z.number().int(),
+    /** P4-7: when true the desk header is red and auto-approval is off. */
+    exposureBreached: z.boolean(),
+  }),
+  now: z.string(),
+});
+export type DeskQueue = z.infer<typeof deskQueueSchema>;
+
+export const deskRejectSchema = z.object({
+  reason: z.enum(ORDER_REJECT_REASONS),
+  note: z.string().min(1).max(1000).optional(),
+});
+export type DeskReject = z.infer<typeof deskRejectSchema>;
+
+export const deskHandoverSchema = z.object({ toStaffId: uuidSchema });
+export type DeskHandover = z.infer<typeof deskHandoverSchema>;
+
+// ---------------------------------------------------------------------------
+// Phase 3: staff orders list / detail (AdminOrders, AdminOrderDetail) and the dashboard
+// ---------------------------------------------------------------------------
+
+const tehranDaySchema = z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/, 'must be yyyy-mm-dd');
+
+/** Filter families shown as tabs on AdminOrders. */
+export const STAFF_ORDER_BUCKETS = ['DESK', 'COMPLETED', 'NOT_DONE', 'MANUAL_REVIEW'] as const;
+export type StaffOrderBucket = (typeof STAFF_ORDER_BUCKETS)[number];
+
+export const staffOrderListQuerySchema = z.object({
+  state: z.enum(ORDER_STATES).optional(),
+  bucket: z.enum(STAFF_ORDER_BUCKETS).optional(),
+  side: tradeSideSchema.optional(),
+  instrument: instrumentCodeSchema.optional(),
+  /** Tehran calendar days (inclusive), Gregorian. */
+  from: tehranDaySchema.optional(),
+  to: tehranDaySchema.optional(),
+  /** `SG-…` order code or a customer id. */
+  q: z.string().min(1).max(64).optional(),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+export type StaffOrderListQuery = z.infer<typeof staffOrderListQuerySchema>;
+
+export const staffOrderRowSchema = deskOrderViewSchema.extend({
+  decidedByName: z.string().nullable(),
+  decidedAt: z.string().nullable(),
+  journalId: uuidSchema.nullable(),
+});
+export type StaffOrderRow = z.infer<typeof staffOrderRowSchema>;
+
+export const staffOrderListSchema = z.object({
+  orders: z.array(staffOrderRowSchema),
+  total: z.number().int(),
+  offset: z.number().int(),
+  limit: z.number().int(),
+  /** Counts per tab for the same filters (state/bucket ignored). */
+  counts: z.object({ all: z.number().int(), DESK: z.number().int(), COMPLETED: z.number().int(), NOT_DONE: z.number().int(), MANUAL_REVIEW: z.number().int() }),
+  /** Completed value (Rial, sum of totals) and completed BUY / SELL counts for the same filters. */
+  kpis: z.object({ completedValueIrr: integerStringSchema, completedBuys: z.number().int(), completedSells: z.number().int() }),
+});
+export type StaffOrderList = z.infer<typeof staffOrderListSchema>;
+
+export const orderTimelineEventSchema = z.object({
+  kind: z.string(),
+  actorType: z.enum(['customer', 'staff', 'system']),
+  actorName: z.string().nullable(),
+  data: z.record(z.string(), z.json()),
+  createdAt: z.string(),
+});
+
+export const ledgerPreviewLineSchema = z.object({
+  ownerType: z.enum(['customer', 'company']),
+  accountKind: z.string(),
+  unit: z.enum(['IRR', 'XAU750_MG', 'EMAMI_PC']),
+  side: z.enum(['debit', 'credit']),
+  amount: integerStringSchema,
+});
+
+export const orderJournalSchema = z.object({
+  id: uuidSchema,
+  humanNumber: integerStringSchema,
+  type: z.string(),
+  createdAt: z.string(),
+  lines: z.array(ledgerPreviewLineSchema),
+});
+
+export const staffOrderDetailSchema = z.object({
+  order: staffOrderRowSchema,
+  rejectNote: z.string().nullable(),
+  quote: z.object({ id: uuidSchema, humanCode: z.string(), inputMode: z.enum(QUOTE_INPUT_MODES), createdAt: z.string(), expiresAt: z.string() }),
+  timeline: z.array(orderTimelineEventSchema),
+  /** Every journal caused by the order (hold, settlement or release), oldest first. */
+  journals: z.array(orderJournalSchema),
+  supervisoryEnabled: z.boolean(),
+});
+export type StaffOrderDetail = z.infer<typeof staffOrderDetailSchema>;
+
+/** P4-7: reasons an exposure / hedge-book limit stops OMS auto-approval. */
+export const EXPOSURE_BREACH_REASONS = [
+  'GOLD_BAND',
+  'COIN_BAND',
+  'MAX_LONG',
+  'MAX_SHORT',
+  'MAX_EXPOSURE_TOMAN',
+  'MAX_OPEN_HOURS',
+] as const;
+export type ExposureBreachReason = (typeof EXPOSURE_BREACH_REASONS)[number];
+
+export const staffDashboardSchema = z.object({
+  queues: z.object({
+    deskOpen: z.number().int(),
+    manualReview: z.number().int(),
+    nearestDeadline: z.string().nullable(),
+    depositsPending: z.number().int(),
+    withdrawalsPending: z.number().int(),
+    kycPending: z.number().int(),
+    approvalsPending: z.number().int(),
+  }),
+  market: marketStatusSchema,
+  kills: z.array(killSwitchViewSchema),
+  capacity: z.array(
+    sellCapacityViewSchema.extend({
+      /** vault / customer liabilities in ppm (1,000,000 = 100%); null when there are no liabilities. */
+      coveragePpm: integerStringSchema.nullable(),
+    }),
+  ),
+  freeLiquidityIrr: integerStringSchema,
+  today: z.object({ orders: z.number().int(), completed: z.number().int(), completedValueIrr: integerStringSchema }),
+  /** P4-7: exposure / hedge limits breached — desk header turns red. */
+  exposureBreached: z.boolean(),
+  exposureBreachReasons: z.array(z.enum(EXPOSURE_BREACH_REASONS)),
+  now: z.string(),
+});
+export type StaffDashboard = z.infer<typeof staffDashboardSchema>;
+
+// ---------------------------------------------------------------------------
+// Phase 3: server-sent events (P3-11)
+// ---------------------------------------------------------------------------
+
+/** Event names on `GET /v1/stream` (customer) and `GET /v1/staff/stream` (staff). */
+export const STREAM_EVENT_TYPES = ['price', 'order', 'desk', 'ping'] as const;
+export type StreamEventType = (typeof STREAM_EVENT_TYPES)[number];
+
+export const priceStreamEventSchema = z.object({
+  instrument: instrumentCodeSchema,
+  customerBuyToman: integerStringSchema,
+  customerSellToman: integerStringSchema,
+  publishedAt: z.string(),
+});
+/** Customer stream: only the signed-in customer's own orders, customer-safe status. */
+export const orderStreamEventSchema = z.object({
+  orderId: uuidSchema,
+  status: z.enum(CUSTOMER_ORDER_STATUSES),
+  outcomeReason: z.enum(ORDER_OUTCOME_REASONS).nullable(),
+});
+/** Staff stream: something changed in the desk queue; clients refetch. */
+export const deskStreamEventSchema = z.object({ orderId: uuidSchema, event: z.string() });
+
+// ---------------------------------------------------------------------------
+// Phase 4 slice 1: inventory, dual-control safe, daily count (AdminTreasury)
+// ---------------------------------------------------------------------------
+
+export const PIECE_KINDS = ['MELTED', 'DELIVERY_BAR', 'COIN_BATCH', 'HEDGE_IN_TRANSIT'] as const;
+export type PieceKind = (typeof PIECE_KINDS)[number];
+export const PIECE_STATUSES = ['IN_TRANSIT', 'FREE', 'RESERVED_DELIVERY', 'DELIVERED', 'CONVERTED'] as const;
+export type PieceStatus = (typeof PIECE_STATUSES)[number];
+/** Filter tabs on AdminTreasury (همه / آبشده / شمش تحویل / سکه / در راه). */
+export const PIECE_FILTERS = ['ALL', 'MELTED', 'DELIVERY_BAR', 'COIN_BATCH', 'IN_TRANSIT'] as const;
+export type PieceFilter = (typeof PIECE_FILTERS)[number];
+export const SAFE_PURPOSES = ['COUNT', 'INTAKE', 'OUTBOUND', 'INSPECT'] as const;
+export type SafePurpose = (typeof SAFE_PURPOSES)[number];
+export const SAFE_STATES = ['AWAITING_CONFIRM', 'OPEN', 'CLOSED', 'CANCELLED'] as const;
+export const VAULT_COUNT_STATES = ['OPEN', 'AWAITING_CONFIRM', 'COMPLETED', 'CANCELLED'] as const;
+
+const positiveIntegerStringSchema = z.string().regex(/^[1-9][0-9]{0,15}$/, 'must be a positive integer');
+const nonNegativeIntegerStringSchema = z.string().regex(/^(0|[1-9][0-9]{0,15})$/, 'must be a non-negative integer');
+const shortTextSchema = z.string().trim().min(1).max(100);
+
+export const inventoryPieceViewSchema = z.object({
+  id: uuidSchema,
+  code: z.string(),
+  kind: z.enum(PIECE_KINDS),
+  status: z.enum(PIECE_STATUSES),
+  scaleWeightMg: integerStringSchema.nullable(),
+  purityPpt: integerStringSchema.nullable(),
+  eq750Mg: integerStringSchema.nullable(),
+  coinCount: integerStringSchema.nullable(),
+  assayCode: z.string().nullable(),
+  lab: z.string().nullable(),
+  sealNumber: z.string().nullable(),
+  location: z.string(),
+  reservedForDeliveryId: uuidSchema.nullable(),
+  /** Counts toward physical T (P4-1): assayed / sealed and FREE or RESERVED_DELIVERY. */
+  backing: z.boolean(),
+  version: z.number().int(),
+  createdAt: z.string(),
+});
+export type InventoryPieceView = z.infer<typeof inventoryPieceViewSchema>;
+
+export const inventoryPieceListQuerySchema = z.object({
+  filter: z.enum(PIECE_FILTERS).default('ALL'),
+  status: z.enum(PIECE_STATUSES).optional(),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+export type InventoryPieceListQuery = z.infer<typeof inventoryPieceListQuerySchema>;
+
+export const inventoryPieceListSchema = z.object({
+  pieces: z.array(inventoryPieceViewSchema),
+  total: z.number().int(),
+  offset: z.number().int(),
+  limit: z.number().int(),
+  counts: z.object({ ALL: z.number().int(), MELTED: z.number().int(), DELIVERY_BAR: z.number().int(), COIN_BATCH: z.number().int(), IN_TRANSIT: z.number().int() }),
+});
+export type InventoryPieceList = z.infer<typeof inventoryPieceListSchema>;
+
+/**
+ * Piece intake. FREE stock needs an OPEN dual-control INTAKE safe session and a full assay
+ * (gold) or seal (coins); the server computes eq750 and posts the vault journal. IN_TRANSIT
+ * registers expected gold with no journal.
+ */
+export const inventoryIntakeSchema = z
+  .object({
+    kind: z.enum(PIECE_KINDS),
+    status: z.enum(['FREE', 'IN_TRANSIT']).default('FREE'),
+    scaleWeightMg: positiveIntegerStringSchema.optional(),
+    purityPpt: z.string().regex(/^([1-9][0-9]{0,2}|1000)$/, 'must be 1..1000').optional(),
+    assayCode: z.string().trim().min(1).max(64).optional(),
+    lab: shortTextSchema.optional(),
+    sealNumber: z.string().trim().min(1).max(64).optional(),
+    coinCount: positiveIntegerStringSchema.optional(),
+    location: shortTextSchema,
+    safeSessionId: uuidSchema.optional(),
+    note: z.string().trim().min(1).max(500).optional(),
+  })
+  .superRefine((v, ctx) => {
+    const issue = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
+    if (v.kind === 'COIN_BATCH') {
+      if (!v.coinCount) issue('coinCount', 'required for a coin batch');
+      if (!v.sealNumber) issue('sealNumber', 'required for a coin batch');
+      if (v.scaleWeightMg || v.purityPpt) issue('kind', 'coin batches carry a coin count, not a weight');
+      if (v.status !== 'FREE') issue('status', 'coin batches are taken in as FREE');
+    } else {
+      if (!v.scaleWeightMg) issue('scaleWeightMg', 'required for gold');
+      if (v.coinCount) issue('coinCount', 'only for coin batches');
+      if (v.status === 'FREE' && (!v.purityPpt || !v.assayCode)) issue('assayCode', 'FREE gold needs purity and an assay code');
+      if (v.kind === 'HEDGE_IN_TRANSIT' && v.status !== 'IN_TRANSIT') issue('status', 'H- pieces start IN_TRANSIT');
+    }
+    if (v.status === 'FREE' && !v.safeSessionId) issue('safeSessionId', 'FREE intake needs an open safe session');
+  });
+export type InventoryIntake = z.infer<typeof inventoryIntakeSchema>;
+
+/** IN_TRANSIT → FREE: weighed and assayed on arrival, inside an INTAKE safe session. */
+export const inventoryReceiveSchema = z.object({
+  safeSessionId: uuidSchema,
+  scaleWeightMg: positiveIntegerStringSchema,
+  purityPpt: z.string().regex(/^([1-9][0-9]{0,2}|1000)$/, 'must be 1..1000'),
+  assayCode: z.string().trim().min(1).max(64),
+  lab: shortTextSchema.optional(),
+  location: shortTextSchema,
+});
+export type InventoryReceive = z.infer<typeof inventoryReceiveSchema>;
+
+/** FREE → RESERVED_DELIVERY stub (delivery ids arrive with Phase 6). */
+export const inventoryReserveSchema = z.object({ deliveryId: uuidSchema });
+
+export const safeOpenSchema = z.object({
+  purpose: z.enum(SAFE_PURPOSES),
+  note: z.string().trim().min(1).max(500).optional(),
+});
+export type SafeOpen = z.infer<typeof safeOpenSchema>;
+
+export const safeSessionViewSchema = z.object({
+  id: uuidSchema,
+  purpose: z.enum(SAFE_PURPOSES),
+  state: z.enum(SAFE_STATES),
+  openerId: uuidSchema,
+  openerName: z.string().nullable(),
+  confirmerId: uuidSchema.nullable(),
+  confirmerName: z.string().nullable(),
+  requestedAt: z.string(),
+  openedAt: z.string().nullable(),
+  closedAt: z.string().nullable(),
+  note: z.string().nullable(),
+  version: z.number().int(),
+});
+export type SafeSessionView = z.infer<typeof safeSessionViewSchema>;
+
+export const vaultCountStartSchema = z.object({
+  safeSessionId: uuidSchema,
+  goldMgCounted: nonNegativeIntegerStringSchema,
+  coinsCounted: nonNegativeIntegerStringSchema,
+  note: z.string().trim().min(1).max(1000).optional(),
+});
+export type VaultCountStart = z.infer<typeof vaultCountStartSchema>;
+
+export const vaultCountViewSchema = z.object({
+  id: uuidSchema,
+  scheduledFor: z.string(),
+  state: z.enum(VAULT_COUNT_STATES),
+  starterId: uuidSchema,
+  starterName: z.string().nullable(),
+  confirmerId: uuidSchema.nullable(),
+  confirmerName: z.string().nullable(),
+  startedAt: z.string(),
+  completedAt: z.string().nullable(),
+  goldMgCounted: integerStringSchema.nullable(),
+  coinsCounted: integerStringSchema.nullable(),
+  goldMgSystem: integerStringSchema.nullable(),
+  coinsSystem: integerStringSchema.nullable(),
+  goldMgLedger: integerStringSchema.nullable(),
+  coinsLedger: integerStringSchema.nullable(),
+  goldDiffMg: integerStringSchema.nullable(),
+  coinDiff: integerStringSchema.nullable(),
+  note: z.string().nullable(),
+  version: z.number().int(),
+});
+export type VaultCountView = z.infer<typeof vaultCountViewSchema>;
+
+export const reconciliationItemViewSchema = z.object({
+  id: uuidSchema,
+  kind: z.enum(['COUNT_DIFF', 'ASSAY_DIFF']),
+  state: z.enum(['OPEN', 'WAIVED', 'RESOLVED']),
+  refType: z.string(),
+  refId: uuidSchema,
+  unit: z.enum(['IRR', 'XAU750_MG', 'EMAMI_PC']),
+  amount: integerStringSchema,
+  note: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type ReconciliationItemView = z.infer<typeof reconciliationItemViewSchema>;
+
+export const reconciliationWaiveSchema = z.object({ note: z.string().trim().min(1).max(1000) });
+
+const treasuryUnitSchema = z.object({
+  /** Physical T actually used for sell capacity (P4-1). */
+  vault: integerStringSchema,
+  /** Sum of backing pieces (eq750 mg or coins). */
+  pieceBacked: integerStringSchema,
+  backingPieces: z.number().int(),
+  ledgerVault: integerStringSchema,
+  source: z.enum(['PIECES', 'LEDGER']),
+  customerLiabilities: integerStringSchema,
+  openBuyOrders: integerStringSchema,
+  capacity: integerStringSchema,
+  /** vault / liabilities in ppm; null when there are no liabilities. */
+  coveragePpm: integerStringSchema.nullable(),
+});
+
+export const treasuryViewSchema = z.object({
+  gold: treasuryUnitSchema,
+  coins: treasuryUnitSchema,
+  /** P4-4: an OPEN COUNT_DIFF turns auto-approval off until resolved or waived. */
+  countDiffOpen: z.boolean(),
+  openItems: z.array(reconciliationItemViewSchema),
+  activeCount: vaultCountViewSchema.nullable(),
+  lastCount: vaultCountViewSchema.nullable(),
+  safe: z.object({ active: z.array(safeSessionViewSchema), recent: z.array(safeSessionViewSchema) }),
+  deliveryBars: z.array(z.object({ sizeMg: integerStringSchema, free: z.number().int(), reserved: z.number().int() })),
+  now: z.string(),
+});
+export type TreasuryView = z.infer<typeof treasuryViewSchema>;
+
+// ---------------------------------------------------------------------------
+// Phase 4 slices 2–4: counterparties, hedge trades + legs, allocations, proposal
+// (AdminCounterparties, AdminHedge). Quantities are mg 750-eq (gold) or coins; money is Rial.
+// ---------------------------------------------------------------------------
+
+export const COUNTERPARTY_TYPES = ['WHOLESALE', 'MELT_ASSAY', 'COIN'] as const;
+export type CounterpartyType = (typeof COUNTERPARTY_TYPES)[number];
+export const COUNTERPARTY_STATUSES = ['ACTIVE', 'LIMITED', 'SUSPENDED'] as const;
+export type CounterpartyStatus = (typeof COUNTERPARTY_STATUSES)[number];
+export const SETTLEMENT_MODES = ['PREPAY', 'DVP', 'PAY_AFTER_DELIVERY'] as const;
+/** P4-5: a hedge with no customer-order allocation carries one of these. */
+export const HEDGE_PURPOSE_CODES = ['BAND_REBALANCE', 'B2B_FILL', 'COIN_REBALANCE', 'OTHER'] as const;
+export type HedgePurposeCode = (typeof HEDGE_PURPOSE_CODES)[number];
+export const HEDGE_TRADE_STATES = ['OPEN', 'SETTLED', 'CANCELLED', 'DISCREPANCY'] as const;
+export const HEDGE_CASH_LEG_STATES = ['PENDING', 'PAID', 'RECEIVED', 'CANCELLED'] as const;
+export const HEDGE_GOLD_LEG_STATES = ['PENDING_DELIVERY', 'DELIVERED', 'DISCREPANCY', 'DISCREPANCY_SETTLED', 'CANCELLED'] as const;
+export const HEDGE_POLICIES = ['BACK_TO_BACK', 'NET'] as const;
+export type HedgePolicy = (typeof HEDGE_POLICIES)[number];
+
+/** Rial amount (up to 18 digits). */
+const irrAmountSchema = z.string().regex(/^(0|[1-9][0-9]{0,17})$/, 'must be a non-negative integer');
+const reasonSchema = z.string().trim().min(1).max(500);
+
+export const settlementTermsSchema = z.object({
+  mode: z.enum(SETTLEMENT_MODES),
+  /** Business days until settlement (0 = same day). */
+  settlementDays: z.number().int().min(0).max(30),
+  /** Counterparty fee on the notional, ppm. */
+  feePpm: z.number().int().min(0).max(100_000),
+});
+export type SettlementTerms = z.infer<typeof settlementTermsSchema>;
+
+/** P4-12 score inputs. */
+export const counterpartyMetricsSchema = z.object({
+  fillRatePpm: z.number().int().min(0).max(1_000_000),
+  avgDelayHours: z.number().int().min(0).max(100_000),
+  assayDiffRatePpm: z.number().int().min(0).max(1_000_000),
+  trades: z.number().int().min(0),
+});
+export type CounterpartyMetrics = z.infer<typeof counterpartyMetricsSchema>;
+
+export const counterpartyCreateSchema = z
+  .object({
+    name: shortTextSchema,
+    type: z.enum(COUNTERPARTY_TYPES),
+    settlementTerms: settlementTermsSchema,
+    minLot: positiveIntegerStringSchema,
+    maxLot: positiveIntegerStringSchema,
+    weightToleranceMgPer100g: nonNegativeIntegerStringSchema.default('0'),
+    /** When > 0 the server submits an UPDATE_COUNTERPARTY_CREDIT approval (P4-8); the limit starts at 0. */
+    creditLimitIrr: irrAmountSchema.optional(),
+    /** Track record carried over from before the platform (score input until trades exist). */
+    metrics: counterpartyMetricsSchema.partial().optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (BigInt(v.maxLot) < BigInt(v.minLot)) ctx.addIssue({ code: 'custom', path: ['maxLot'], message: 'must be at least minLot' });
+  });
+export type CounterpartyCreate = z.infer<typeof counterpartyCreateSchema>;
+
+/** Direct edits (no money effect). Credit and suspension go through approvals. */
+export const counterpartyUpdateSchema = z.object({
+  expectedVersion: z.number().int().min(1),
+  name: shortTextSchema.optional(),
+  settlementTerms: settlementTermsSchema.optional(),
+  minLot: positiveIntegerStringSchema.optional(),
+  maxLot: positiveIntegerStringSchema.optional(),
+  weightToleranceMgPer100g: nonNegativeIntegerStringSchema.optional(),
+  status: z.enum(['ACTIVE', 'LIMITED']).optional(),
+  statusReason: reasonSchema.optional(),
+});
+export type CounterpartyUpdate = z.infer<typeof counterpartyUpdateSchema>;
+
+export const counterpartyCreditRequestSchema = z.object({ creditLimitIrr: irrAmountSchema, reason: reasonSchema });
+export const counterpartySuspendRequestSchema = z.object({ reason: reasonSchema });
+
+/** Approval payloads (stored command, executed on second approval). */
+export const suspendCounterpartyPayloadSchema = z.object({ counterpartyId: uuidSchema, suspend: z.boolean(), reason: reasonSchema });
+export type SuspendCounterpartyPayload = z.infer<typeof suspendCounterpartyPayloadSchema>;
+export const updateCounterpartyCreditPayloadSchema = z.object({ counterpartyId: uuidSchema, creditLimitIrr: irrAmountSchema, reason: reasonSchema });
+export type UpdateCounterpartyCreditPayload = z.infer<typeof updateCounterpartyCreditPayloadSchema>;
+
+export const counterpartyListQuerySchema = z.object({
+  type: z.enum(COUNTERPARTY_TYPES).optional(),
+  status: z.enum(COUNTERPARTY_STATUSES).optional(),
+});
+
+export const counterpartyViewSchema = z.object({
+  id: uuidSchema,
+  name: z.string(),
+  type: z.enum(COUNTERPARTY_TYPES),
+  unit: z.enum(['XAU750_MG', 'EMAMI_PC']),
+  settlementTerms: settlementTermsSchema,
+  minLot: integerStringSchema,
+  maxLot: integerStringSchema,
+  creditLimitIrr: integerStringSchema,
+  creditUsedIrr: integerStringSchema,
+  /** max(0, limit − used). */
+  creditHeadroomIrr: integerStringSchema,
+  /** used ÷ limit in ppm; null when the limit is 0. */
+  creditUsedPpm: integerStringSchema.nullable(),
+  weightToleranceMgPer100g: integerStringSchema,
+  status: z.enum(COUNTERPARTY_STATUSES),
+  statusReason: z.string().nullable(),
+  score: z.number().int(),
+  metrics: counterpartyMetricsSchema,
+  /** Approval requests waiting on a second person for this counterparty. */
+  pendingApprovals: z.array(z.object({ id: uuidSchema, type: z.enum(APPROVAL_TYPES), createdAt: z.string() })),
+  version: z.number().int(),
+  createdAt: z.string(),
+});
+export type CounterpartyView = z.infer<typeof counterpartyViewSchema>;
+
+// --- hedge trades ---------------------------------------------------------
+
+export const hedgeAllocationInputSchema = z.object({ orderId: uuidSchema, quantity: positiveIntegerStringSchema });
+export type HedgeAllocationInput = z.infer<typeof hedgeAllocationInputSchema>;
+
+export const hedgeTradeCreateSchema = z
+  .object({
+    counterpartyId: uuidSchema,
+    /** Company side against the counterparty. */
+    side: tradeSideSchema,
+    instrument: instrumentCodeSchema,
+    quantity: positiveIntegerStringSchema,
+    /** Agreed counterparty price, Toman per gram (gold) or per coin. Amounts are computed by the server. */
+    priceToman: positiveIntegerStringSchema,
+    purposeCode: z.enum(HEDGE_PURPOSE_CODES).optional(),
+    note: reasonSchema.optional(),
+    allocations: z.array(hedgeAllocationInputSchema).max(50).optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (!v.purposeCode && (!v.allocations || v.allocations.length === 0)) {
+      ctx.addIssue({ code: 'custom', path: ['purposeCode'], message: 'a hedge without allocations needs a purpose code' });
+    }
+  });
+export type HedgeTradeCreate = z.infer<typeof hedgeTradeCreateSchema>;
+
+export const hedgeCashSettleSchema = z.object({ bankReference: z.string().trim().min(1).max(64).optional() });
+
+/** One piece weighed / assayed (gold) or sealed (coin batch) on arrival from a counterparty. */
+export const hedgeReceivedPieceSchema = z
+  .object({
+    kind: z.enum(['MELTED', 'DELIVERY_BAR', 'COIN_BATCH']),
+    scaleWeightMg: positiveIntegerStringSchema.optional(),
+    purityPpt: z.string().regex(/^([1-9][0-9]{0,2}|1000)$/, 'must be 1..1000').optional(),
+    assayCode: z.string().trim().min(1).max(64).optional(),
+    lab: shortTextSchema.optional(),
+    sealNumber: z.string().trim().min(1).max(64).optional(),
+    coinCount: positiveIntegerStringSchema.optional(),
+    location: shortTextSchema,
+  })
+  .superRefine((v, ctx) => {
+    const issue = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
+    if (v.kind === 'COIN_BATCH') {
+      if (!v.coinCount || !v.sealNumber) issue('coinCount', 'a coin batch needs a count and a seal');
+      if (v.scaleWeightMg || v.purityPpt) issue('kind', 'coin batches carry a coin count, not a weight');
+    } else if (!v.scaleWeightMg || !v.purityPpt || !v.assayCode) {
+      issue('assayCode', 'gold needs weight, purity and an assay code');
+    }
+  });
+export type HedgeReceivedPiece = z.infer<typeof hedgeReceivedPieceSchema>;
+
+/** Company BUY: metal arrives into the safe inside an OPEN INTAKE session. */
+export const hedgeGoldReceiveSchema = z.object({ safeSessionId: uuidSchema, pieces: z.array(hedgeReceivedPieceSchema).min(1).max(50) });
+export type HedgeGoldReceive = z.infer<typeof hedgeGoldReceiveSchema>;
+/** Company SELL: FREE pieces leave the safe inside an OPEN OUTBOUND session. */
+export const hedgeGoldDeliverSchema = z.object({ safeSessionId: uuidSchema, pieceIds: z.array(uuidSchema).min(1).max(100) });
+export type HedgeGoldDeliver = z.infer<typeof hedgeGoldDeliverSchema>;
+export const hedgeTradeCancelSchema = z.object({ reason: reasonSchema });
+export const hedgeAllocateSchema = z.object({ allocations: z.array(hedgeAllocationInputSchema).min(1).max(50) });
+export const hedgeUnallocateSchema = z.object({ reason: reasonSchema, purposeCode: z.enum(HEDGE_PURPOSE_CODES).optional() });
+
+export const hedgeTradeListQuerySchema = z.object({
+  state: z.enum(HEDGE_TRADE_STATES).optional(),
+  counterpartyId: uuidSchema.optional(),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+export const hedgeTradeViewSchema = z.object({
+  id: uuidSchema,
+  humanCode: z.string(),
+  counterpartyId: uuidSchema,
+  counterpartyName: z.string(),
+  side: tradeSideSchema,
+  instrument: instrumentCodeSchema,
+  unit: z.enum(['XAU750_MG', 'EMAMI_PC']),
+  quantity: integerStringSchema,
+  priceToman: integerStringSchema,
+  feePpm: integerStringSchema,
+  notionalIrr: integerStringSchema,
+  feeIrr: integerStringSchema,
+  totalIrr: integerStringSchema,
+  purposeCode: z.enum(HEDGE_PURPOSE_CODES).nullable(),
+  state: z.enum(HEDGE_TRADE_STATES),
+  settlementDueAt: z.string(),
+  note: z.string().nullable(),
+  createdBy: uuidSchema,
+  createdAt: z.string(),
+  version: z.number().int(),
+  cashLeg: z.object({
+    id: uuidSchema,
+    direction: z.enum(['PAY', 'RECEIVE']),
+    state: z.enum(HEDGE_CASH_LEG_STATES),
+    amountIrr: integerStringSchema,
+    settledAt: z.string().nullable(),
+    journalId: uuidSchema.nullable(),
+  }),
+  goldLeg: z.object({
+    id: uuidSchema,
+    direction: z.enum(['RECEIVE', 'DELIVER']),
+    state: z.enum(HEDGE_GOLD_LEG_STATES),
+    expectedQty: integerStringSchema,
+    actualQty: integerStringSchema.nullable(),
+    discrepancyQty: integerStringSchema.nullable(),
+    toleranceQty: integerStringSchema.nullable(),
+    pieceIds: z.array(uuidSchema),
+    deliveredAt: z.string().nullable(),
+  }),
+  allocations: z.array(z.object({ id: uuidSchema, orderId: uuidSchema, orderCode: z.string(), quantity: integerStringSchema, createdAt: z.string() })),
+  allocatedQty: integerStringSchema,
+});
+export type HedgeTradeView = z.infer<typeof hedgeTradeViewSchema>;
+
+export const counterpartyDetailSchema = counterpartyViewSchema.extend({
+  recentTrades: z.array(hedgeTradeViewSchema),
+  /** Metal still owed to us / by us on OPEN trades (unit of the counterparty). */
+  openReceivableQty: integerStringSchema,
+  openPayableQty: integerStringSchema,
+  /** Cash we still owe / are owed on OPEN trades. */
+  openCashPayableIrr: integerStringSchema,
+  openCashReceivableIrr: integerStringSchema,
+});
+export type CounterpartyDetail = z.infer<typeof counterpartyDetailSchema>;
+
+// --- proposal (slice 4) ---------------------------------------------------
+
+/** A counterparty's quote as taken by the desk (phone / chat); real counterparty APIs are out of scope. */
+export const hedgeQuoteSchema = z.object({
+  counterpartyId: uuidSchema,
+  priceToman: positiveIntegerStringSchema,
+  /** Volume the counterparty has ready; defaults to its max lot. */
+  availableQty: positiveIntegerStringSchema.optional(),
+});
+export type HedgeQuote = z.infer<typeof hedgeQuoteSchema>;
+
+export const hedgeProposalRequestSchema = z.object({
+  instrument: instrumentCodeSchema,
+  side: tradeSideSchema,
+  quantity: positiveIntegerStringSchema,
+  quotes: z.array(hedgeQuoteSchema).min(1).max(20),
+});
+export type HedgeProposalRequest = z.infer<typeof hedgeProposalRequestSchema>;
+
+export const hedgeProposalLineSchema = z.object({
+  rank: z.number().int(),
+  counterpartyId: uuidSchema,
+  name: z.string(),
+  type: z.enum(COUNTERPARTY_TYPES),
+  score: z.number().int(),
+  priceToman: integerStringSchema,
+  feePpm: integerStringSchema,
+  effectivePriceToman: integerStringSchema,
+  availableQty: integerStringSchema,
+  settlementDays: z.number().int(),
+  creditHeadroomIrr: integerStringSchema,
+  eligible: z.boolean(),
+  ineligibleReason: z.enum(['NOT_ACTIVE', 'WRONG_UNIT', 'BELOW_MIN_LOT', 'NO_CREDIT']).nullable(),
+  suggestedQty: integerStringSchema,
+  suggestedTotalIrr: integerStringSchema,
+});
+export type HedgeProposalLine = z.infer<typeof hedgeProposalLineSchema>;
+
+export const hedgeProposalSchema = z.object({
+  instrument: instrumentCodeSchema,
+  side: tradeSideSchema,
+  quantity: integerStringSchema,
+  /** P4-6: BACK_TO_BACK above `backToBackAboveMg` (gold), NET otherwise. */
+  policy: z.enum(HEDGE_POLICIES),
+  backToBackAboveMg: integerStringSchema,
+  lines: z.array(hedgeProposalLineSchema),
+  suggestedQty: integerStringSchema,
+  unfilledQty: integerStringSchema,
+  suggestedTotalIrr: integerStringSchema,
+});
+export type HedgeProposal = z.infer<typeof hedgeProposalSchema>;
+
+export const hedgeProposalAcceptSchema = hedgeProposalRequestSchema.extend({
+  chosenPolicy: z.enum(HEDGE_POLICIES),
+  /** Required when choosing NET where the proposal says BACK_TO_BACK (P4-6). */
+  reason: reasonSchema.optional(),
+  purposeCode: z.enum(HEDGE_PURPOSE_CODES),
+  /** The manager's split; prices come from `quotes`. */
+  lines: z.array(z.object({ counterpartyId: uuidSchema, quantity: positiveIntegerStringSchema })).min(1).max(20),
+});
+export type HedgeProposalAccept = z.infer<typeof hedgeProposalAcceptSchema>;
+
+// --- hedging overview (exposure stub until slice 5) ----------------------
+
+const exposureUnitSchema = z.object({
+  /** Physical T (P4-1). */
+  vault: integerStringSchema,
+  receivable: integerStringSchema,
+  payable: integerStringSchema,
+  customerLiabilities: integerStringSchema,
+  /** T − payables − L. */
+  hardNet: integerStringSchema,
+  /** T + receivables − payables − L. */
+  economicNet: integerStringSchema,
+  target: integerStringSchema.nullable(),
+  band: integerStringSchema.nullable(),
+  /** economicNet − target. */
+  open: integerStringSchema.nullable(),
+  inBand: z.boolean().nullable(),
+});
+
+export const hedgingOverviewSchema = z.object({
+  gold: exposureUnitSchema,
+  coins: exposureUnitSchema,
+  policy: z.object({
+    backToBackAboveMg: integerStringSchema,
+    targetMg: integerStringSchema,
+    bandMg: integerStringSchema,
+    maxLongMg: integerStringSchema,
+    maxShortMg: integerStringSchema,
+    maxExposureToman: integerStringSchema,
+    maxOpenHours: z.number().int(),
+  }),
+  openTrades: z.number().int(),
+  /** P4-7: any band or hedge-book limit breach stops OMS auto-approval. */
+  breached: z.boolean(),
+  breachReasons: z.array(z.enum(EXPOSURE_BREACH_REASONS)),
+  now: z.string(),
+});
+export type HedgingOverview = z.infer<typeof hedgingOverviewSchema>;
+
+export const hedgeDiscrepancySettlePayloadSchema = z.object({
+  tradeId: uuidSchema,
+});
+export type HedgeDiscrepancySettlePayload = z.infer<typeof hedgeDiscrepancySettlePayloadSchema>;

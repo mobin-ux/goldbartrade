@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Inject, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
-import { customerStatusChangeSchema, ErrorCode, KYC_REQUEST_STATES, kycDecisionSchema } from '@sharghi/contracts';
+import { customerStatusChangeSchema, customerTradeWatchSchema, ErrorCode, KYC_REQUEST_STATES, kycDecisionSchema } from '@sharghi/contracts';
 import type { FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { getRequestMeta, parseBody } from '../../../../common/http.js';
@@ -11,6 +11,7 @@ import { CurrentStaff, RequirePermission, StaffGuard } from '../../../platform/i
 import { idempotent, notFound, parseId } from '../../common/http-helpers.js';
 import { okResult, refusal } from '../../common/results.js';
 import { CustomerDirectoryService } from '../application/customer-directory.service.js';
+import { CustomerWatchService } from '../application/customer-watch.service.js';
 import { KycService } from '../application/kyc.service.js';
 
 const kycListQuery = z.object({ state: z.enum(KYC_REQUEST_STATES).optional() });
@@ -65,6 +66,7 @@ export class StaffCustomersController {
   constructor(
     @Inject(CustomerDirectoryService) private readonly directory: CustomerDirectoryService,
     @Inject(CustomerAuthService) private readonly customers: CustomerAuthService,
+    @Inject(CustomerWatchService) private readonly watch: CustomerWatchService,
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
   ) {}
 
@@ -100,6 +102,28 @@ export class StaffCustomersController {
       async (trx) => {
         const changed = await this.customers.setStatus(trx, { customerId: id, status: body.status, staffId: staff.id, reason: body.reason }, meta);
         return changed ? okResult(200, { status: changed.after }) : refusal(404, ErrorCode.NOT_FOUND, 'Customer not found');
+      },
+    );
+  }
+
+  /** Trade watch list: a watched customer's orders always go to the desk. */
+  @Post(':id/watch')
+  @RequirePermission('manage_block_customers')
+  async setWatch(
+    @Req() req: AuthedRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+    @CurrentStaff() staff: StaffPrincipal,
+    @Param('id') rawId: string,
+    @Body() raw: unknown,
+  ): Promise<JsonValue> {
+    const id = parseId(rawId);
+    const body = parseBody(customerTradeWatchSchema, raw);
+    const meta = getRequestMeta(req);
+    return idempotent(
+      { idempotency: this.idempotency, req, reply, actor: { type: 'staff', id: staff.id }, endpoint: `POST /v1/staff/customers/${id}/watch`, request: { id, ...body } },
+      async (trx) => {
+        const ok = await this.watch.set(trx, { customerId: id, watched: body.watched, reason: body.reason ?? null, staffId: staff.id }, meta);
+        return ok ? okResult(200, { watched: body.watched }) : refusal(404, ErrorCode.NOT_FOUND, 'Customer not found');
       },
     );
   }

@@ -442,6 +442,391 @@ export interface CustomerNotificationsTable {
   created_at: Generated<Date>;
 }
 
+// ---------------------------------------------------------------------------
+// Phase 3 — trading (005_trading.sql)
+// ---------------------------------------------------------------------------
+export type InstrumentCode = InstrumentsTable['code'];
+export type TradeSide = 'BUY' | 'SELL';
+
+export interface MarketKillSwitchesTable {
+  id: Generated<string>;
+  scope: 'GLOBAL' | 'INSTRUMENT_SIDE';
+  instrument_code: InstrumentCode | null;
+  side: TradeSide | null;
+  enabled: Generated<boolean>;
+  reason: string | null;
+  set_by: string;
+  set_at: Generated<Date>;
+}
+
+export interface MarketSpecialDaysTable {
+  id: Generated<string>;
+  /** `date` column, read as `yyyy-mm-dd` text (see the queries' `::text` casts). */
+  day: string;
+  kind: 'HOLIDAY' | 'SPECIAL';
+  open_time: string | null;
+  close_time: string | null;
+  extra_spread_ppm: bigint | null;
+  order_cap_mg: bigint | null;
+  message_fa: string | null;
+  created_by: string;
+  created_at: Generated<Date>;
+}
+
+export interface CapacityGuardsTable {
+  instrument_code: InstrumentCode;
+}
+
+// 006_quotes.sql
+export type QuoteInputMode = 'TOMAN' | 'QUANTITY';
+
+export interface QuotesTable {
+  id: Generated<string>;
+  human_code: string;
+  customer_id: string;
+  instrument_code: InstrumentCode;
+  side: TradeSide;
+  locked_price_toman: bigint;
+  reference_mid_toman: bigint;
+  fee_ppm: bigint;
+  calendar_extra_ppm: Generated<bigint>;
+  quantity: bigint;
+  notional_irr: bigint;
+  fee_irr: bigint;
+  total_irr: bigint;
+  input_mode: QuoteInputMode;
+  published_price_id: string | null;
+  expires_at: Timestamp;
+  consumed_order_id: string | null;
+  created_at: Generated<Date>;
+}
+
+// 007_orders.sql
+export type OrderState =
+  | 'PENDING_REVIEW'
+  | 'CLAIMED'
+  | 'APPROVING'
+  | 'COMPLETED'
+  | 'REJECTED'
+  | 'EXPIRED'
+  | 'FAILED'
+  | 'MANUAL_REVIEW';
+export type OrderRejectReason = 'PRICE_MOVE' | 'CAPACITY_OR_LIQUIDITY' | 'ACCOUNT_RESTRICTION' | 'SUSPECTED_FRAUD' | 'OTHER';
+
+export interface OrdersTable {
+  id: string;
+  human_code: string;
+  customer_id: string;
+  quote_id: string;
+  instrument_code: InstrumentCode;
+  side: TradeSide;
+  state: OrderState;
+  quantity: bigint;
+  locked_price_toman: bigint;
+  reference_mid_toman: bigint;
+  fee_ppm: bigint;
+  notional_irr: bigint;
+  fee_irr: bigint;
+  total_irr: bigint;
+  review_deadline: Timestamp;
+  claimed_by: string | null;
+  claimed_at: NullableTimestamp;
+  decided_by: string | null;
+  decided_at: NullableTimestamp;
+  reject_reason_code: OrderRejectReason | null;
+  reject_note: string | null;
+  risk_flags: ColumnType<JsonValue, string | undefined, string>;
+  auto_approved: Generated<boolean>;
+  journal_id: string | null;
+  version: Generated<number>;
+  created_at: Generated<Date>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface OrderEventsTable {
+  id: Generated<string>;
+  order_id: string;
+  kind: string;
+  actor_type: 'customer' | 'staff' | 'system';
+  actor_id: string | null;
+  data_json: ColumnType<JsonValue, string | undefined, string>;
+  created_at: Generated<Date>;
+}
+
+// 008_trading_hardening.sql
+export interface CustomerTradeWatchTable {
+  customer_id: string;
+  reason: string | null;
+  set_by: string;
+  set_at: Generated<Date>;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 4 — company side: inventory, safe, daily count (009_inventory.sql)
+// ---------------------------------------------------------------------------
+export type PieceKind = 'MELTED' | 'DELIVERY_BAR' | 'COIN_BATCH' | 'HEDGE_IN_TRANSIT';
+export type PieceStatus = 'IN_TRANSIT' | 'FREE' | 'RESERVED_DELIVERY' | 'DELIVERED' | 'CONVERTED';
+export type SafePurpose = 'COUNT' | 'INTAKE' | 'OUTBOUND' | 'INSPECT';
+export type SafeState = 'AWAITING_CONFIRM' | 'OPEN' | 'CLOSED' | 'CANCELLED';
+export type VaultCountState = 'OPEN' | 'AWAITING_CONFIRM' | 'COMPLETED' | 'CANCELLED';
+export type ReconciliationKind = 'COUNT_DIFF' | 'ASSAY_DIFF';
+export type ReconciliationState = 'OPEN' | 'WAIVED' | 'RESOLVED';
+
+export interface SafeAccessLogTable {
+  id: Generated<string>;
+  purpose: SafePurpose;
+  state: SafeState;
+  opener_id: string;
+  confirmer_id: string | null;
+  requested_at: Generated<Date>;
+  opened_at: NullableTimestamp;
+  closed_at: NullableTimestamp;
+  closed_by: string | null;
+  note: string | null;
+  version: Generated<number>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface InventoryCodeCountersTable {
+  prefix: 'P' | 'B' | 'C' | 'H';
+  last_value: bigint;
+}
+
+export interface InventoryPiecesTable {
+  id: Generated<string>;
+  code: string;
+  kind: PieceKind;
+  status: PieceStatus;
+  scale_weight_mg: bigint | null;
+  purity_ppt: bigint | null;
+  eq750_mg: bigint | null;
+  coin_count: bigint | null;
+  assay_code: string | null;
+  lab: string | null;
+  seal_number: string | null;
+  location: string;
+  reserved_for_delivery_id: string | null;
+  source_hedge_leg_id: string | null;
+  intake_journal_id: string | null;
+  created_by: string | null;
+  version: Generated<number>;
+  created_at: Generated<Date>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface InventoryPieceEventsTable {
+  id: Generated<string>;
+  piece_id: string;
+  kind: string;
+  from_status: PieceStatus | null;
+  to_status: PieceStatus | null;
+  actor_type: 'staff' | 'system';
+  actor_id: string | null;
+  safe_session_id: string | null;
+  journal_id: string | null;
+  data_json: ColumnType<JsonValue, string | undefined, string>;
+  created_at: Generated<Date>;
+}
+
+/** View `inventory_backing_totals` (one row). */
+export interface InventoryBackingTotalsView {
+  gold_mg: bigint;
+  coins: bigint;
+  gold_pieces: bigint;
+  coin_batches: bigint;
+  gold_stock_rows: bigint;
+  coin_stock_rows: bigint;
+}
+
+export interface VaultCountsTable {
+  id: Generated<string>;
+  /** `date` column; read with a `::text` cast. */
+  scheduled_for: ColumnType<string, string | undefined, string>;
+  state: VaultCountState;
+  safe_session_id: string | null;
+  starter_id: string;
+  confirmer_id: string | null;
+  started_at: Generated<Date>;
+  completed_at: NullableTimestamp;
+  gold_mg_counted: bigint | null;
+  coins_counted: bigint | null;
+  gold_mg_system: bigint | null;
+  coins_system: bigint | null;
+  gold_mg_ledger: bigint | null;
+  coins_ledger: bigint | null;
+  gold_diff_mg: bigint | null;
+  coin_diff: bigint | null;
+  note: string | null;
+  version: Generated<number>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface VaultCountLinesTable {
+  id: Generated<string>;
+  vault_count_id: string;
+  piece_id: string;
+  present: boolean;
+  counted_eq750_mg: bigint | null;
+  counted_coins: bigint | null;
+  created_by: string;
+  created_at: Generated<Date>;
+}
+
+export interface ReconciliationItemsTable {
+  id: Generated<string>;
+  kind: ReconciliationKind;
+  state: ReconciliationState;
+  ref_type: string;
+  ref_id: string;
+  unit: 'IRR' | 'XAU750_MG' | 'EMAMI_PC';
+  amount: bigint;
+  note: string | null;
+  resolved_by: string | null;
+  resolved_at: NullableTimestamp;
+  version: Generated<number>;
+  created_at: Generated<Date>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 4 — counterparties (010), hedging (011), allocations / proposals (012)
+// ---------------------------------------------------------------------------
+export type CounterpartyType = 'WHOLESALE' | 'MELT_ASSAY' | 'COIN';
+export type CounterpartyStatus = 'ACTIVE' | 'LIMITED' | 'SUSPENDED';
+export type MetalUnit = 'XAU750_MG' | 'EMAMI_PC';
+export type HedgeTradeState = 'OPEN' | 'SETTLED' | 'CANCELLED' | 'DISCREPANCY';
+export type HedgePurposeCode = 'BAND_REBALANCE' | 'B2B_FILL' | 'COIN_REBALANCE' | 'OTHER';
+export type HedgeCashLegState = 'PENDING' | 'PAID' | 'RECEIVED' | 'CANCELLED';
+export type HedgeGoldLegState = 'PENDING_DELIVERY' | 'DELIVERED' | 'DISCREPANCY' | 'DISCREPANCY_SETTLED' | 'CANCELLED';
+export type HedgePolicy = 'BACK_TO_BACK' | 'NET';
+
+export interface CounterpartiesTable {
+  id: Generated<string>;
+  name: string;
+  type: CounterpartyType;
+  unit: MetalUnit;
+  settlement_terms_json: JsonColumn;
+  min_lot: bigint;
+  max_lot: bigint;
+  credit_limit_irr: Generated<bigint>;
+  credit_used_irr: Generated<bigint>;
+  weight_tolerance_mg_per_100g: Generated<bigint>;
+  status: Generated<CounterpartyStatus>;
+  status_reason: string | null;
+  status_approval_id: string | null;
+  credit_approval_id: string | null;
+  score: Generated<number>;
+  metrics_json: ColumnType<JsonValue, string | undefined, string>;
+  created_by: string | null;
+  version: Generated<number>;
+  created_at: Generated<Date>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface CounterpartyEventsTable {
+  id: Generated<string>;
+  counterparty_id: string;
+  kind: string;
+  actor_type: 'staff' | 'system';
+  actor_id: string | null;
+  approval_request_id: string | null;
+  data_json: ColumnType<JsonValue, string | undefined, string>;
+  created_at: Generated<Date>;
+}
+
+export interface HedgeTradesTable {
+  id: Generated<string>;
+  human_code: string;
+  counterparty_id: string;
+  side: TradeSide;
+  instrument_code: InstrumentCode;
+  unit: MetalUnit;
+  quantity: bigint;
+  price_toman: bigint;
+  fee_ppm: bigint;
+  notional_irr: bigint;
+  fee_irr: bigint;
+  total_irr: bigint;
+  purpose_code: HedgePurposeCode | null;
+  state: Generated<HedgeTradeState>;
+  settlement_due_at: Timestamp;
+  note: string | null;
+  open_journal_id: string;
+  cancel_journal_id: string | null;
+  created_by: string;
+  cancelled_by: string | null;
+  settled_at: NullableTimestamp;
+  cancelled_at: NullableTimestamp;
+  proposal_decision_id: string | null;
+  version: Generated<number>;
+  created_at: Generated<Date>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface HedgeCashLegsTable {
+  id: Generated<string>;
+  hedge_trade_id: string;
+  direction: 'PAY' | 'RECEIVE';
+  state: Generated<HedgeCashLegState>;
+  amount_irr: bigint;
+  bank_reference: string | null;
+  journal_id: string | null;
+  settled_by: string | null;
+  settled_at: NullableTimestamp;
+  version: Generated<number>;
+  created_at: Generated<Date>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface HedgeGoldLegsTable {
+  id: Generated<string>;
+  hedge_trade_id: string;
+  direction: 'RECEIVE' | 'DELIVER';
+  state: Generated<HedgeGoldLegState>;
+  unit: MetalUnit;
+  expected_qty: bigint;
+  actual_qty: bigint | null;
+  discrepancy_qty: bigint | null;
+  tolerance_qty: bigint | null;
+  piece_ids: NullableJsonColumn;
+  safe_session_id: string | null;
+  journal_id: string | null;
+  delivered_by: string | null;
+  delivered_at: NullableTimestamp;
+  version: Generated<number>;
+  created_at: Generated<Date>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface HedgeAllocationsTable {
+  id: Generated<string>;
+  hedge_trade_id: string;
+  order_id: string;
+  quantity: bigint;
+  created_by: string;
+  created_at: Generated<Date>;
+  released_by: string | null;
+  released_at: NullableTimestamp;
+  release_reason: string | null;
+}
+
+export interface HedgeProposalDecisionsTable {
+  id: Generated<string>;
+  instrument_code: InstrumentCode;
+  side: TradeSide;
+  quantity: bigint;
+  suggested_policy: HedgePolicy;
+  chosen_policy: HedgePolicy;
+  back_to_back_above: bigint;
+  reason: string | null;
+  quotes_json: JsonColumn;
+  proposal_json: JsonColumn;
+  accepted_json: JsonColumn;
+  deviates_from_proposal: boolean;
+  decided_by: string;
+  created_at: Generated<Date>;
+}
+
 export interface Database {
   customers: CustomersTable;
   roles: RolesTable;
@@ -476,4 +861,26 @@ export interface Database {
   withdrawals: WithdrawalsTable;
   customer_step_up_challenges: CustomerStepUpChallengesTable;
   customer_notifications: CustomerNotificationsTable;
+  market_kill_switches: MarketKillSwitchesTable;
+  market_special_days: MarketSpecialDaysTable;
+  capacity_guards: CapacityGuardsTable;
+  quotes: QuotesTable;
+  orders: OrdersTable;
+  order_events: OrderEventsTable;
+  customer_trade_watch: CustomerTradeWatchTable;
+  safe_access_log: SafeAccessLogTable;
+  inventory_code_counters: InventoryCodeCountersTable;
+  inventory_pieces: InventoryPiecesTable;
+  inventory_piece_events: InventoryPieceEventsTable;
+  inventory_backing_totals: InventoryBackingTotalsView;
+  vault_counts: VaultCountsTable;
+  vault_count_lines: VaultCountLinesTable;
+  reconciliation_items: ReconciliationItemsTable;
+  counterparties: CounterpartiesTable;
+  counterparty_events: CounterpartyEventsTable;
+  hedge_trades: HedgeTradesTable;
+  hedge_cash_legs: HedgeCashLegsTable;
+  hedge_gold_legs: HedgeGoldLegsTable;
+  hedge_allocations: HedgeAllocationsTable;
+  hedge_proposal_decisions: HedgeProposalDecisionsTable;
 }
