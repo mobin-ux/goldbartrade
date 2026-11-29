@@ -19,6 +19,7 @@ import { DeskModule } from '../modules/trading/desk/desk.module.js';
 import { MarketCalendarModule } from '../modules/trading/market-calendar/market-calendar.module.js';
 import { OmsModule } from '../modules/trading/oms/oms.module.js';
 import { QuotesModule } from '../modules/trading/quotes/quotes.module.js';
+import { WorkerJobsService } from './worker-jobs.service.js';
 import { WorkerLoopsService } from './worker-loops.service.js';
 
 /**
@@ -50,6 +51,6 @@ import { WorkerLoopsService } from './worker-loops.service.js';
     HedgingModule,
     CompanyRiskModule,
   ],
-  providers: [WorkerLoopsService],
+  providers: [WorkerLoopsService, WorkerJobsService],
 })
 export class WorkerModule {}

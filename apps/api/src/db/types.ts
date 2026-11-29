@@ -689,6 +689,41 @@ export interface ReconciliationItemsTable {
 }
 
 // ---------------------------------------------------------------------------
+// Step 2 — nightly ledger verification (014)
+// ---------------------------------------------------------------------------
+export type LedgerCheckTrigger = 'SCHEDULE' | 'MANUAL';
+export type LedgerCheckOutcome = 'OK' | 'DIFFERENCES';
+export type LedgerFindingKind = 'LEDGER_BALANCE_DIFF' | 'LEDGER_UNIT_IMBALANCE' | 'COVERAGE_SHORTFALL';
+
+export interface LedgerCheckRunsTable {
+  id: Generated<string>;
+  trigger: LedgerCheckTrigger;
+  requested_by: string | null;
+  started_at: Generated<Date>;
+  finished_at: NullableTimestamp;
+  outcome: LedgerCheckOutcome | null;
+  balance_diffs: number | null;
+  unit_imbalances: number | null;
+  coverage_shortfalls: number | null;
+}
+
+export interface LedgerCheckFindingsTable {
+  id: Generated<string>;
+  run_id: string;
+  kind: LedgerFindingKind;
+  account_id: string | null;
+  unit: 'IRR' | 'XAU750_MG' | 'EMAMI_PC';
+  amount: bigint;
+  state: Generated<ReconciliationState>;
+  note: string | null;
+  resolved_by: string | null;
+  resolved_at: NullableTimestamp;
+  version: Generated<number>;
+  created_at: Generated<Date>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+// ---------------------------------------------------------------------------
 // Phase 4 — counterparties (010), hedging (011), allocations / proposals (012)
 // ---------------------------------------------------------------------------
 export type CounterpartyType = 'WHOLESALE' | 'MELT_ASSAY' | 'COIN';
@@ -876,6 +911,8 @@ export interface Database {
   vault_counts: VaultCountsTable;
   vault_count_lines: VaultCountLinesTable;
   reconciliation_items: ReconciliationItemsTable;
+  ledger_check_runs: LedgerCheckRunsTable;
+  ledger_check_findings: LedgerCheckFindingsTable;
   counterparties: CounterpartiesTable;
   counterparty_events: CounterpartyEventsTable;
   hedge_trades: HedgeTradesTable;

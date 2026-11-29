@@ -11,6 +11,7 @@ describe('bootstrapWorker', () => {
 
   beforeEach(() => {
     process.env['DATABASE_URL'] = 'postgres://sharghi:sharghi@127.0.0.1:1/sharghi';
+    process.env['JOBS_ENABLED'] = '0'; // pg-boss needs a database; covered by ledger-verification.test.ts
     vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
   });

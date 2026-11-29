@@ -32,7 +32,7 @@ Status: **approved 2026-11-29 — in progress.** Post-Phase 4 platform debt (bri
 - `OrderExpiryScheduler` moves to the worker. The API no longer schedules it (`ORDER_EXPIRY_SWEEP_MS` keeps working in the worker; `0` disables).
 - Fix both Dockerfiles: `npm install -g pnpm@12.21.0` instead of corepack.
 
-### Slice 2 — Outbox dispatcher
+### Slice 2 — Outbox dispatcher (migration 013)
 - Loop: claim up to N due events (`published_at IS NULL AND available_at <= now()`, ordered, `FOR UPDATE SKIP LOCKED`); each event runs in **its own transaction** with its consumers, then sets `published_at`.
 - Consumers are registered per event type and receive the transaction handle (DB-only work, no external calls inside it). First consumer: customer notifications (already idempotent through the unique `source_event_id`). Types with no consumer (e.g. `price.published`, `approval.*`, `order.queued`) are marked published as no-ops.
 - Failure: `attempts + 1`, `last_error` (no PII; message only), `available_at = now() + backoff`; after `outbox.max_attempts` the event is **parked** (stays unpublished, excluded from claiming) and logged at error for staff follow-up.
@@ -42,7 +42,7 @@ Status: **approved 2026-11-29 — in progress.** Post-Phase 4 platform debt (bri
 ### Slice 3 — pg-boss + nightly ledger verification
 - Start pg-boss in the worker; schedule `ledger.verify` from setting `jobs.ledger_verify_cron` (default `0 3 * * *`, tz `Asia/Tehran`).
 - The job checks invariant 1 (`ledger_unit_sums()` = 0 per unit), invariant 3 (`ledger_verify_balances()` empty) and invariant 6 (customer gold / coin liabilities ≤ vault). It records a run row and, per finding, an OPEN reconciliation item, plus an audit event and an error-level log.
-- Migration 013: `ledger_check_runs` (id, started/finished, outcome, counts) and new `reconciliation_items.kind` values `LEDGER_BALANCE_DIFF` (ref = account), `LEDGER_UNIT_IMBALANCE` and `COVERAGE_SHORTFALL` (ref = run). Forward-only: the kind CHECK is dropped and re-added with the wider list.
+- Migration 014: `ledger_check_runs` (id, trigger, started/finished, outcome, counts) and `ledger_check_findings` (`LEDGER_BALANCE_DIFF` with the account, `LEDGER_UNIT_IMBALANCE`, `COVERAGE_SHORTFALL`; OPEN / WAIVED / RESOLVED; figures immutable by trigger; at most one OPEN finding per problem). **Changed during build:** findings live in the ledger module's own table instead of the inventory module's `reconciliation_items` (no module writes another's tables, and that table's unique key would block reopening a problem after it was resolved). Phase 5 reconciliation reads both.
 - While any ledger item is OPEN, auto-approval is off (new risk flag `LEDGER_DIFF`, same mechanism as `COUNT_DIFF`, P4-4). See W-1.
 - Manual trigger for staff: `POST /v1/staff/ledger/verify` (`second_approval_money_price`, idempotent) — useful for the Phase 5 day close.
 

@@ -26,12 +26,15 @@ export interface AutoApprovalInput {
   customerWatched: boolean;
   /** P4-4: the last vault count left an OPEN COUNT_DIFF reconciliation item. */
   countOpenDiff: boolean;
+  /** W-1: the nightly ledger verification left an OPEN finding (balance, unit sum or coverage). */
+  ledgerOpenDiff: boolean;
   /** P4-7: exposure band or hedge-book limit breached. */
   exposureBreached: boolean;
 }
 
 export type RiskFlag =
   | 'COUNT_OPEN_DIFF'
+  | 'LEDGER_DIFF'
   | 'EXPOSURE_LIMIT'
   | 'CUSTOMER_WATCH'
   | 'OVER_AUTO_CAP'
@@ -60,6 +63,7 @@ export function evaluateAutoApproval(input: AutoApprovalInput): AutoApprovalDeci
   };
 
   if (input.countOpenDiff) set('COUNT_OPEN_DIFF');
+  if (input.ledgerOpenDiff) set('LEDGER_DIFF');
   if (input.exposureBreached) set('EXPOSURE_LIMIT');
   if (input.customerWatched) set('CUSTOMER_WATCH');
   const cap = input.instrument === 'GOLD_750' ? input.autoCapMg : input.autoCapCoins;
