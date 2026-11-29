@@ -6,12 +6,12 @@ import type { RequestMeta } from '../../../../common/http.js';
 import type { Db } from '../../../../db/kysely.js';
 import { KYSELY } from '../../../../db/tokens.js';
 import type { InstrumentCode, JsonValue, OrderRejectReason, OrderState } from '../../../../db/types.js';
-import { HedgeService } from '../../../company/hedging/application/hedge.service.js';
 import { mapDomainErrors, okResult, refusal } from '../../../customer-access/common/results.js';
 import { canSettleBuy, lockCapacityGuard, sellCapacity } from '../../../money-core/pricing/application/sell-capacity.js';
 import type { HandlerResult } from '../../../platform/idempotency/idempotency.service.js';
 import { SettingsService } from '../../../platform/settings/settings.service.js';
 import { SupervisoryGateway, type SupervisoryVerdict } from '../../compliance-gateway/application/supervisory.gateway.js';
+import { COMPANY_RISK_PORT, type CompanyRiskPort } from '../../oms/application/company-risk.port.js';
 import { OrderService, supervisoryReport, type OrderActor, type OrderRow } from '../../oms/application/order.service.js';
 import { needsOutOfTolerancePermission } from '../../oms/domain/auto-approval.js';
 
@@ -86,7 +86,7 @@ export class DeskService {
     @Inject(OrderService) private readonly orders: OrderService,
     @Inject(SettingsService) private readonly settings: SettingsService,
     @Inject(SupervisoryGateway) private readonly supervisory: SupervisoryGateway,
-    @Inject(HedgeService) private readonly hedging: HedgeService,
+    @Inject(COMPANY_RISK_PORT) private readonly companyRisk: CompanyRiskPort,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -127,7 +127,7 @@ export class DeskService {
       this.settings.getInt('trading.desk_review_window_seconds', db),
       this.orders.freeLiquidityIrr(db),
       Promise.all(INSTRUMENT_CODES.map((i) => sellCapacity(db, i))),
-      this.hedging.isBreached(db),
+      this.companyRisk.exposureStatus(db).then((e) => e.breached),
       sql<{ now: Date }>`SELECT now() AS now`.execute(db),
     ]);
     return {

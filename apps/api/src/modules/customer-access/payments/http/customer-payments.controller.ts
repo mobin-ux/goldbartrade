@@ -7,7 +7,7 @@ import { IdempotencyService } from '../../../platform/idempotency/idempotency.se
 import type { AuthedRequest, CustomerPrincipal } from '../../../platform/identity-access/domain/principal.js';
 import { CurrentCustomer, CustomerGuard } from '../../../platform/identity-access/http/auth.guards.js';
 import { CustomerContextLoader } from '../../common/customer-context.js';
-import { idempotent, idempotentWithPrepare, notFound, parseId } from '../../common/http-helpers.js';
+import { idempotent, idempotentWithPrepare, notFound, parseId } from '../../../platform/idempotency/http-helpers.js';
 import { checkUpload } from '../../common/uploads.js';
 import { DepositService } from '../application/deposit.service.js';
 import { WithdrawalService } from '../application/withdrawal.service.js';

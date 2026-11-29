@@ -4,7 +4,7 @@ import type { JsonValue } from '../../../db/types.js';
 import { IdempotencyService } from '../../platform/idempotency/idempotency.service.js';
 import type { AuthedRequest, CustomerPrincipal } from '../../platform/identity-access/domain/principal.js';
 import { CurrentCustomer, CustomerGuard } from '../../platform/identity-access/http/auth.guards.js';
-import { idempotent } from '../common/http-helpers.js';
+import { idempotent } from '../../platform/idempotency/http-helpers.js';
 import { NotificationOutboxConsumer, NotificationService } from './notification.service.js';
 
 @Controller('v1/notifications')

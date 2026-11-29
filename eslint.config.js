@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import js from '@eslint/js';
 import boundaries from 'eslint-plugin-boundaries';
 import tseslint from 'typescript-eslint';
@@ -7,6 +8,9 @@ const noFloatRule = {
   message:
     'Floating-point literals are forbidden in money, quantity and price code. Use integer branded types.',
 };
+
+// Maps `./x.js` specifiers to `x.ts` so the boundaries rule can see relative imports at all.
+const tsJsResolver = fileURLToPath(new URL('./tools/eslint/ts-js-resolver.cjs', import.meta.url));
 
 const noRawHexRule = {
   selector: 'Literal[raw=/^#[0-9a-fA-F]{3,8}$/]',
@@ -31,6 +35,7 @@ export default tseslint.config(
   {
     plugins: { boundaries },
     settings: {
+      'import/resolver': { [tsJsResolver]: {} },
       'boundaries/elements': [
         { type: 'platform', pattern: 'apps/api/src/modules/platform/**' },
         { type: 'money-core', pattern: 'apps/api/src/modules/money-core/**' },

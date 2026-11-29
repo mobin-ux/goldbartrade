@@ -17,3 +17,5 @@ Thumbs.db
 .cache/
 packages/design-tokens/generated/
 apps/**/dev-dist/
+apps/*/.vitest/
+packages/*/.vitest/

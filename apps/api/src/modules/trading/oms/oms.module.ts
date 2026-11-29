@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { HedgingModule } from '../../company/hedging/hedging.module.js';
 import { CustomerAccessModule } from '../../customer-access/customer-access.module.js';
 import { LedgerModule } from '../../money-core/ledger/ledger.module.js';
 import { PricingModule } from '../../money-core/pricing/pricing.module.js';
@@ -30,7 +29,6 @@ import { StaffOrdersController } from './http/staff-orders.controller.js';
     OutboxModule,
     IdempotencyModule,
     IdentityModule,
-    HedgingModule,
   ],
   controllers: [CustomerOrdersController, StaffOrdersController],
   providers: [OrderService, StaffOrdersService],

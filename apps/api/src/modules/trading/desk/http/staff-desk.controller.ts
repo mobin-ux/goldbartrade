@@ -4,7 +4,7 @@ import type { FastifyReply } from 'fastify';
 import { getRequestMeta, parseBody } from '../../../../common/http.js';
 import type { Db } from '../../../../db/kysely.js';
 import type { JsonValue } from '../../../../db/types.js';
-import { idempotent, idempotentWithPrepare, parseId } from '../../../customer-access/common/http-helpers.js';
+import { idempotent, idempotentWithPrepare, parseId } from '../../../platform/idempotency/http-helpers.js';
 import { IdempotencyService, type HandlerResult } from '../../../platform/idempotency/idempotency.service.js';
 import type { AuthedRequest, StaffPrincipal } from '../../../platform/identity-access/domain/principal.js';
 import { CurrentStaff, RequirePermission, StaffGuard } from '../../../platform/identity-access/http/auth.guards.js';

@@ -149,7 +149,9 @@ export async function startPostgresContainer(image: string = POSTGRES_IMAGE): Pr
  * Resolve a migrated test database:
  *   USE_TESTCONTAINERS=1  -> Testcontainers (Docker required)
  *   otherwise             -> DATABASE_URL server (default localhost docker-compose Postgres)
- * Returns null when no database is reachable (callers skip their DB suites).
+ * Returns null when no database is reachable (callers skip their DB suites), unless
+ * REQUIRE_TEST_DB=1, which turns that into an error: CI sets it so ledger, race and exit suites
+ * can never pass by skipping (brief §16).
  */
 export async function resolveTestDatabase(): Promise<TestDatabase | null> {
   if (process.env['USE_TESTCONTAINERS'] === '1') {
@@ -157,6 +159,12 @@ export async function resolveTestDatabase(): Promise<TestDatabase | null> {
   }
   const db = await createTestDatabase();
   if (db === null) {
+    if (process.env['REQUIRE_TEST_DB'] === '1') {
+      throw new Error(
+        '[testing] REQUIRE_TEST_DB=1 but PostgreSQL is not reachable at DATABASE_URL ' +
+          '(default postgres://sharghi:sharghi@localhost:5432/sharghi); database suites must not be skipped.',
+      );
+    }
     console.warn(
       '[testing] PostgreSQL not reachable at DATABASE_URL (default postgres://sharghi:sharghi@localhost:5432/sharghi); ' +
         'skipping database integration tests. Start it with `docker compose -f infra/docker-compose.yml up -d postgres`.',

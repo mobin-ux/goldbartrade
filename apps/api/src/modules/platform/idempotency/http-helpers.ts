@@ -8,7 +8,7 @@ import type {
   HandlerResult,
   IdempotencyActor,
   IdempotencyService,
-} from '../../platform/idempotency/idempotency.service.js';
+} from './idempotency.service.js';
 
 const uuid = z.string().uuid();
 

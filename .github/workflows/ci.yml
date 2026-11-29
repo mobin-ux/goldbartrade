@@ -13,6 +13,21 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Real PostgreSQL for ledger, race and exit suites (brief §16): never mocked, never skipped.
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: sharghi
+          POSTGRES_PASSWORD: sharghi
+          POSTGRES_DB: sharghi
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sharghi -d sharghi"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -24,4 +39,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
+        env:
+          DATABASE_URL: postgres://sharghi:sharghi@localhost:5432/sharghi
+          # An unreachable database fails the run instead of skipping the money suites.
+          REQUIRE_TEST_DB: '1'
       - run: pnpm --filter @sharghi/ui build-storybook

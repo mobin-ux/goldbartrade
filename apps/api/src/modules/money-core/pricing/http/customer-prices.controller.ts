@@ -3,7 +3,7 @@ import { instrumentCodeSchema, tradeSideSchema } from '@sharghi/contracts';
 import { z } from 'zod';
 import { parseBody } from '../../../../common/http.js';
 import type { JsonValue } from '../../../../db/types.js';
-import { notFound } from '../../../customer-access/common/http-helpers.js';
+import { notFound } from '../../../platform/idempotency/http-helpers.js';
 import { CustomerGuard } from '../../../platform/identity-access/http/auth.guards.js';
 import { INSTRUMENTS, PricingService } from '../application/pricing.service.js';
 

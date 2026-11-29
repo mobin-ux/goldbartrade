@@ -8,7 +8,7 @@ import { IdempotencyService } from '../../../platform/idempotency/idempotency.se
 import { CustomerAuthService } from '../../../platform/identity-access/application/customer-auth.service.js';
 import type { AuthedRequest, StaffPrincipal } from '../../../platform/identity-access/domain/principal.js';
 import { CurrentStaff, RequirePermission, StaffGuard } from '../../../platform/identity-access/http/auth.guards.js';
-import { idempotent, notFound, parseId } from '../../common/http-helpers.js';
+import { idempotent, notFound, parseId } from '../../../platform/idempotency/http-helpers.js';
 import { okResult, refusal } from '../../common/results.js';
 import { CustomerDirectoryService } from '../application/customer-directory.service.js';
 import { CustomerWatchService } from '../application/customer-watch.service.js';

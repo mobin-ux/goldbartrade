@@ -3,7 +3,7 @@ import { pricingPreviewQuerySchema, pricingPublishSchema } from '@sharghi/contra
 import type { FastifyReply } from 'fastify';
 import { ApiException, getRequestMeta, parseBody } from '../../../../common/http.js';
 import type { InstrumentCode, JsonValue } from '../../../../db/types.js';
-import { idempotentWithPrepare } from '../../../customer-access/common/http-helpers.js';
+import { idempotentWithPrepare } from '../../../platform/idempotency/http-helpers.js';
 import { IdempotencyService } from '../../../platform/idempotency/idempotency.service.js';
 import type { AuthedRequest, StaffPrincipal } from '../../../platform/identity-access/domain/principal.js';
 import { CurrentStaff, RequirePermission, StaffGuard } from '../../../platform/identity-access/http/auth.guards.js';

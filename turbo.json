@@ -13,7 +13,9 @@
       "dependsOn": ["^build"]
     },
     "test": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build"],
+      "env": ["DATABASE_URL", "REQUIRE_TEST_DB", "USE_TESTCONTAINERS", "MIGRATIONS_DIR"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/db/migrations/**"]
     },
     "typecheck": {
       "dependsOn": ["^build"]
