@@ -103,7 +103,7 @@ export async function createTestDatabase(
   }
   const url = withDatabaseName(baseUrl, name);
   try {
-    await applyMigrations(url);
+    await migrateSerialised(baseUrl, url);
   } catch (err) {
     await dropDatabase(baseUrl, name);
     throw err;
@@ -112,6 +112,31 @@ export async function createTestDatabase(
     url,
     drop: () => dropDatabase(baseUrl, name),
   };
+}
+
+/** Stable advisory-lock key for test-database migrations (any constant works). */
+const TEST_MIGRATION_LOCK_KEY = 7_267_002;
+
+/**
+ * Migrate `url` while holding a session advisory lock in the shared admin database at `baseUrl`.
+ *
+ * Test files run in parallel, each migrating its own database, but roles are cluster-wide:
+ * 001's check-then-`CREATE ROLE` races and fails with a duplicate `pg_authid` key. Advisory locks
+ * are per database, so the lock is taken on the admin connection every test file shares.
+ */
+async function migrateSerialised(baseUrl: string, url: string): Promise<void> {
+  const admin = new pg.Client({ connectionString: baseUrl });
+  await admin.connect();
+  try {
+    await admin.query('SELECT pg_advisory_lock($1)', [TEST_MIGRATION_LOCK_KEY]);
+    try {
+      await applyMigrations(url);
+    } finally {
+      await admin.query('SELECT pg_advisory_unlock($1)', [TEST_MIGRATION_LOCK_KEY]);
+    }
+  } finally {
+    await admin.end();
+  }
 }
 
 async function dropDatabase(baseUrl: string, name: string): Promise<void> {
@@ -149,7 +174,9 @@ export async function startPostgresContainer(image: string = POSTGRES_IMAGE): Pr
  * Resolve a migrated test database:
  *   USE_TESTCONTAINERS=1  -> Testcontainers (Docker required)
  *   otherwise             -> DATABASE_URL server (default localhost docker-compose Postgres)
- * Returns null when no database is reachable (callers skip their DB suites).
+ * Returns null when no database is reachable (callers skip their DB suites), unless
+ * REQUIRE_TEST_DB=1, which turns that into an error: CI sets it so ledger, race and exit suites
+ * can never pass by skipping (brief §16).
  */
 export async function resolveTestDatabase(): Promise<TestDatabase | null> {
   if (process.env['USE_TESTCONTAINERS'] === '1') {
@@ -157,6 +184,12 @@ export async function resolveTestDatabase(): Promise<TestDatabase | null> {
   }
   const db = await createTestDatabase();
   if (db === null) {
+    if (process.env['REQUIRE_TEST_DB'] === '1') {
+      throw new Error(
+        '[testing] REQUIRE_TEST_DB=1 but PostgreSQL is not reachable at DATABASE_URL ' +
+          '(default postgres://sharghi:sharghi@localhost:5432/sharghi); database suites must not be skipped.',
+      );
+    }
     console.warn(
       '[testing] PostgreSQL not reachable at DATABASE_URL (default postgres://sharghi:sharghi@localhost:5432/sharghi); ' +
         'skipping database integration tests. Start it with `docker compose -f infra/docker-compose.yml up -d postgres`.',

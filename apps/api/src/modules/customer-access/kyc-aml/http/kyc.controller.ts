@@ -6,7 +6,7 @@ import type { JsonValue } from '../../../../db/types.js';
 import { IdempotencyService } from '../../../platform/idempotency/idempotency.service.js';
 import type { AuthedRequest, CustomerPrincipal } from '../../../platform/identity-access/domain/principal.js';
 import { CurrentCustomer, CustomerGuard } from '../../../platform/identity-access/http/auth.guards.js';
-import { idempotent, idempotentWithPrepare, parseId } from '../../common/http-helpers.js';
+import { idempotent, idempotentWithPrepare, parseId } from '../../../platform/idempotency/http-helpers.js';
 import { maskMobile, normaliseDigits } from '../../common/identifiers.js';
 import { checkUpload } from '../../common/uploads.js';
 import { BankInstrumentService } from '../application/bank-instrument.service.js';

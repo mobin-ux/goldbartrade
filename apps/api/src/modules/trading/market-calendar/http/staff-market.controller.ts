@@ -3,7 +3,7 @@ import { ErrorCode, specialDayUpsertSchema, staffMarketPatchSchema } from '@shar
 import type { FastifyReply } from 'fastify';
 import { getRequestMeta, parseBody } from '../../../../common/http.js';
 import type { JsonValue } from '../../../../db/types.js';
-import { idempotent, parseId } from '../../../customer-access/common/http-helpers.js';
+import { idempotent, parseId } from '../../../platform/idempotency/http-helpers.js';
 import { okResult, refusal } from '../../../customer-access/common/results.js';
 import { IdempotencyService } from '../../../platform/idempotency/idempotency.service.js';
 import type { AuthedRequest, StaffPrincipal } from '../../../platform/identity-access/domain/principal.js';

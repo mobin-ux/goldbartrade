@@ -7,8 +7,6 @@ import { ApiException, type RequestMeta } from '../../../../common/http.js';
 import type { Db } from '../../../../db/kysely.js';
 import { KYSELY } from '../../../../db/tokens.js';
 import type { Database, InstrumentCode, JsonValue, OrderRejectReason, OrdersTable } from '../../../../db/types.js';
-import { HedgeService } from '../../../company/hedging/application/hedge.service.js';
-import { hasOpenCountDiff } from '../../../company/inventory/application/count-flag.js';
 import type { CustomerContext } from '../../../customer-access/common/customer-context.js';
 import { concurrentModification, iso, mapDomainErrors, okResult, refusal } from '../../../customer-access/common/results.js';
 import { KycService } from '../../../customer-access/kyc-aml/application/kyc.service.js';
@@ -26,6 +24,7 @@ import { SupervisoryGateway, type SupervisoryVerdict } from '../../compliance-ga
 import { MarketService } from '../../market-calendar/application/market.service.js';
 import { QuoteService } from '../../quotes/application/quote.service.js';
 import { evaluateAutoApproval, type AutoApprovalDecision } from '../domain/auto-approval.js';
+import { COMPANY_RISK_PORT, type CompanyRiskPort } from './company-risk.port.js';
 import {
   customerOutcomeReason,
   customerStatus,
@@ -111,7 +110,7 @@ export class OrderService {
     @Inject(OutboxService) private readonly outbox: OutboxService,
     @Inject(SupervisoryGateway) private readonly supervisory: SupervisoryGateway,
     @Inject(CustomerWatchService) private readonly watch: CustomerWatchService,
-    @Inject(HedgeService) private readonly hedging: HedgeService,
+    @Inject(COMPANY_RISK_PORT) private readonly companyRisk: CompanyRiskPort,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -320,7 +319,7 @@ export class OrderService {
       customerWatched: boolean;
     },
   ): Promise<AutoApprovalDecision> {
-    const [capMg, capCoins, tolerance, floors, currentMid, capacity, liquidity, countOpenDiff, exposureBreached] = await Promise.all([
+    const [capMg, capCoins, tolerance, floors, currentMid, capacity, liquidity, countOpenDiff, exposure] = await Promise.all([
       this.settings.getBigInt('trading.auto_approval_cap_mg', trx),
       this.settings.getBigInt('trading.auto_approval_cap_coins', trx),
       this.settings.getBigInt('trading.price_tolerance_ppm', trx),
@@ -328,8 +327,8 @@ export class OrderService {
       this.currentMid(trx, o.instrument),
       sellCapacity(trx, o.instrument),
       this.freeLiquidityIrr(trx),
-      hasOpenCountDiff(trx),
-      this.hedging.isBreached(trx),
+      this.companyRisk.hasOpenCountDiff(trx),
+      this.companyRisk.exposureStatus(trx),
     ]);
     const ownBuy = o.side === 'BUY' && !o.alreadyCounted ? o.quantity : 0n;
     return evaluateAutoApproval({
@@ -349,7 +348,7 @@ export class OrderService {
       liquidityFloorIrr: tomanToRial(floorSetting(floors, 'freeLiquidityToman')),
       customerWatched: o.customerWatched,
       countOpenDiff,
-      exposureBreached,
+      exposureBreached: exposure.breached,
     });
   }
 

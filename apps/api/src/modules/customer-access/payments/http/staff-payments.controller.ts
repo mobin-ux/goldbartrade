@@ -17,7 +17,7 @@ import type { JsonValue } from '../../../../db/types.js';
 import { IdempotencyService, type HandlerResult } from '../../../platform/idempotency/idempotency.service.js';
 import type { AuthedRequest, StaffPrincipal } from '../../../platform/identity-access/domain/principal.js';
 import { CurrentStaff, RequirePermission, StaffGuard } from '../../../platform/identity-access/http/auth.guards.js';
-import { idempotent, idempotentWithPrepare, notFound, parseId } from '../../common/http-helpers.js';
+import { idempotent, idempotentWithPrepare, notFound, parseId } from '../../../platform/idempotency/http-helpers.js';
 import { okResult, refusal } from '../../common/results.js';
 import { WalletService } from '../../wallet/wallet.service.js';
 import { DepositService } from '../application/deposit.service.js';

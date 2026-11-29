@@ -11,7 +11,7 @@ import {
 import type { FastifyReply } from 'fastify';
 import { getRequestMeta, parseBody } from '../../../../common/http.js';
 import type { JsonValue } from '../../../../db/types.js';
-import { parseId } from '../../../customer-access/common/http-helpers.js';
+import { parseId } from '../../../platform/idempotency/http-helpers.js';
 import { IdempotencyService } from '../../../platform/idempotency/idempotency.service.js';
 import type { AuthedRequest, StaffPrincipal } from '../../../platform/identity-access/domain/principal.js';
 import { CurrentStaff, RequirePermission, StaffAuthenticated, StaffGuard } from '../../../platform/identity-access/http/auth.guards.js';

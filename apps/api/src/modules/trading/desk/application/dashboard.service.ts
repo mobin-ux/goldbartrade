@@ -3,9 +3,9 @@ import { INSTRUMENT_CODES, type StaffDashboard } from '@sharghi/contracts';
 import { sql } from 'kysely';
 import type { Db } from '../../../../db/kysely.js';
 import { KYSELY } from '../../../../db/tokens.js';
-import { HedgeService } from '../../../company/hedging/application/hedge.service.js';
 import { sellCapacity } from '../../../money-core/pricing/application/sell-capacity.js';
 import { MarketService } from '../../market-calendar/application/market.service.js';
+import { COMPANY_RISK_PORT, type CompanyRiskPort } from '../../oms/application/company-risk.port.js';
 import { OrderService } from '../../oms/application/order.service.js';
 
 const PPM = 1_000_000n;
@@ -21,7 +21,7 @@ export class DashboardService {
     @Inject(KYSELY) private readonly db: Db,
     @Inject(OrderService) private readonly orders: OrderService,
     @Inject(MarketService) private readonly market: MarketService,
-    @Inject(HedgeService) private readonly hedging: HedgeService,
+    @Inject(COMPANY_RISK_PORT) private readonly companyRisk: CompanyRiskPort,
   ) {}
 
   private async count(query: Promise<{ n: string } | undefined>): Promise<number> {
@@ -52,7 +52,7 @@ export class DashboardService {
         ])
         .where('created_at', '>=', sql<Date>`date_trunc('day', now() AT TIME ZONE 'Asia/Tehran') AT TIME ZONE 'Asia/Tehran'`)
         .executeTakeFirstOrThrow(),
-      this.hedging.overview(db),
+      this.companyRisk.exposureStatus(db),
       sql<{ now: Date }>`SELECT now() AS now`.execute(db),
     ]);
     return {

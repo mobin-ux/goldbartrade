@@ -2,7 +2,7 @@ import { Controller, Get, Header, Inject, Param, Query, UseGuards } from '@nestj
 import { staffOrderListQuerySchema } from '@sharghi/contracts';
 import { parseBody } from '../../../../common/http.js';
 import type { JsonValue } from '../../../../db/types.js';
-import { notFound, parseId } from '../../../customer-access/common/http-helpers.js';
+import { notFound, parseId } from '../../../platform/idempotency/http-helpers.js';
 import { RequirePermission, StaffGuard } from '../../../platform/identity-access/http/auth.guards.js';
 import { StaffOrdersService } from '../application/staff-orders.service.js';
 

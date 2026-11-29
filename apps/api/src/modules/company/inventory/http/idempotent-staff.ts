@@ -1,7 +1,7 @@
 import type { FastifyReply } from 'fastify';
 import type { Db } from '../../../../db/kysely.js';
 import type { JsonValue } from '../../../../db/types.js';
-import { idempotent } from '../../../customer-access/common/http-helpers.js';
+import { idempotent } from '../../../platform/idempotency/http-helpers.js';
 import type { HandlerResult, IdempotencyService } from '../../../platform/idempotency/idempotency.service.js';
 import type { AuthedRequest, StaffPrincipal } from '../../../platform/identity-access/domain/principal.js';
 import type { TreasuryStaff } from '../application/staff-actor.js';

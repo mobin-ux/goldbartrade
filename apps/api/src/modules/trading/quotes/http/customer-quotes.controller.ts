@@ -4,7 +4,7 @@ import type { FastifyReply } from 'fastify';
 import { parseBody } from '../../../../common/http.js';
 import type { JsonValue } from '../../../../db/types.js';
 import { CustomerContextLoader } from '../../../customer-access/common/customer-context.js';
-import { idempotent, notFound, parseId } from '../../../customer-access/common/http-helpers.js';
+import { idempotent, notFound, parseId } from '../../../platform/idempotency/http-helpers.js';
 import { okResult, refusal } from '../../../customer-access/common/results.js';
 import { IdempotencyService } from '../../../platform/idempotency/idempotency.service.js';
 import type { AuthedRequest, CustomerPrincipal } from '../../../platform/identity-access/domain/principal.js';
