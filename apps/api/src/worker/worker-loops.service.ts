@@ -1,0 +1,42 @@
+import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
+import { OrderExpiryService } from '../modules/trading/desk/application/order-expiry.service.js';
+import { envPeriodMs, WorkerLoop } from './worker-loop.js';
+
+/**
+ * Owns the worker's dedicated loops. They start after every module is initialised and stop in
+ * `onModuleDestroy`, which Nest runs before `onApplicationShutdown` closes the database pool, so
+ * an in-flight transaction always finishes first.
+ */
+@Injectable()
+export class WorkerLoopsService implements OnApplicationBootstrap, OnModuleDestroy {
+  private readonly logger = new Logger('Worker');
+  private readonly loops: WorkerLoop[];
+
+  constructor(@Inject(OrderExpiryService) expiry: OrderExpiryService) {
+    this.loops = [
+      // Review-deadline sweeper (brief §9): one-second loop, FOR UPDATE SKIP LOCKED per order.
+      new WorkerLoop({
+        name: 'order-expiry',
+        periodMs: envPeriodMs('ORDER_EXPIRY_SWEEP_MS', 1000),
+        logger: this.logger,
+        tick: async () => {
+          const result = await expiry.sweepOnce();
+          if (result.failed > 0) this.logger.warn(`order-expiry: ${result.failed} order(s) failed and will be retried`);
+        },
+      }),
+    ];
+  }
+
+  onApplicationBootstrap(): void {
+    for (const loop of this.loops) loop.start();
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await Promise.all(this.loops.map((l) => l.stop()));
+  }
+
+  /** Names of the loops currently running (for the boot log and tests). */
+  runningLoops(): string[] {
+    return this.loops.filter((l) => l.running).map((l) => l.name);
+  }
+}

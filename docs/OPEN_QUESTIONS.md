@@ -138,7 +138,7 @@ Record unanswered business or ops questions here. Until answered, implement the 
 | P3-36 | General-manager override. | A GM holding `decide_orders` may approve / reject / release / hand over an order claimed by someone else, but an order must still be claimed (by anyone) first. |
 | P3-37 | MANUAL_REVIEW orders. | Decided by any `decide_orders` holder without a claim; the (already past) deadline is not enforced; price tolerance still is. |
 | P3-38 | Handover («درخواست واگذاری»). | Immediate transfer of the claim to an active colleague with `decide_orders` (no accept step); the deadline never moves. The design label suggests a request/accept flow — confirm. Admin UI asks for the colleague's staff id (no staff picker yet). |
-| P3-39 | Where the expiry sweeper runs. | Inside the API process (`OrderExpiryScheduler`, `setInterval`, `ORDER_EXPIRY_SWEEP_MS`, default 1000 ms, `0` disables) because the worker has no DB access yet; safe with several instances (`FOR UPDATE SKIP LOCKED`). `auto_approve_in_tolerance` ignores size caps / floors and checks only tolerance + capacity. Move to `apps/worker` (pg-boss) later. |
+| P3-39 | Where the expiry sweeper runs. | **Moved to the worker (step 2, slice 1):** a dedicated loop in `apps/worker` (`WorkerLoopsService`, `ORDER_EXPIRY_SWEEP_MS`, default 1000 ms, `0` disables); the API no longer schedules it. Safe with several worker instances (`FOR UPDATE SKIP LOCKED`). `auto_approve_in_tolerance` ignores size caps / floors and checks only tolerance + capacity. |
 | P3-40 | BUY settlement journal. | Dr reserved IRR (total) / Cr `trading_position_irr` (notional) + Cr `fee_revenue` (fee); Dr `trading_position_xau|emami` / Cr customer available metal. The vault account is not touched (physical stock moves are Phase 4); BUY journals post with `enforceCoverage` (vault ≥ customer liabilities). The fee line is omitted when the fee is 0. |
 | P3-41 | Desk deadline. | Claim and approve are refused once `review_deadline ≤ now()` (DB clock) even for the claimant; the sweeper then applies the expiry action. |
 | P3-42 | Desk approval outside market hours / with the side killed. | Not re-checked: orders already at the desk keep going (brief §2, AdminMarket copy). Confirm for after-hours approvals. |
@@ -218,3 +218,15 @@ Record unanswered business or ops questions here. Until answered, implement the 
 | P4-38 | Test vault vs band. | `TradingFixture.init` / wide `hedging.policy` so Phase 3 auto-approve suites stay green with a 10 kg test vault. |
 | P4-39 | Hedge long/short caps. | Count only `XAU750_MG` open hedges toward maxLong/maxShort; coin hedges count only toward maxExposureToman / maxOpenHours. |
 | P4-40 | Discrepancy Rial value. | `|discrepancy_qty| × price_toman` (gold: ×10/1000 for Rial); company owed when BUY short or SELL over. |
+
+## Step 2 — worker (locked from `docs/specs/WORKER_PLAN.md`, approved 2026-11-29; owner may still override)
+
+| # | Question | Locked decision | Where implemented |
+|---|---|---|---|
+| W-1 | Does an open ledger difference stop auto-approval? | **Yes**: any OPEN ledger reconciliation item (`LEDGER_BALANCE_DIFF`, `LEDGER_UNIT_IMBALANCE`, `COVERAGE_SHORTFALL`) sends every order to the desk (risk flag `LEDGER_DIFF`) until resolved (Phase 5 correcting journal) or waived by a general manager. | Slice 3 |
+| W-2 | Who is alerted about a ledger difference, and how? | No alerting stack or on-duty SMS yet: error-level log + audit event + OPEN reconciliation item (dashboard in Phase 5). SMS to the on-duty manager later. | Slice 3 |
+| W-3 | When does the nightly ledger verification run? | 03:00 Asia/Tehran (`jobs.ledger_verify_cron`). | Slice 3 |
+| W-4 | Feed poll frequency; do prices auto-publish? (brief Q7) | Poller ships **off** (`pricing.feed_poll_seconds` = 0) until the owner sets a frequency; staff ingest / publish keep working. When on, a spike beyond `pricing.spike_ppm_per_minute` is not published and is alerted (brief §8; closes P3-16). | Slice 4 |
+| W-5 | Outbox retry policy. | `outbox.max_attempts` = 10, backoff 2^n s capped at 5 min; then the event is parked (unpublished, not claimed) and logged at error. | Slice 2 |
+| W-6 | SMS / push for customer notifications (P2-16). | Still out of scope: needs approved Persian copy and an SMS provider. The outbox dispatcher makes it one more consumer later. | — |
+

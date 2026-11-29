@@ -6,15 +6,15 @@ import { MarketCalendarModule } from '../market-calendar/market-calendar.module.
 import { OmsModule } from '../oms/oms.module.js';
 import { DashboardService } from './application/dashboard.service.js';
 import { DeskService } from './application/desk.service.js';
-import { OrderExpiryScheduler, OrderExpiryService } from './application/order-expiry.service.js';
+import { OrderExpiryService } from './application/order-expiry.service.js';
 import { StaffDashboardController } from './http/staff-dashboard.controller.js';
 import { StaffDeskController } from './http/staff-desk.controller.js';
 
-/** Layer 4 trading: desk claim/approve/reject/handover, the review-deadline sweeper and the dashboard. */
+/** Layer 4 trading: desk claim/approve/reject/handover, the review-deadline sweep use case (run by the worker) and the dashboard. */
 @Module({
   imports: [OmsModule, MarketCalendarModule, SettingsModule, IdempotencyModule, IdentityModule],
   controllers: [StaffDeskController, StaffDashboardController],
-  providers: [DeskService, OrderExpiryService, OrderExpiryScheduler, DashboardService],
+  providers: [DeskService, OrderExpiryService, DashboardService],
   exports: [DeskService, OrderExpiryService],
 })
 export class DeskModule {}
