@@ -103,7 +103,7 @@ export async function createTestDatabase(
   }
   const url = withDatabaseName(baseUrl, name);
   try {
-    await applyMigrations(url);
+    await migrateSerialised(baseUrl, url);
   } catch (err) {
     await dropDatabase(baseUrl, name);
     throw err;
@@ -112,6 +112,31 @@ export async function createTestDatabase(
     url,
     drop: () => dropDatabase(baseUrl, name),
   };
+}
+
+/** Stable advisory-lock key for test-database migrations (any constant works). */
+const TEST_MIGRATION_LOCK_KEY = 7_267_002;
+
+/**
+ * Migrate `url` while holding a session advisory lock in the shared admin database at `baseUrl`.
+ *
+ * Test files run in parallel, each migrating its own database, but roles are cluster-wide:
+ * 001's check-then-`CREATE ROLE` races and fails with a duplicate `pg_authid` key. Advisory locks
+ * are per database, so the lock is taken on the admin connection every test file shares.
+ */
+async function migrateSerialised(baseUrl: string, url: string): Promise<void> {
+  const admin = new pg.Client({ connectionString: baseUrl });
+  await admin.connect();
+  try {
+    await admin.query('SELECT pg_advisory_lock($1)', [TEST_MIGRATION_LOCK_KEY]);
+    try {
+      await applyMigrations(url);
+    } finally {
+      await admin.query('SELECT pg_advisory_unlock($1)', [TEST_MIGRATION_LOCK_KEY]);
+    }
+  } finally {
+    await admin.end();
+  }
 }
 
 async function dropDatabase(baseUrl: string, name: string): Promise<void> {
