@@ -33,7 +33,12 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '26.13.1'
-      - run: corepack enable && corepack prepare pnpm@12.21.0 --activate
+          # v5 auto-caches via the `packageManager` field, which needs pnpm on PATH before it is
+          # installed below; keep it off.
+          package-manager-cache: false
+      # Node >= 25 no longer bundles corepack; install the pinned pnpm (package.json
+      # `packageManager`) with npm instead.
+      - run: npm install -g pnpm@12.21.0 && pnpm --version
       - run: pnpm install --frozen-lockfile
       - run: pnpm tokens:build
       - run: pnpm typecheck
