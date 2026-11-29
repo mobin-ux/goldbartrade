@@ -12,6 +12,7 @@ import { ApprovalsModule } from '../modules/platform/approvals/approvals.module.
 import { AuditModule } from '../modules/platform/audit/audit.module.js';
 import { IdempotencyModule } from '../modules/platform/idempotency/idempotency.module.js';
 import { IdentityModule } from '../modules/platform/identity-access/identity.module.js';
+import { OutboxDispatchModule } from '../modules/platform/outbox/outbox-dispatch.module.js';
 import { OutboxModule } from '../modules/platform/outbox/outbox.module.js';
 import { SettingsModule } from '../modules/platform/settings/settings.module.js';
 import { DeskModule } from '../modules/trading/desk/desk.module.js';
@@ -32,6 +33,7 @@ import { WorkerLoopsService } from './worker-loops.service.js';
     AdaptersModule,
     AuditModule,
     OutboxModule,
+    OutboxDispatchModule,
     IdempotencyModule,
     ApprovalsModule,
     SettingsModule,

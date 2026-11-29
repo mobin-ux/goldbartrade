@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setupTestDb, type TestDb } from '../../../test-support/test-db.js';
 import { createTestApp, type TestApp } from '../../../test-support/test-app.js';
 import { TradingFixture, type OrderJson } from '../../../test-support/trading-fixture.js';
+import { OutboxDispatcher } from '../../platform/outbox/outbox-dispatcher.service.js';
 
 /**
  * Phase 3 slice 3: order submit, holds and auto-approval on real PostgreSQL (skips without one).
@@ -248,6 +249,7 @@ describe.skipIf(ctx === null)('Phase 3 slice 3: OMS submit on real PostgreSQL', 
   });
 
   it('completed orders notify the customer with no internal reason', async () => {
+    await t.app.get(OutboxDispatcher).dispatchOnce(1000); // the worker delivers notifications
     const res = await t.request('GET', '/v1/notifications', { cookie: buyer.cookie });
     expect(res.status).toBe(200);
     const kinds = (res.json['notifications'] as Array<{ kind: string }>).map((n) => n.kind);

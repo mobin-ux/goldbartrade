@@ -18,6 +18,7 @@ import { AuditModule } from './modules/platform/audit/audit.module.js';
 import { HealthModule } from './modules/platform/health/health.module.js';
 import { IdempotencyModule } from './modules/platform/idempotency/idempotency.module.js';
 import { IdentityModule } from './modules/platform/identity-access/identity.module.js';
+import { OutboxDispatchModule } from './modules/platform/outbox/outbox-dispatch.module.js';
 import { OutboxModule } from './modules/platform/outbox/outbox.module.js';
 import { SettingsModule } from './modules/platform/settings/settings.module.js';
 import { StaffApiModule } from './modules/platform/staff-api/staff-api.module.js';
@@ -29,6 +30,7 @@ import { StaffApiModule } from './modules/platform/staff-api/staff-api.module.js
     HealthModule,
     AuditModule,
     OutboxModule,
+    OutboxDispatchModule,
     IdempotencyModule,
     ApprovalsModule,
     SettingsModule,

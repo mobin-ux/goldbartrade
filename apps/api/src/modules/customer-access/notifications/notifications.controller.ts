@@ -5,21 +5,18 @@ import { IdempotencyService } from '../../platform/idempotency/idempotency.servi
 import type { AuthedRequest, CustomerPrincipal } from '../../platform/identity-access/domain/principal.js';
 import { CurrentCustomer, CustomerGuard } from '../../platform/identity-access/http/auth.guards.js';
 import { idempotent } from '../../platform/idempotency/http-helpers.js';
-import { NotificationOutboxConsumer, NotificationService } from './notification.service.js';
+import { NotificationService } from './notification.service.js';
 
 @Controller('v1/notifications')
 @UseGuards(CustomerGuard)
 export class NotificationsController {
   constructor(
     @Inject(NotificationService) private readonly notifications: NotificationService,
-    @Inject(NotificationOutboxConsumer) private readonly consumer: NotificationOutboxConsumer,
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
   ) {}
 
   @Get()
   async list(@CurrentCustomer() customer: CustomerPrincipal): Promise<JsonValue> {
-    // Stub until the worker dispatches the outbox: drain this customer's pending events first.
-    await this.consumer.drain(customer.id);
     return this.notifications.list(customer.id);
   }
 

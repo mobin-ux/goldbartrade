@@ -1,10 +1,11 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { sql } from 'kysely';
 import type { Db } from '../../../db/kysely.js';
 import { KYSELY } from '../../../db/tokens.js';
 import type { JsonValue } from '../../../db/types.js';
 import { iso, okResult } from '../common/results.js';
 import type { HandlerResult } from '../../platform/idempotency/idempotency.service.js';
+import { OutboxConsumerRegistry, type OutboxConsumer, type OutboxEvent } from '../../platform/outbox/outbox-consumer.registry.js';
 
 /** Outbox event type -> customer notification kind (rendered with i18n copy on the client). */
 export const NOTIFICATION_KINDS: Readonly<Record<string, string>> = {
@@ -23,12 +24,6 @@ export const NOTIFICATION_KINDS: Readonly<Record<string, string>> = {
 
 /** Payload keys copied onto the notification (never PII: ids, amounts, states, reason codes). */
 const SAFE_KEYS = ['depositId', 'withdrawalId', 'orderId', 'instrument', 'side', 'quantity', 'amountIrr', 'reason', 'level', 'state'] as const;
-
-interface OutboxRow {
-  id: string;
-  type: string;
-  payload_json: JsonValue;
-}
 
 @Injectable()
 export class NotificationService {
@@ -90,54 +85,40 @@ export class NotificationService {
 }
 
 /**
- * Outbox consumer STUB: turns customer-facing outbox events into notification rows. Idempotent
- * on the event id (unique `source_event_id`), so at-least-once delivery is safe. Until the worker
- * dispatcher lands it is drained on demand (`drain`), e.g. before listing notifications; it does
- * not mark events as published because other consumers (SMS, push) will share them.
+ * Outbox consumer: turns customer-facing outbox events into in-app notification rows. Run by the
+ * worker's outbox dispatcher inside the event's transaction. Idempotent on the event id (unique
+ * `source_event_id`), so at-least-once delivery is safe. SMS / push will be further consumers of
+ * the same events (W-6).
  */
 @Injectable()
-export class NotificationOutboxConsumer {
+export class NotificationOutboxConsumer implements OutboxConsumer, OnModuleInit {
+  readonly name = 'customer-notifications';
+  private readonly logger = new Logger('NotificationOutboxConsumer');
+
   constructor(
-    @Inject(KYSELY) private readonly db: Db,
     @Inject(NotificationService) private readonly notifications: NotificationService,
+    @Inject(OutboxConsumerRegistry) private readonly registry: OutboxConsumerRegistry,
   ) {}
 
-  async handle(trx: Db, event: OutboxRow): Promise<boolean> {
-    const kind = NOTIFICATION_KINDS[event.type];
-    const payload = event.payload_json;
-    if (!kind || typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
-      return false;
-    }
-    const customerId = payload['customerId'];
-    if (typeof customerId !== 'string') {
-      return false;
-    }
-    const data: Record<string, JsonValue> = {};
-    for (const key of SAFE_KEYS) {
-      const v = payload[key];
-      if (v !== undefined) data[key] = v;
-    }
-    return (await this.notifications.create(trx, { customerId, kind, data, sourceEventId: event.id })) !== null;
+  onModuleInit(): void {
+    this.registry.register(Object.keys(NOTIFICATION_KINDS), this);
   }
 
-  /** Process pending customer-facing events (optionally for one customer). Returns rows created. */
-  async drain(customerId?: string, limit = 200): Promise<number> {
-    let q = this.db
-      .selectFrom('outbox_events as e')
-      .leftJoin('customer_notifications as n', 'n.source_event_id', 'e.id')
-      .select(['e.id', 'e.type', 'e.payload_json'])
-      .where('e.type', 'in', Object.keys(NOTIFICATION_KINDS))
-      .where('n.id', 'is', null)
-      .orderBy('e.created_at')
-      .limit(limit);
-    if (customerId) {
-      q = q.where(sql<boolean>`e.payload_json->>'customerId' = ${customerId}`);
+  async handle(trx: Db, event: OutboxEvent): Promise<void> {
+    const kind = NOTIFICATION_KINDS[event.type];
+    const payload = event.payload;
+    const customerId = payload !== null && typeof payload === 'object' && !Array.isArray(payload) ? payload['customerId'] : undefined;
+    if (!kind || typeof customerId !== 'string') {
+      // Same outcome as before the dispatcher (skipped), but now visible.
+      this.logger.warn(`outbox event ${event.id} (${event.type}) has no customerId: no notification created`);
+      return;
     }
-    const events = await q.execute();
-    let created = 0;
-    for (const e of events) {
-      if (await this.handle(this.db, e)) created += 1;
+    const record = payload as Record<string, JsonValue>;
+    const data: Record<string, JsonValue> = {};
+    for (const key of SAFE_KEYS) {
+      const v = record[key];
+      if (v !== undefined) data[key] = v;
     }
-    return created;
+    await this.notifications.create(trx, { customerId, kind, data, sourceEventId: event.id });
   }
 }

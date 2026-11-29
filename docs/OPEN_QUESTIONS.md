@@ -78,7 +78,7 @@ Record unanswered business or ops questions here. Until answered, implement the 
 | P2-13 | Can a PAID withdrawal be RETURNED (bank bounce after payment)? | Not supported: RETURNED is only from `ON_HOLD` / `READY` / `SECOND_APPROVAL` (hold released). A post-payment bounce needs a correcting journal with second approval. |
 | P2-14 | Refund of a third-party deposit (CARD_OWNER_MISMATCH) | Deposit is rejected with `refund_to_masked`; the refund itself is a manual bank operation (no workflow yet). |
 | P2-15 | Step-up before adding a bank account (brief §14) | Not implemented in Phase 2 (ownership inquiry only). |
-| P2-16 | Customer notifications delivery | Outbox consumer is a stub drained on `GET /v1/notifications` until the worker dispatcher exists; no SMS/push for these events yet. |
+| P2-16 | Customer notifications delivery | **Step 2 slice 2:** the worker's outbox dispatcher runs the in-app notification consumer; `GET /v1/notifications` is read-only. No SMS/push for these events yet (W-6). Note: `withdrawal.returned` / `withdrawal.cancelled` have notification kinds but no code enqueues those events yet. |
 | P2-17 | Payout bank code for `paid_tracking_number` uniqueness | The first active company receiving account's bank code (single customer-funds account assumed). |
 
 ## Phase 3 — locked decisions (from `docs/specs/PHASE_3_PLAN.md`; owner may still override)

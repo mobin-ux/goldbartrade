@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
+import { OutboxDispatcher } from '../modules/platform/outbox/outbox-dispatcher.service.js';
 import { OrderExpiryService } from '../modules/trading/desk/application/order-expiry.service.js';
 import { envPeriodMs, WorkerLoop } from './worker-loop.js';
 
@@ -12,7 +13,10 @@ export class WorkerLoopsService implements OnApplicationBootstrap, OnModuleDestr
   private readonly logger = new Logger('Worker');
   private readonly loops: WorkerLoop[];
 
-  constructor(@Inject(OrderExpiryService) expiry: OrderExpiryService) {
+  constructor(
+    @Inject(OrderExpiryService) expiry: OrderExpiryService,
+    @Inject(OutboxDispatcher) outbox: OutboxDispatcher,
+  ) {
     this.loops = [
       // Review-deadline sweeper (brief §9): one-second loop, FOR UPDATE SKIP LOCKED per order.
       new WorkerLoop({
@@ -22,6 +26,15 @@ export class WorkerLoopsService implements OnApplicationBootstrap, OnModuleDestr
         tick: async () => {
           const result = await expiry.sweepOnce();
           if (result.failed > 0) this.logger.warn(`order-expiry: ${result.failed} order(s) failed and will be retried`);
+        },
+      }),
+      // Transactional outbox (brief §6.2): each event in its own transaction, at-least-once.
+      new WorkerLoop({
+        name: 'outbox-dispatch',
+        periodMs: envPeriodMs('OUTBOX_DISPATCH_MS', 500),
+        logger: this.logger,
+        tick: async () => {
+          await outbox.dispatchOnce();
         },
       }),
     ];
