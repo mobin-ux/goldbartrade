@@ -27,6 +27,8 @@ const forever = <T>(): Promise<T> => new Promise<T>(() => undefined);
 /** Fixed mids. Tests may set `hang` to simulate a feed that never answers (timeout path). */
 export class FakePriceFeedAdapter implements PriceFeedPort {
   hang = false;
+  /** Test hook: a mid to return instead of the fixed sample one. */
+  readonly midOverride: Partial<Record<'GOLD_750' | 'EMAMI_COIN', bigint>> = {};
 
   async getMidTomanPerGram(instrument: 'GOLD_750' | 'EMAMI_COIN'): Promise<{
     midToman: bigint;
@@ -34,7 +36,7 @@ export class FakePriceFeedAdapter implements PriceFeedPort {
     observedAt: Date;
   }> {
     if (this.hang) return forever();
-    const midToman = instrument === 'GOLD_750' ? 24_700_000n : 85_000_000n;
+    const midToman = this.midOverride[instrument] ?? (instrument === 'GOLD_750' ? 24_700_000n : 85_000_000n);
     return { midToman, source: 'fake-primary', observedAt: new Date() };
   }
 }

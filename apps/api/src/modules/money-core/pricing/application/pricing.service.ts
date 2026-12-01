@@ -209,6 +209,7 @@ export class PricingService {
       .selectFrom('price_ticks')
       .select(['instrument_code', 'source_code', 'mid_toman', 'observed_at'])
       .where('instrument_code', '=', instrument)
+      .where('rejected_reason', 'is', null) // spike-rejected ticks are never a mid (015)
       .orderBy('observed_at', 'desc')
       .orderBy('id', 'desc')
       .limit(1)

@@ -217,6 +217,8 @@ export interface PriceTicksTable {
   mid_toman: bigint;
   observed_at: Timestamp;
   ingested_at: Generated<Date>;
+  /** 015: set when the spike filter refused the tick (never a baseline, never published). */
+  rejected_reason: 'SPIKE' | null;
 }
 
 export interface PublishedPricesTable {

@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
+import { PriceFeedPoller } from '../modules/money-core/pricing/application/price-feed-poller.service.js';
 import { OutboxDispatcher } from '../modules/platform/outbox/outbox-dispatcher.service.js';
 import { OrderExpiryService } from '../modules/trading/desk/application/order-expiry.service.js';
 import { envPeriodMs, WorkerLoop } from './worker-loop.js';
@@ -16,6 +17,7 @@ export class WorkerLoopsService implements OnApplicationBootstrap, OnModuleDestr
   constructor(
     @Inject(OrderExpiryService) expiry: OrderExpiryService,
     @Inject(OutboxDispatcher) outbox: OutboxDispatcher,
+    @Inject(PriceFeedPoller) prices: PriceFeedPoller,
   ) {
     this.loops = [
       // Review-deadline sweeper (brief §9): one-second loop, FOR UPDATE SKIP LOCKED per order.
@@ -35,6 +37,15 @@ export class WorkerLoopsService implements OnApplicationBootstrap, OnModuleDestr
         logger: this.logger,
         tick: async () => {
           await outbox.dispatchOnce();
+        },
+      }),
+      // Price feed (brief §8). Checks every second; pricing.feed_poll_seconds decides what is due (0 = off, W-4).
+      new WorkerLoop({
+        name: 'price-feed',
+        periodMs: envPeriodMs('PRICE_POLL_TICK_MS', 1000),
+        logger: this.logger,
+        tick: async () => {
+          await prices.pollIfDue();
         },
       }),
     ];

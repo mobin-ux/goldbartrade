@@ -1,6 +1,6 @@
 # Step 2 plan — Worker (outbox, jobs, ledger verification, sweeper)
 
-Status: **approved 2026-11-29 — in progress.** Post-Phase 4 platform debt (brief §5, §6.2, §7, §9), to be done before Phase 5, which adds many scheduled jobs (nightly reconciliation, day close, statement import).
+Status: **implemented** — slices 1–4 done on `feat/worker` (approved 2026-11-29). Database tests run in CI only (see PR); assumptions W-7…W-9 in `docs/OPEN_QUESTIONS.md`. Post-Phase 4 platform debt (brief §5, §6.2, §7, §9), to be done before Phase 5, which adds many scheduled jobs (nightly reconciliation, day close, statement import).
 
 **Prerequisite:** PR #1 (quality gates) green — this work is only verifiable with the real-PostgreSQL suites. Branch `feat/worker` is cut from `chore/quality-gates` and rebased on `master` once PR #1 merges.
 
@@ -46,7 +46,7 @@ Status: **approved 2026-11-29 — in progress.** Post-Phase 4 platform debt (bri
 - While any ledger item is OPEN, auto-approval is off (new risk flag `LEDGER_DIFF`, same mechanism as `COUNT_DIFF`, P4-4). See W-1.
 - Manual trigger for staff: `POST /v1/staff/ledger/verify` (`second_approval_money_price`, idempotent) — useful for the Phase 5 day close.
 
-### Slice 4 — Price feed poller (decision needed, W-4)
+### Slice 4 — Price feed poller (migration 015; ships off, W-4)
 - Loop every `pricing.feed_poll_seconds`: fetch each instrument from the feed adapter (outside any transaction), record the tick, then publish through the existing `publishNow` path (active manual price still wins).
 - **Spike filter (brief §8):** a tick that moves more than `pricing.spike_ppm_per_minute` against the last accepted mid is stored as rejected, **not published**, and alerted (log + audit). The previous price then goes stale and trading stops — the safe default. This closes P3-16.
 - Backup source / failover stays out of scope until a real provider exists (P3-20, Q7).
