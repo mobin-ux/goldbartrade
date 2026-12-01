@@ -9,6 +9,7 @@ import { CARD_IBAN_INQUIRY_PORT, SMS_PORT } from '../../platform/adapters/ports.
 import { buildTotp } from '../../platform/identity-access/application/staff-auth.service.js';
 import { StaffProvisioningService } from '../../platform/identity-access/application/staff-provisioning.service.js';
 import { maskCard } from '../common/identifiers.js';
+import { OutboxDispatcher } from '../../platform/outbox/outbox-dispatcher.service.js';
 
 /**
  * Phase 2 exit criteria (brief §19): a deposit and withdrawal round trip reconciles to a
@@ -249,6 +250,7 @@ describe.skipIf(ctx === null)('Phase 2 exit: deposits, withdrawals, statement re
     expect(row.matched_deposit_id).toBe(aliceDepositId);
     await assertLedgerReconciles();
 
+    await t.app.get(OutboxDispatcher).dispatchOnce(1000); // the worker delivers notifications
     const notes = await t.request('GET', '/v1/notifications', { cookie: alice.cookie });
     expect((notes.json['notifications'] as Array<{ kind: string }>).map((n) => n.kind)).toContain('DEPOSIT_APPROVED');
   });

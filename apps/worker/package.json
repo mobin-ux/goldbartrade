@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@sharghi/api": "workspace:*",
     "@sharghi/contracts": "workspace:*",
     "pino": "10.4.0"
   },

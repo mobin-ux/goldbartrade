@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { withTransaction, type Db } from '../../../../db/kysely.js';
 import { KYSELY } from '../../../../db/tokens.js';
@@ -106,44 +106,5 @@ export class OrderExpiryService {
     if (order.side === 'SELL') return true;
     await lockCapacityGuard(trx, order.instrument_code);
     return canSettleBuy(await sellCapacity(trx, order.instrument_code), order.quantity);
-  }
-}
-
-/**
- * Phase 3: the sweeper runs inside the API process (the worker has no database access yet) on a
- * short interval. `ORDER_EXPIRY_SWEEP_MS` sets the period; `0` disables it (tests drive
- * `sweepOnce` directly). Safe with several API instances thanks to `SKIP LOCKED`.
- */
-@Injectable()
-export class OrderExpiryScheduler implements OnModuleInit, OnModuleDestroy {
-  private readonly logger = new Logger('OrderExpiryScheduler');
-  private timer: NodeJS.Timeout | undefined;
-  private running = false;
-
-  constructor(@Inject(OrderExpiryService) private readonly sweeper: OrderExpiryService) {}
-
-  onModuleInit(): void {
-    const periodMs = Number(process.env['ORDER_EXPIRY_SWEEP_MS'] ?? '1000');
-    if (!Number.isSafeInteger(periodMs) || periodMs <= 0) return;
-    this.timer = setInterval(() => void this.tick(), periodMs);
-    this.timer.unref();
-  }
-
-  onModuleDestroy(): void {
-    if (this.timer) clearInterval(this.timer);
-    this.timer = undefined;
-  }
-
-  private async tick(): Promise<void> {
-    if (this.running) return;
-    this.running = true;
-    try {
-      const result = await this.sweeper.sweepOnce();
-      if (result.failed > 0) this.logger.warn(`order expiry: ${result.failed} order(s) failed and will be retried`);
-    } catch (err) {
-      this.logger.error(`order expiry sweep failed: ${err instanceof Error ? err.message : 'unknown error'}`);
-    } finally {
-      this.running = false;
-    }
   }
 }

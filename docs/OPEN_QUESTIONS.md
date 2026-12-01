@@ -78,7 +78,7 @@ Record unanswered business or ops questions here. Until answered, implement the 
 | P2-13 | Can a PAID withdrawal be RETURNED (bank bounce after payment)? | Not supported: RETURNED is only from `ON_HOLD` / `READY` / `SECOND_APPROVAL` (hold released). A post-payment bounce needs a correcting journal with second approval. |
 | P2-14 | Refund of a third-party deposit (CARD_OWNER_MISMATCH) | Deposit is rejected with `refund_to_masked`; the refund itself is a manual bank operation (no workflow yet). |
 | P2-15 | Step-up before adding a bank account (brief §14) | Not implemented in Phase 2 (ownership inquiry only). |
-| P2-16 | Customer notifications delivery | Outbox consumer is a stub drained on `GET /v1/notifications` until the worker dispatcher exists; no SMS/push for these events yet. |
+| P2-16 | Customer notifications delivery | **Step 2 slice 2:** the worker's outbox dispatcher runs the in-app notification consumer; `GET /v1/notifications` is read-only. No SMS/push for these events yet (W-6). Note: `withdrawal.returned` / `withdrawal.cancelled` have notification kinds but no code enqueues those events yet. |
 | P2-17 | Payout bank code for `paid_tracking_number` uniqueness | The first active company receiving account's bank code (single customer-funds account assumed). |
 
 ## Phase 3 — locked decisions (from `docs/specs/PHASE_3_PLAN.md`; owner may still override)
@@ -105,7 +105,7 @@ Record unanswered business or ops questions here. Until answered, implement the 
 | P3-13 | AdminMarket says «برای توقف کامل، تأیید دوم لازم است» (global stop needs a second approval). | Not implemented: global and per-side kills are direct, audited actions by `submit_price_fee_changes` holders, because an emergency stop that waits for a second person may be too slow. Owner to decide. |
 | P3-14 | Who may toggle kills, edit the closed message and special days? | `submit_price_fee_changes` (GM, Desk). Special days carry `extra_spread_ppm` / `order_cap_mg` yet change directly (not via approvals) — confirm. Weekly hours stay `market.trading_hours` (affects money → `UPDATE_SETTING_MONEY`). |
 | P3-15 | Spreads are global, not per instrument. | `pricing.buy_spread_ppm` / `pricing.sell_spread_ppm` apply to both instruments; AdminPricing history shows per-instrument changes ("اسپرد خرید طلا") — needs per-instrument keys if confirmed. |
-| P3-16 | Spike guard (`pricing.spike_ppm_per_minute`). | Not enforced at publish yet; behaviour on a spike (block publish? switch source? alert?) is not specified. |
+| P3-16 | Spike guard (`pricing.spike_ppm_per_minute`). | **Closed by step 2 slice 4 (W-4, W-7):** the worker's feed poller stores a spiking tick as rejected (`price_ticks.rejected_reason = 'SPIKE'`), never publishes it or uses it as a mid, audits it and logs at error (brief §8: "ignores and alerts"). Staff ingest is not filtered (the human override). |
 | P3-17 | Manual price vs feed. | While a SET_MANUAL_PRICE is ACTIVE and unexpired it overrides the feed for direct publishes; a published MANUAL price is "stale" only after its `effective_until`. A newer manual price expires the previous one. |
 | P3-18 | Customer price / market endpoints need a customer session. | `GET /v1/prices*` and `GET /v1/market/status` use `CustomerGuard` (plan §4). A public price strip for signed-out users would need `@CustomerPublic`. |
 | P3-19 | Official holiday calendar (`closedOnOfficialHolidays`). | No calendar source: holidays are entered as HOLIDAY special days. SPECIAL-day windows must be same-day (`open < close`); the design's "۲۳:۰۰ تا ۱:۰۰" maintenance window crossing midnight cannot be expressed yet. |
@@ -138,7 +138,7 @@ Record unanswered business or ops questions here. Until answered, implement the 
 | P3-36 | General-manager override. | A GM holding `decide_orders` may approve / reject / release / hand over an order claimed by someone else, but an order must still be claimed (by anyone) first. |
 | P3-37 | MANUAL_REVIEW orders. | Decided by any `decide_orders` holder without a claim; the (already past) deadline is not enforced; price tolerance still is. |
 | P3-38 | Handover («درخواست واگذاری»). | Immediate transfer of the claim to an active colleague with `decide_orders` (no accept step); the deadline never moves. The design label suggests a request/accept flow — confirm. Admin UI asks for the colleague's staff id (no staff picker yet). |
-| P3-39 | Where the expiry sweeper runs. | Inside the API process (`OrderExpiryScheduler`, `setInterval`, `ORDER_EXPIRY_SWEEP_MS`, default 1000 ms, `0` disables) because the worker has no DB access yet; safe with several instances (`FOR UPDATE SKIP LOCKED`). `auto_approve_in_tolerance` ignores size caps / floors and checks only tolerance + capacity. Move to `apps/worker` (pg-boss) later. |
+| P3-39 | Where the expiry sweeper runs. | **Moved to the worker (step 2, slice 1):** a dedicated loop in `apps/worker` (`WorkerLoopsService`, `ORDER_EXPIRY_SWEEP_MS`, default 1000 ms, `0` disables); the API no longer schedules it. Safe with several worker instances (`FOR UPDATE SKIP LOCKED`). `auto_approve_in_tolerance` ignores size caps / floors and checks only tolerance + capacity. |
 | P3-40 | BUY settlement journal. | Dr reserved IRR (total) / Cr `trading_position_irr` (notional) + Cr `fee_revenue` (fee); Dr `trading_position_xau|emami` / Cr customer available metal. The vault account is not touched (physical stock moves are Phase 4); BUY journals post with `enforceCoverage` (vault ≥ customer liabilities). The fee line is omitted when the fee is 0. |
 | P3-41 | Desk deadline. | Claim and approve are refused once `review_deadline ≤ now()` (DB clock) even for the claimant; the sweeper then applies the expiry action. |
 | P3-42 | Desk approval outside market hours / with the side killed. | Not re-checked: orders already at the desk keep going (brief §2, AdminMarket copy). Confirm for after-hours approvals. |
@@ -218,3 +218,23 @@ Record unanswered business or ops questions here. Until answered, implement the 
 | P4-38 | Test vault vs band. | `TradingFixture.init` / wide `hedging.policy` so Phase 3 auto-approve suites stay green with a 10 kg test vault. |
 | P4-39 | Hedge long/short caps. | Count only `XAU750_MG` open hedges toward maxLong/maxShort; coin hedges count only toward maxExposureToman / maxOpenHours. |
 | P4-40 | Discrepancy Rial value. | `|discrepancy_qty| × price_toman` (gold: ×10/1000 for Rial); company owed when BUY short or SELL over. |
+
+## Step 2 — worker (locked from `docs/specs/WORKER_PLAN.md`, approved 2026-11-29; owner may still override)
+
+| # | Question | Locked decision | Where implemented |
+|---|---|---|---|
+| W-1 | Does an open ledger difference stop auto-approval? | **Yes**: any OPEN ledger reconciliation item (`LEDGER_BALANCE_DIFF`, `LEDGER_UNIT_IMBALANCE`, `COVERAGE_SHORTFALL`) sends every order to the desk (risk flag `LEDGER_DIFF`) until resolved (Phase 5 correcting journal) or waived by a general manager. | Slice 3 |
+| W-2 | Who is alerted about a ledger difference, and how? | No alerting stack or on-duty SMS yet: error-level log + audit event + OPEN reconciliation item (dashboard in Phase 5). SMS to the on-duty manager later. | Slice 3 |
+| W-3 | When does the nightly ledger verification run? | 03:00 Asia/Tehran (`jobs.ledger_verify_cron`). | Slice 3 |
+| W-4 | Feed poll frequency; do prices auto-publish? (brief Q7) | Poller ships **off** (`pricing.feed_poll_seconds` = 0) until the owner sets a frequency; staff ingest / publish keep working. When on, a spike beyond `pricing.spike_ppm_per_minute` is not published and is alerted (brief §8; closes P3-16). | Slice 4 |
+| W-5 | Outbox retry policy. | `outbox.max_attempts` = 10, backoff 2^n s capped at 5 min; then the event is parked (unpublished, not claimed) and logged at error. | Slice 2 |
+| W-6 | SMS / push for customer notifications (P2-16). | Still out of scope: needs approved Persian copy and an SMS provider. The outbox dispatcher makes it one more consumer later. | — |
+
+## Step 2 — assumptions made while building (please confirm)
+
+| # | Assumption / question | Interim default |
+|---|---|---|
+| W-7 | What does the spike filter compare a new feed tick with? | The **last accepted** tick, at a flat `pricing.spike_ppm_per_minute` (1.5 %), not scaled by elapsed time. Scaling would let a broken feed value through after a long gap (e.g. overnight), and comparing with rejected ticks would let it creep in. Cost: after a genuine move larger than 1.5 % between polls (e.g. across a night), automatic prices stop until a staff member presses ingest (`POST /v1/staff/pricing/ingest`, unfiltered), which re-baselines. Owner to confirm, or give a rule for gaps. |
+| W-8 | pg-boss schema in production. | pg-boss creates and migrates its own `pgboss` schema when the worker starts, which needs CREATE rights. Fine in development; in production either the worker's role gets them or the schema is created by the migrator role and pg-boss runs with `migrate: false`. To settle with the deployment runbook. |
+| W-9 | Cron change takes effect when? | `jobs.ledger_verify_cron` is read when the worker starts; a change applies after a worker restart. |
+

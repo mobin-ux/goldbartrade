@@ -10,6 +10,7 @@ import type { Database, InstrumentCode, JsonValue, OrderRejectReason, OrdersTabl
 import type { CustomerContext } from '../../../customer-access/common/customer-context.js';
 import { concurrentModification, iso, mapDomainErrors, okResult, refusal } from '../../../customer-access/common/results.js';
 import { KycService } from '../../../customer-access/kyc-aml/application/kyc.service.js';
+import { LedgerVerificationService } from '../../../money-core/ledger/application/ledger-verification.service.js';
 import { LedgerService } from '../../../money-core/ledger/application/ledger.service.js';
 import { CoverageBreachError, type JournalLine } from '../../../money-core/ledger/domain/ledger.domain.js';
 import { PricingService } from '../../../money-core/pricing/application/pricing.service.js';
@@ -111,6 +112,7 @@ export class OrderService {
     @Inject(SupervisoryGateway) private readonly supervisory: SupervisoryGateway,
     @Inject(CustomerWatchService) private readonly watch: CustomerWatchService,
     @Inject(COMPANY_RISK_PORT) private readonly companyRisk: CompanyRiskPort,
+    @Inject(LedgerVerificationService) private readonly ledgerChecks: LedgerVerificationService,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -319,7 +321,7 @@ export class OrderService {
       customerWatched: boolean;
     },
   ): Promise<AutoApprovalDecision> {
-    const [capMg, capCoins, tolerance, floors, currentMid, capacity, liquidity, countOpenDiff, exposure] = await Promise.all([
+    const [capMg, capCoins, tolerance, floors, currentMid, capacity, liquidity, countOpenDiff, ledgerOpenDiff, exposure] = await Promise.all([
       this.settings.getBigInt('trading.auto_approval_cap_mg', trx),
       this.settings.getBigInt('trading.auto_approval_cap_coins', trx),
       this.settings.getBigInt('trading.price_tolerance_ppm', trx),
@@ -328,6 +330,7 @@ export class OrderService {
       sellCapacity(trx, o.instrument),
       this.freeLiquidityIrr(trx),
       this.companyRisk.hasOpenCountDiff(trx),
+      this.ledgerChecks.hasOpenFinding(trx),
       this.companyRisk.exposureStatus(trx),
     ]);
     const ownBuy = o.side === 'BUY' && !o.alreadyCounted ? o.quantity : 0n;
@@ -348,6 +351,7 @@ export class OrderService {
       liquidityFloorIrr: tomanToRial(floorSetting(floors, 'freeLiquidityToman')),
       customerWatched: o.customerWatched,
       countOpenDiff,
+      ledgerOpenDiff,
       exposureBreached: exposure.breached,
     });
   }

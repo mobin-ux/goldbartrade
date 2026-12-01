@@ -276,6 +276,18 @@ export function exceedsTolerance(side: 'BUY' | 'SELL', referenceMid: bigint, cur
   return delta * 1_000_000n > tolerancePpm * referenceMid;
 }
 
+/**
+ * Feed spike filter (brief §8): the new mid moved, in either direction, strictly more than
+ * `maxMovePpm` from the last accepted mid. Exact (no rounding).
+ */
+export function isPriceSpike(acceptedMid: bigint, newMid: bigint, maxMovePpm: Ppm): boolean {
+  if (acceptedMid <= 0n || newMid <= 0n) {
+    throw new Error('Mid prices must be positive');
+  }
+  const delta = newMid > acceptedMid ? newMid - acceptedMid : acceptedMid - newMid;
+  return delta * 1_000_000n > maxMovePpm * acceptedMid;
+}
+
 // ---------------------------------------------------------------------------
 // Hedging (Phase 4). `side` is the COMPANY's side against the counterparty: BUY = the company
 // buys metal and pays (gross rounded up + fee), SELL = it sells and receives (gross rounded

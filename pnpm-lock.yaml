@@ -415,6 +415,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@sharghi/api':
+        specifier: workspace:*
+        version: link:../api
       '@sharghi/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts

@@ -103,6 +103,7 @@ describe('auto-approval gates', () => {
     liquidityFloorIrr: 10_000_000_000n,
     customerWatched: false,
     countOpenDiff: false,
+    ledgerOpenDiff: false,
     exposureBreached: false,
   };
 
@@ -114,6 +115,12 @@ describe('auto-approval gates', () => {
     const d = evaluateAutoApproval({ ...base, countOpenDiff: true });
     expect(d.approve).toBe(false);
     expect(d.flags).toMatchObject({ COUNT_OPEN_DIFF: true });
+  });
+
+  it('an open ledger verification finding stops auto-approval (W-1)', () => {
+    const d = evaluateAutoApproval({ ...base, ledgerOpenDiff: true });
+    expect(d.approve).toBe(false);
+    expect(d.flags).toMatchObject({ LEDGER_DIFF: true });
   });
 
   it('an exposure / hedge-limit breach stops auto-approval (P4-7)', () => {
