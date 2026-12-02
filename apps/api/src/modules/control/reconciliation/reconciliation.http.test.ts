@@ -99,7 +99,11 @@ describe.skipIf(ctx === null)('nightly reconciliation of a business day (P5-4…
     cfOpening = await f.companyBalance('customer_funds_bank', 'IRR');
     // precondition: segregation starts balanced, so only this suite's movements decide the cases
     expect(cfOpening).toBe((await t.app.get(LedgerService).cashPosition()).customerLiabilities);
-    cut.push(new Date((await dbNow()).getTime() - 1000));
+    // The day starts after everything the fixture posted (its company funding is history,
+    // explained by the statements' opening balances), so only this suite's movements are in it.
+    await pause(20);
+    cut.push(await dbNow());
+    await pause(20);
 
     await approve(await post(fin.cookie, '/v1/staff/capital-movements', { direction: 'INJECTION', amountIrr: '1000000000', trackingNumber: 'RC-CAP-1', note: 'سرمایه' }));
     await approve(

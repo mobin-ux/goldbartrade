@@ -90,7 +90,12 @@ export class BankStatementService {
 
     // Same lock as the database's overlap trigger: the check below and the insert see one truth.
     await sql`SELECT pg_advisory_xact_lock(hashtext(${'bank_statements:' + body.companyIban}))`.execute(trx);
-    const sha256 = createHash('sha256').update(body.csv, 'utf8').digest('hex');
+    // The statement's fingerprint covers its account, period and balances as well as its lines:
+    // two empty statements of different days have the same CSV (the header alone) but are not the
+    // same statement. A resent statement is caught both here and by the overlap check.
+    const sha256 = createHash('sha256')
+      .update([body.companyIban, header.periodFrom.toISOString(), header.periodTo.toISOString(), body.openingBalanceIrr, body.closingBalanceIrr, body.csv].join('\n'), 'utf8')
+      .digest('hex');
     const clash = await trx
       .selectFrom('bank_statements')
       .select('id')
