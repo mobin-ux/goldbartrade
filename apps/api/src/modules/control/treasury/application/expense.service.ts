@@ -20,13 +20,14 @@ import { ApprovalsService } from '../../../platform/approvals/application/approv
 import type { ApprovalExecutionContext } from '../../../platform/approvals/domain/approval.types.js';
 import { AuditService } from '../../../platform/audit/audit.service.js';
 import type { HandlerResult } from '../../../platform/idempotency/idempotency.service.js';
+import { activeOperatingAccount, type OperatingBankAccount } from '../../../platform/bank-references/bank-references.js';
 import { OutboxService } from '../../../platform/outbox/outbox.service.js';
 import { capitalJournalLines, capitalJournalType, capitalWithdrawalAllowed, expenseJournalLines } from '../domain/expense.js';
 import { bankTrackingInUse } from './bank-tracking.js';
 import type { TreasuryActor } from './treasury.service.js';
 
 type Refusal = { ok: false; status: number; code: ErrorCode; message: string };
-type OperatingAccount = { id: string; bank_code: string; iban: string };
+type OperatingAccount = OperatingBankAccount;
 
 /**
  * Operating expenses and capital movements (P5-10). Each is a real payment on the operating bank,
@@ -238,9 +239,7 @@ export class ExpenseService {
   }
 
   private async operatingAccount(trx: Db, id: string | undefined): Promise<{ ok: true; value: OperatingAccount } | Refusal> {
-    let q = trx.selectFrom('company_operating_accounts').select(['id', 'bank_code', 'iban']).where('active', '=', true);
-    q = id ? q.where('id', '=', id) : q.orderBy('created_at').limit(1);
-    const row = await q.executeTakeFirst();
+    const row = await activeOperatingAccount(trx, id);
     return row ? { ok: true, value: row } : { ok: false, status: 422, code: ErrorCode.VALIDATION, message: 'No active operating bank account with that id' };
   }
 

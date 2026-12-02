@@ -77,7 +77,7 @@ export class StaffHedgingController {
     const body = parseBody(hedgeCashSettleSchema, raw ?? {});
     const meta = getRequestMeta(req);
     return runIdempotent(this.idempotency, req, reply, staff, `POST /v1/staff/hedging/trades/${id}/cash/${action}`, asJson({ id, ...body }), (trx) =>
-      this.hedges.settleCash(trx, actorOf(staff), id, action, body.bankReference ?? null, meta),
+      this.hedges.settleCash(trx, actorOf(staff), id, action, body, meta),
     );
   }
 

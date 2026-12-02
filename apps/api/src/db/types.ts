@@ -389,6 +389,33 @@ export interface BankStatementRowsTable {
   matched_deposit_id: string | null;
   imported_by: string | null;
   created_at: Generated<Date>;
+  direction: Generated<StatementDirection>;
+  statement_id: string | null;
+  matched_kind: StatementMatchKind | null;
+  matched_id: string | null;
+  matched_journal_id: string | null;
+  matched_at: NullableTimestamp;
+}
+
+export type StatementDirection = 'CREDIT' | 'DEBIT';
+export type BankLedgerKind = 'customer_funds_bank' | 'operating_bank';
+export type StatementMatchKind = 'deposit' | 'withdrawal' | 'treasury_transfer' | 'expense' | 'capital_movement' | 'hedge_cash_leg';
+
+export interface BankStatementsTable {
+  id: Generated<string>;
+  company_iban: string;
+  bank_code: string;
+  ledger_kind: BankLedgerKind;
+  period_from: Timestamp;
+  period_to: Timestamp;
+  opening_balance_irr: bigint;
+  closing_balance_irr: bigint;
+  credit_total_irr: bigint;
+  debit_total_irr: bigint;
+  line_count: number;
+  file_sha256: string;
+  imported_by: string;
+  created_at: Generated<Date>;
 }
 
 export interface PayoutBatchesTable {
@@ -813,6 +840,9 @@ export interface HedgeCashLegsTable {
   version: Generated<number>;
   created_at: Generated<Date>;
   updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+  operating_account_id: string | null;
+  bank_code: string | null;
+  tracking_number: string | null;
 }
 
 export interface HedgeGoldLegsTable {
@@ -941,7 +971,7 @@ export interface CapitalMovementsTable {
 export interface CompanyBankReferencesTable {
   bank_code: string;
   tracking_number: string;
-  source_type: 'withdrawal' | 'treasury_transfer' | 'expense' | 'capital_movement';
+  source_type: 'withdrawal' | 'treasury_transfer' | 'expense' | 'capital_movement' | 'hedge_cash_leg';
   source_id: string;
   created_at: Generated<Date>;
 }
@@ -981,6 +1011,7 @@ export interface Database {
   company_bank_references: CompanyBankReferencesTable;
   deposits: DepositsTable;
   bank_statement_rows: BankStatementRowsTable;
+  bank_statements: BankStatementsTable;
   payout_batches: PayoutBatchesTable;
   withdrawals: WithdrawalsTable;
   customer_step_up_challenges: CustomerStepUpChallengesTable;

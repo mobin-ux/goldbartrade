@@ -65,6 +65,7 @@ export const ErrorCode = {
   SWEEP_EXCEEDS_EXCESS: 'SWEEP_EXCEEDS_EXCESS',
   TREASURY_SOURCE_INSUFFICIENT: 'TREASURY_SOURCE_INSUFFICIENT',
   FREE_LIQUIDITY_INSUFFICIENT: 'FREE_LIQUIDITY_INSUFFICIENT',
+  STATEMENT_PERIOD_OVERLAP: 'STATEMENT_PERIOD_OVERLAP',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -1333,7 +1334,23 @@ export const hedgeTradeCreateSchema = z
   });
 export type HedgeTradeCreate = z.infer<typeof hedgeTradeCreateSchema>;
 
-export const hedgeCashSettleSchema = z.object({ bankReference: z.string().trim().min(1).max(64).optional() });
+/**
+ * Settling a hedge cash leg. `trackingNumber` is the bank tracking number of the real payment on the
+ * operating account (P5-19, P5-20): with it the statement line is matched automatically; without it
+ * the movement needs a manual match. `operatingAccountId` defaults to the oldest active operating
+ * account.
+ */
+export const hedgeCashSettleSchema = z
+  .object({
+    bankReference: z.string().trim().min(1).max(64).optional(),
+    trackingNumber: trackingNumberSchema.optional(),
+    operatingAccountId: z.string().uuid().optional(),
+  })
+  .refine((b) => b.operatingAccountId === undefined || b.trackingNumber !== undefined, {
+    message: 'operatingAccountId needs a trackingNumber',
+    path: ['operatingAccountId'],
+  });
+export type HedgeCashSettle = z.infer<typeof hedgeCashSettleSchema>;
 
 /** One piece weighed / assayed (gold) or sealed (coin batch) on arrival from a counterparty. */
 export const hedgeReceivedPieceSchema = z
@@ -1403,6 +1420,8 @@ export const hedgeTradeViewSchema = z.object({
     amountIrr: integerStringSchema,
     settledAt: z.string().nullable(),
     journalId: uuidSchema.nullable(),
+    /** Bank tracking number of the real payment (P5-20); null for a leg settled without one. */
+    trackingNumber: z.string().nullable(),
   }),
   goldLeg: z.object({
     id: uuidSchema,
@@ -1683,3 +1702,87 @@ export const capitalMovementViewSchema = z.object({
   createdAt: z.string(),
 });
 export type CapitalMovementView = z.infer<typeof capitalMovementViewSchema>;
+
+// ---------------------------------------------------------------------------
+// Phase 5 slice 3 — bank statements v2 and matching (P5-2, P5-19, P5-20)
+// ---------------------------------------------------------------------------
+
+/**
+ * A full statement of one company account (customer-funds or operating) for `[periodFrom, periodTo)`.
+ * `csv` uses the v2 line format (with `direction`); every line must belong to `companyIban` and fall
+ * inside the period, and `opening + credits − debits` must equal `closing`.
+ */
+export const bankStatementImportSchema = z.object({
+  companyIban: ibanSchema,
+  periodFrom: z.string().datetime({ offset: true }),
+  periodTo: z.string().datetime({ offset: true }),
+  openingBalanceIrr: integerStringSchema,
+  closingBalanceIrr: integerStringSchema,
+  csv: z.string().min(1).max(2_000_000),
+});
+export type BankStatementImport = z.infer<typeof bankStatementImportSchema>;
+
+export const bankStatementListQuerySchema = z.object({ companyIban: ibanSchema.optional() });
+
+export const BANK_LEDGER_KINDS = ['customer_funds_bank', 'operating_bank'] as const;
+export const STATEMENT_MATCH_KINDS = ['deposit', 'withdrawal', 'treasury_transfer', 'expense', 'capital_movement', 'hedge_cash_leg'] as const;
+/** Why a statement line has no matching movement yet. */
+export const STATEMENT_UNMATCHED_REASONS = [
+  'NO_MOVEMENT',
+  'NOT_POSTED',
+  'OTHER_ACCOUNT',
+  'DIRECTION_MISMATCH',
+  'AMOUNT_MISMATCH',
+  'AMBIGUOUS',
+  'ALREADY_MATCHED',
+  /** It fits a movement recorded after the last matching run; re-run matching. */
+  'PENDING_REMATCH',
+] as const;
+export type StatementUnmatchedReason = (typeof STATEMENT_UNMATCHED_REASONS)[number];
+
+export const bankStatementViewSchema = z.object({
+  id: uuidSchema,
+  companyIban: z.string(),
+  bankCode: z.string(),
+  ledgerKind: z.enum(BANK_LEDGER_KINDS),
+  periodFrom: z.string(),
+  periodTo: z.string(),
+  openingBalanceIrr: integerStringSchema,
+  closingBalanceIrr: integerStringSchema,
+  creditTotalIrr: integerStringSchema,
+  debitTotalIrr: integerStringSchema,
+  lineCount: z.number().int(),
+  matchedCount: z.number().int(),
+  importedBy: uuidSchema,
+  createdAt: z.string(),
+});
+export type BankStatementView = z.infer<typeof bankStatementViewSchema>;
+
+export const statementLineViewSchema = z.object({
+  id: uuidSchema,
+  trackingNumber: z.string(),
+  direction: z.enum(['CREDIT', 'DEBIT']),
+  amountIrr: integerStringSchema,
+  occurredAt: z.string(),
+  counterpartyMasked: z.string(),
+  match: z.object({ kind: z.enum(STATEMENT_MATCH_KINDS), id: uuidSchema, journalId: uuidSchema, matchedAt: z.string() }).nullable(),
+  unmatchedReason: z.enum(STATEMENT_UNMATCHED_REASONS).nullable(),
+});
+export type StatementLineView = z.infer<typeof statementLineViewSchema>;
+
+/** A journal that moved this account's ledger kind in the period but has no matching statement line. */
+export const unmatchedBankJournalViewSchema = z.object({
+  journalId: uuidSchema,
+  type: z.string(),
+  direction: z.enum(['CREDIT', 'DEBIT']),
+  amountIrr: integerStringSchema,
+  postedAt: z.string(),
+});
+export type UnmatchedBankJournalView = z.infer<typeof unmatchedBankJournalViewSchema>;
+
+export const bankStatementDetailSchema = z.object({
+  statement: bankStatementViewSchema,
+  lines: z.array(statementLineViewSchema),
+  unmatchedJournals: z.array(unmatchedBankJournalViewSchema),
+});
+export type BankStatementDetail = z.infer<typeof bankStatementDetailSchema>;

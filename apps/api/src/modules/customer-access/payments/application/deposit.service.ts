@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ErrorCode, type DepositSubmit } from '@sharghi/contracts';
 import { tomanToRial } from '@sharghi/money';
-import { sql, type Selectable, type UpdateObject } from 'kysely';
+import { sql, type ExpressionBuilder, type Selectable, type UpdateObject } from 'kysely';
 import { uuidv7 } from 'uuidv7';
 import type { RequestMeta } from '../../../../common/http.js';
 import { withTransaction, type Db } from '../../../../db/kysely.js';
@@ -39,6 +39,17 @@ export interface StaffActor {
 }
 
 const REVIEWABLE: readonly DepositState[] = ['SUBMITTED', 'UNDER_REVIEW', 'AWAITING_STATEMENT'];
+
+/**
+ * A deposit can only be confirmed by money arriving on a customer-funds account. Since P5-20 a
+ * tracking number is unique per real account, so the same number may also appear as a debit, or on
+ * the operating account (a transfer between two company accounts at one bank).
+ */
+const depositLine = (eb: ExpressionBuilder<Database, 'bank_statement_rows'>) =>
+  eb.and([
+    eb('bank_statement_rows.direction', '=', 'CREDIT'),
+    eb('bank_statement_rows.company_iban', 'in', eb.selectFrom('company_receiving_accounts').select('iban')),
+  ]);
 
 export function depositView(d: DepositRow, sourceCardMasked: string | null): JsonValue {
   return {
@@ -197,6 +208,7 @@ export class DepositService {
       .select(['id', 'counterparty_enc', 'counterparty_index', 'counterparty_masked'])
       .where('bank_code', '=', snapshot.bank_code)
       .where('tracking_number', '=', snapshot.tracking_number)
+      .where(depositLine)
       .executeTakeFirst();
 
     let source: InquiryOutcome = 'unknown';
@@ -275,6 +287,7 @@ export class DepositService {
       .select(['id', 'amount_irr', 'matched_deposit_id'])
       .where('bank_code', '=', d.bank_code)
       .where('tracking_number', '=', d.tracking_number)
+      .where(depositLine)
       .forUpdate()
       .executeTakeFirst();
     if (!row || row.matched_deposit_id !== null) {

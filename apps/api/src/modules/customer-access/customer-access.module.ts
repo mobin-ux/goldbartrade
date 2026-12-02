@@ -54,6 +54,7 @@ import { WalletService } from './wallet/wallet.service.js';
     CustomerContextLoader,
     WalletService,
     DepositService,
+    StatementImportService,
     WithdrawalService,
     KycService,
     CustomerWatchService,

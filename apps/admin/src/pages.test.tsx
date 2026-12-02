@@ -422,7 +422,7 @@ describe('admin staff screens', () => {
     createdBy: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f00a1',
     createdAt: '2026-11-23T08:00:00.000Z',
     version: 2,
-    cashLeg: { id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3fd101', direction: 'PAY', state: 'PAID', amountIrr: '6160000000', settledAt: '2026-11-23T08:10:00.000Z', journalId: null },
+    cashLeg: { id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3fd101', direction: 'PAY', state: 'PAID', amountIrr: '6160000000', settledAt: '2026-11-23T08:10:00.000Z', journalId: null, trackingNumber: null },
     goldLeg: { id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3fd201', direction: 'RECEIVE', state: 'PENDING_DELIVERY', expectedQty: '25000', actualQty: null, discrepancyQty: null, toleranceQty: null, pieceIds: [], deliveredAt: null },
     allocations: [],
     allocatedQty: '0',

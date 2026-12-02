@@ -33,9 +33,11 @@ export interface CardIbanInquiryPort {
   }>;
 }
 
-/** A parsed bank-statement credit line (amounts are integer Rial). */
+/** A parsed bank-statement line (amounts are integer Rial, always positive; `direction` gives the sign). */
 export interface StatementLine {
   trackingNumber: string;
+  /** CREDIT = money into the company account, DEBIT = money out. */
+  direction: 'CREDIT' | 'DEBIT';
   amountIrr: bigint;
   occurredAt: Date;
   /** Paying card (16 digits) or IBAN (`IR` + 24 digits). */
