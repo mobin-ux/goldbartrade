@@ -99,6 +99,9 @@ ENV
   unset app_pw mig_pw
   log "created database sharghi_trade and its roles; secrets in $ETC (not printed)"
 fi
+# pg-boss runs `CREATE SCHEMA IF NOT EXISTS pgboss` on every start, and PostgreSQL checks the
+# database-level CREATE right before the existence test. Scoped to this database only.
+psql_su -c "GRANT CREATE ON DATABASE sharghi_trade TO sharghi_app"
 
 # --- nginx (new files only; validated before reload) -------------------------------------------
 if [ ! -f /etc/nginx/.htpasswd-sharghi-trade ]; then
