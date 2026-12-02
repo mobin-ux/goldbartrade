@@ -1,0 +1,496 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  ErrorCode,
+  type BusinessDayDetail,
+  type BusinessDayView,
+  type ReconciliationCaseView,
+  type ReconciliationRunView,
+} from '@sharghi/contracts';
+import { tomanToRial } from '@sharghi/money';
+import { sql } from 'kysely';
+import type { RequestMeta } from '../../../../common/http.js';
+import { withTransaction, type Db } from '../../../../db/kysely.js';
+import { KYSELY } from '../../../../db/tokens.js';
+import type { BankLedgerKind, BusinessDayState, JsonValue, LedgerUnit, ReconciliationCaseKind, StatementDirection } from '../../../../db/types.js';
+import { okResult, refusal } from '../../../customer-access/common/results.js';
+import { AuditService } from '../../../platform/audit/audit.service.js';
+import type { HandlerResult } from '../../../platform/idempotency/idempotency.service.js';
+import { SettingsService } from '../../../platform/settings/settings.service.js';
+import {
+  bankUnexplained,
+  dayStateAfterRun,
+  planCaseChanges,
+  segregationFindings,
+  uncoveredMs,
+  type Finding,
+  type LiveCase,
+} from '../domain/day-reconciliation.js';
+import { BankStatementService } from './bank-statement.service.js';
+
+const BANK_KINDS: readonly BankLedgerKind[] = ['customer_funds_bank', 'operating_bank'];
+/** The scheduled run catches up earlier days still OPEN, this far back (ADR 0010). */
+const CATCH_UP_DAYS = 31;
+
+interface DayRow {
+  business_date: string;
+  cutoff_from: Date;
+  cutoff_to: Date;
+  state: BusinessDayState;
+  version: number;
+  reconciled_at: Date | null;
+}
+
+interface SnapshotRow {
+  account_id: string;
+  owner_type: 'customer' | 'company';
+  kind: string;
+  unit: LedgerUnit;
+  at_cutoff: bigint;
+  check_value: bigint;
+}
+
+export interface RunOutcome {
+  runId: string;
+  businessDate: string;
+  state: BusinessDayState;
+  opened: number;
+  resolved: number;
+  blocking: number;
+}
+
+type RunRefusal = { refused: true; status: number; code: ErrorCode; message: string };
+
+const signed = (direction: StatementDirection, amount: bigint): bigint => (direction === 'CREDIT' ? amount : -amount);
+
+/**
+ * Nightly reconciliation of a business day (P5-4…P5-6, ADR 0010). From the balances at the day's
+ * cutoff it proves the bank accounts (statements present, every line and bank journal matched, the
+ * level-based balance proof), segregation of customer funds and the vault count, and records each
+ * problem as a case of the day. It never posts to the ledger: corrections are slice 4b.
+ */
+@Injectable()
+export class ReconciliationRunService {
+  private readonly logger = new Logger('Reconciliation');
+
+  constructor(
+    @Inject(KYSELY) private readonly db: Db,
+    @Inject(BankStatementService) private readonly statements: BankStatementService,
+    @Inject(SettingsService) private readonly settings: SettingsService,
+    @Inject(AuditService) private readonly audit: AuditService,
+  ) {}
+
+  // -------------------------------------------------------------------------
+  // Reads
+  // -------------------------------------------------------------------------
+
+  async list(from: string | undefined, to: string | undefined): Promise<BusinessDayView[]> {
+    const { rows } = await sql<DayRow & { open_cases: string }>`
+      SELECT d.business_date::text AS business_date, d.cutoff_from, d.cutoff_to, d.state, d.version, d.reconciled_at,
+             (SELECT count(*) FROM reconciliation_cases c
+               WHERE c.business_date = d.business_date AND c.state IN ('OPEN', 'CARRIED_FORWARD'))::text AS open_cases
+        FROM business_days d
+       WHERE d.business_date >= COALESCE(${from ?? null}::date, (now() AT TIME ZONE 'Asia/Tehran')::date - ${CATCH_UP_DAYS}::int)
+         AND d.business_date <= COALESCE(${to ?? null}::date, (now() AT TIME ZONE 'Asia/Tehran')::date)
+       ORDER BY d.business_date DESC
+       LIMIT 400`.execute(this.db);
+    return rows.map((r) => dayView(r, Number(r.open_cases)));
+  }
+
+  async detail(date: string, trx?: Db): Promise<BusinessDayDetail | null> {
+    const db = trx ?? this.db;
+    const day = await this.day(db, date, false);
+    if (!day) return null;
+    const [cases, runs, snapshot, blockers] = await Promise.all([
+      sql<CaseRow>`
+        SELECT id, business_date::text AS business_date, kind, ref_key, unit, amount, state, resolution, opened_run_id,
+               resolved_run_id, resolved_at, created_at
+          FROM reconciliation_cases WHERE business_date = ${date}::date
+         ORDER BY created_at, id`.execute(db),
+      db.selectFrom('reconciliation_runs').selectAll().where(sql<boolean>`business_date = ${date}::date`).orderBy('started_at', 'desc').limit(20).execute(),
+      sql<{ cf: string | null; op: string | null; liabilities: string | null; n: string }>`
+        SELECT SUM(b.balance) FILTER (WHERE a.owner_type = 'company' AND a.kind = 'customer_funds_bank')::text AS cf,
+               SUM(b.balance) FILTER (WHERE a.owner_type = 'company' AND a.kind = 'operating_bank')::text AS op,
+               SUM(b.balance) FILTER (WHERE a.owner_type = 'customer')::text AS liabilities,
+               count(*)::text AS n
+          FROM ledger_daily_balances b
+          JOIN ledger_accounts a ON a.id = b.account_id
+         WHERE b.business_date = ${date}::date AND a.unit = 'IRR'`.execute(db),
+      this.externalBlockers(db, day.cutoff_to),
+    ]);
+    const live = cases.rows.filter((c) => c.state !== 'RESOLVED').length;
+    const s = snapshot.rows[0];
+    const cf = BigInt(s?.cf ?? '0');
+    const liabilities = BigInt(s?.liabilities ?? '0');
+    return {
+      day: dayView(day, live),
+      snapshot:
+        !s || s.n === '0'
+          ? null
+          : {
+              customerFundsBankIrr: cf.toString(),
+              operatingBankIrr: BigInt(s.op ?? '0').toString(),
+              customerLiabilitiesIrr: liabilities.toString(),
+              segregationGapIrr: (cf - liabilities).toString(),
+            },
+      cases: cases.rows.map(caseView),
+      runs: runs.map(
+        (r): ReconciliationRunView => ({
+          id: r.id,
+          trigger: r.trigger,
+          requestedBy: r.requested_by,
+          startedAt: r.started_at.toISOString(),
+          finishedAt: r.finished_at?.toISOString() ?? null,
+          outcome: r.outcome,
+          casesOpened: r.cases_opened,
+          casesResolved: r.cases_resolved,
+          blocking: r.blocking,
+        }),
+      ),
+      openLedgerFindings: blockers.ledger,
+      openInventoryItems: blockers.inventory,
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Runs
+  // -------------------------------------------------------------------------
+
+  /** On demand (staff). Idempotent through the caller's key; a re-run never duplicates a case. */
+  async runOnDemand(trx: Db, staffId: string, date: string, meta: RequestMeta): Promise<HandlerResult> {
+    const outcome = await this.run(trx, 'MANUAL', date, staffId, meta);
+    if ('refused' in outcome) return refusal(outcome.status, outcome.code, outcome.message);
+    return okResult(200, (await this.detail(date, trx)) as unknown as JsonValue);
+  }
+
+  /**
+   * The nightly job (P5-5): first every earlier day still OPEN (oldest first, up to a month back),
+   * then the day just ended. Each day runs in its own transaction; one failing day does not stop
+   * the others.
+   */
+  async runScheduled(): Promise<RunOutcome[]> {
+    const { rows } = await sql<{ d: string }>`
+      SELECT business_date::text AS d FROM business_days
+       WHERE state = 'OPEN'
+         AND business_date >= (now() AT TIME ZONE 'Asia/Tehran')::date - ${CATCH_UP_DAYS}::int
+         AND business_date < (now() AT TIME ZONE 'Asia/Tehran')::date - 1
+      UNION
+      SELECT ((now() AT TIME ZONE 'Asia/Tehran')::date - 1)::text
+      ORDER BY 1`.execute(this.db);
+    const outcomes: RunOutcome[] = [];
+    for (const { d } of rows) {
+      try {
+        const outcome = await withTransaction(this.db, (trx) => this.run(trx, 'SCHEDULE', d, null, null));
+        if ('refused' in outcome) this.logger.warn(`reconciliation of ${d} skipped: ${outcome.message}`);
+        else outcomes.push(outcome);
+      } catch (err) {
+        this.logger.error(`reconciliation of ${d} failed: ${err instanceof Error ? err.message : 'unknown error'}`);
+      }
+    }
+    return outcomes;
+  }
+
+  async run(trx: Db, trigger: 'SCHEDULE' | 'MANUAL', date: string, requestedBy: string | null, meta: RequestMeta | null): Promise<RunOutcome | RunRefusal> {
+    // One run per day at a time; the window of a day never moves once created (ADR 0010).
+    await sql`SELECT pg_advisory_xact_lock(hashtext(${'reconcile:' + date}))`.execute(trx);
+    await sql`
+      INSERT INTO business_days (business_date, cutoff_from, cutoff_to)
+      VALUES (${date}::date,
+              (${date}::date)::timestamp AT TIME ZONE 'Asia/Tehran',
+              (${date}::date + 1)::timestamp AT TIME ZONE 'Asia/Tehran')
+      ON CONFLICT (business_date) DO NOTHING`.execute(trx);
+    const day = await this.day(trx, date, true);
+    if (!day) throw new Error(`business day ${date} missing after insert`);
+    if (day.state === 'CLOSED') return { refused: true, status: 409, code: ErrorCode.ILLEGAL_STATE, message: `Business day ${date} is closed` };
+    const settle = await this.settings.getInt('reconciliation.cutoff_settle_seconds', trx);
+    const { rows: settledRows } = await sql<{ settled: boolean }>`
+      SELECT ${day.cutoff_to}::timestamptz + make_interval(secs => ${settle}::int) <= now() AS settled`.execute(trx);
+    if (settledRows[0]?.settled !== true) {
+      return { refused: true, status: 409, code: ErrorCode.RECONCILIATION_TOO_EARLY, message: `Business day ${date} can be reconciled ${settle} seconds after its cutoff` };
+    }
+
+    const run = await trx.insertInto('reconciliation_runs').values({ business_date: date, trigger, requested_by: requestedBy }).returning('id').executeTakeFirstOrThrow();
+    await this.statements.rematchOpen(trx);
+
+    const snapshot = await this.snapshot(trx, day);
+    const findings: Finding[] = [...snapshot.findings, ...(await this.bankFindings(trx, day, snapshot.rows))];
+    findings.push(...segregationFindings(snapshot.customerFundsBank - snapshot.customerLiabilities, await this.maxExcessIrr(trx)));
+    findings.push(...(await this.vaultFindings(trx, date)));
+
+    const live = (await sql<LiveCase & { ref_key: string }>`
+      SELECT id, kind, ref_key, state FROM reconciliation_cases
+       WHERE business_date = ${date}::date AND state IN ('OPEN', 'CARRIED_FORWARD')
+       FOR UPDATE`.execute(trx)).rows.map((c) => ({ id: c.id, kind: c.kind, refKey: c.ref_key, state: c.state }));
+    const plan = planCaseChanges(findings, live);
+    let opened = 0;
+    for (const f of plan.open) {
+      const row = await trx
+        .insertInto('reconciliation_cases')
+        .values({ business_date: date, kind: f.kind, ref_key: f.refKey, unit: f.unit, amount: f.amount, opened_run_id: run.id })
+        .onConflict((oc) => oc.doNothing())
+        .returning('id')
+        .executeTakeFirst();
+      if (row) opened += 1;
+    }
+    for (const c of plan.resolve) {
+      await sql`
+        UPDATE reconciliation_cases
+           SET state = 'RESOLVED', resolution = 'NO_LONGER_FOUND', resolved_run_id = ${run.id}, resolved_at = now(),
+               version = version + 1, updated_at = now()
+         WHERE id = ${c.id} AND state = 'OPEN'`.execute(trx);
+    }
+
+    const { rows: liveRows } = await sql<{ n: string }>`
+      SELECT count(*)::text AS n FROM reconciliation_cases
+       WHERE business_date = ${date}::date AND state IN ('OPEN', 'CARRIED_FORWARD')`.execute(trx);
+    const external = await this.externalBlockers(trx, day.cutoff_to);
+    const blocking = Number(liveRows[0]?.n ?? '0') + external.ledger + external.inventory;
+    const state = dayStateAfterRun(day.state as Exclude<BusinessDayState, 'CLOSED'>, blocking);
+    if (state !== day.state) {
+      await sql`
+        UPDATE business_days
+           SET state = ${state}, reconciled_at = CASE WHEN ${state} = 'RECONCILED' THEN now() ELSE reconciled_at END,
+               version = version + 1, updated_at = now()
+         WHERE business_date = ${date}::date AND version = ${day.version}`.execute(trx);
+    }
+    await trx
+      .updateTable('reconciliation_runs')
+      .set({ finished_at: sql<Date>`now()`, outcome: blocking === 0 ? 'RECONCILED' : 'OPEN', cases_opened: opened, cases_resolved: plan.resolve.length, blocking })
+      .where('id', '=', run.id)
+      .execute();
+    await this.audit.append(
+      {
+        actorType: requestedBy ? 'staff' : 'system',
+        actorId: requestedBy,
+        action: 'reconciliation.run',
+        entityType: 'business_day',
+        entityId: date,
+        before: { state: day.state },
+        after: { state, runId: run.id, opened, resolved: plan.resolve.length, blocking },
+        ip: meta?.ip ?? null,
+        userAgent: meta?.userAgent ?? null,
+      },
+      trx,
+    );
+    if (opened > 0) this.logger.error(`reconciliation of ${date}: ${opened} new case(s), ${blocking} blocking`);
+    return { runId: run.id, businessDate: date, state, opened, resolved: plan.resolve.length, blocking };
+  }
+
+  // -------------------------------------------------------------------------
+  // Facts at the cutoff
+  // -------------------------------------------------------------------------
+
+  /**
+   * Every account's balance at the cutoff (entries created before it, signed by the normal side),
+   * checked in the same statement against `cached − entries at or after the cutoff`, and stored once.
+   */
+  private async snapshot(trx: Db, day: DayRow): Promise<{ rows: SnapshotRow[]; findings: Finding[]; customerFundsBank: bigint; customerLiabilities: bigint }> {
+    const { rows } = await sql<SnapshotRow>`
+      SELECT a.id AS account_id, a.owner_type, a.kind, a.unit,
+             COALESCE(SUM(CASE WHEN e.side = a.normal_side THEN e.amount ELSE -e.amount END)
+                      FILTER (WHERE e.created_at < ${day.cutoff_to}), 0)::bigint AS at_cutoff,
+             (COALESCE(MAX(b.balance), 0)
+              - COALESCE(SUM(CASE WHEN e.side = a.normal_side THEN e.amount ELSE -e.amount END)
+                         FILTER (WHERE e.created_at >= ${day.cutoff_to}), 0))::bigint AS check_value
+        FROM ledger_accounts a
+        LEFT JOIN ledger_account_balances b ON b.account_id = a.id
+        LEFT JOIN ledger_entries e ON e.account_id = a.id
+       WHERE a.created_at < ${day.cutoff_to}
+       GROUP BY a.id, a.owner_type, a.kind, a.unit`.execute(trx);
+    const findings: Finding[] = [];
+    for (const r of rows) {
+      if (r.at_cutoff !== r.check_value) findings.push({ kind: 'LEDGER_SNAPSHOT_DIFF', refKey: r.account_id, unit: r.unit, amount: r.at_cutoff - r.check_value });
+    }
+    for (let i = 0; i < rows.length; i += 1000) {
+      const chunk = rows.slice(i, i + 1000);
+      await trx
+        .insertInto('ledger_daily_balances')
+        .values(chunk.map((r) => ({ business_date: day.business_date, account_id: r.account_id, balance: r.at_cutoff })))
+        .onConflict((oc) => oc.doNothing())
+        .execute();
+    }
+    // A re-run must read the very same figures: a stored snapshot that differs is a finding.
+    const { rows: drift } = await sql<{ account_id: string; stored: bigint }>`
+      SELECT account_id, balance AS stored FROM ledger_daily_balances WHERE business_date = ${day.business_date}::date`.execute(trx);
+    const computed = new Map(rows.map((r) => [r.account_id, r]));
+    for (const d of drift) {
+      const now = computed.get(d.account_id);
+      if (now && now.at_cutoff !== d.stored) findings.push({ kind: 'LEDGER_SNAPSHOT_DIFF', refKey: `${d.account_id}:stored`, unit: now.unit, amount: now.at_cutoff - d.stored });
+    }
+    const sum = (pred: (r: SnapshotRow) => boolean) => rows.filter((r) => r.unit === 'IRR' && pred(r)).reduce((s, r) => s + r.at_cutoff, 0n);
+    return {
+      rows,
+      findings,
+      customerFundsBank: sum((r) => r.owner_type === 'company' && r.kind === 'customer_funds_bank'),
+      customerLiabilities: sum((r) => r.owner_type === 'customer'),
+    };
+  }
+
+  private async bankFindings(trx: Db, day: DayRow, snapshot: readonly SnapshotRow[]): Promise<Finding[]> {
+    const findings: Finding[] = [];
+    const accounts = [
+      ...(await trx.selectFrom('company_receiving_accounts').select('iban').where('active', '=', true).execute()).map((a) => ({ iban: a.iban, kind: 'customer_funds_bank' as const })),
+      ...(await trx.selectFrom('company_operating_accounts').select('iban').where('active', '=', true).execute()).map((a) => ({ iban: a.iban, kind: 'operating_bank' as const })),
+    ];
+    const statements = await trx
+      .selectFrom('bank_statements')
+      .select(['id', 'company_iban', 'ledger_kind', 'period_from', 'period_to', 'opening_balance_irr'])
+      .where('period_from', '<', day.cutoff_to)
+      .where('period_to', '>', day.cutoff_from)
+      .execute();
+
+    // 1. Every active account has statements covering the whole day.
+    for (const a of accounts) {
+      const periods = statements.filter((s) => s.company_iban === a.iban).map((s) => ({ from: s.period_from, to: s.period_to }));
+      if (uncoveredMs({ from: day.cutoff_from, to: day.cutoff_to }, periods) > 0) {
+        findings.push({ kind: 'BANK_STATEMENT_MISSING', refKey: a.iban, unit: 'IRR', amount: 0n });
+      }
+    }
+
+    // 2. Every statement line of the day is matched.
+    const lines = await trx
+      .selectFrom('bank_statement_rows')
+      .select(['id', 'direction', 'amount_irr'])
+      .where('statement_id', 'is not', null)
+      .where('matched_journal_id', 'is', null)
+      .where('occurred_at', '>=', day.cutoff_from)
+      .where('occurred_at', '<', day.cutoff_to)
+      .execute();
+    for (const l of lines) findings.push({ kind: 'BANK_UNMATCHED_LINE', refKey: l.id, unit: 'IRR', amount: signed(l.direction, l.amount_irr) });
+
+    // 3. Every bank journal of the day has its line, from the kind's first statement on (ADR 0010).
+    const { rows: starts } = await sql<{ ledger_kind: BankLedgerKind; s0: Date }>`
+      SELECT ledger_kind, min(period_from) AS s0 FROM bank_statements GROUP BY ledger_kind`.execute(trx);
+    for (const kind of BANK_KINDS) {
+      const s0 = starts.find((s) => s.ledger_kind === kind)?.s0;
+      if (!s0) continue; // no statement yet: BANK_STATEMENT_MISSING already says so
+      const from = s0 > day.cutoff_from ? s0 : day.cutoff_from;
+      if (from < day.cutoff_to) {
+        const { rows: journals } = await sql<{ id: string; net: bigint }>`
+          WITH moved AS (
+            SELECT j.id, SUM(CASE WHEN e.side = 'debit' THEN e.amount ELSE -e.amount END)::bigint AS net
+              FROM ledger_journals j
+              JOIN ledger_entries e ON e.journal_id = j.id
+              JOIN ledger_accounts a ON a.id = e.account_id
+             WHERE a.owner_type = 'company' AND a.kind = ${kind} AND a.unit = 'IRR'
+               AND j.created_at >= ${from} AND j.created_at < ${day.cutoff_to}
+             GROUP BY j.id)
+          SELECT m.id, m.net FROM moved m
+           WHERE m.net <> 0
+             AND NOT EXISTS (
+                   SELECT 1 FROM bank_statement_rows r
+                    WHERE r.matched_journal_id = m.id AND r.statement_id IS NOT NULL
+                      AND r.direction = CASE WHEN m.net > 0 THEN 'CREDIT' ELSE 'DEBIT' END)`.execute(trx);
+        for (const j of journals) findings.push({ kind: 'BANK_UNMATCHED_JOURNAL', refKey: `${j.id}:${kind}`, unit: 'IRR', amount: j.net });
+      }
+
+      // 4. Balance proof, when every active account of the kind has a statement reaching the cutoff.
+      const kindAccounts = accounts.filter((a) => a.kind === kind);
+      const closing = kindAccounts.map((a) => statements.find((s) => s.company_iban === a.iban && s.period_from < day.cutoff_to && s.period_to >= day.cutoff_to));
+      if (kindAccounts.length === 0 || closing.some((s) => s === undefined)) continue;
+      let bankIrr = 0n;
+      for (const s of closing) {
+        const { rows: moved } = await sql<{ net: bigint }>`
+          SELECT COALESCE(SUM(CASE WHEN direction = 'CREDIT' THEN amount_irr ELSE -amount_irr END), 0)::bigint AS net
+            FROM bank_statement_rows WHERE statement_id = ${s!.id} AND occurred_at < ${day.cutoff_to}`.execute(trx);
+        bankIrr += s!.opening_balance_irr + (moved[0]?.net ?? 0n);
+      }
+      const ledgerIrr = snapshot.filter((r) => r.owner_type === 'company' && r.kind === kind && r.unit === 'IRR').reduce((t, r) => t + r.at_cutoff, 0n);
+      const { rows: unexplainedParts } = await sql<{ ul: bigint; uj: bigint }>`
+        SELECT
+          (SELECT COALESCE(SUM(CASE WHEN r.direction = 'CREDIT' THEN r.amount_irr ELSE -r.amount_irr END), 0)
+             FROM bank_statement_rows r
+             JOIN bank_statements s ON s.id = r.statement_id
+             LEFT JOIN ledger_journals j ON j.id = r.matched_journal_id
+            WHERE s.ledger_kind = ${kind} AND r.occurred_at < ${day.cutoff_to}
+              AND (j.id IS NULL OR j.created_at >= ${day.cutoff_to}))::bigint AS ul,
+          (SELECT COALESCE(SUM(m.net), 0) FROM (
+             SELECT j.id, SUM(CASE WHEN e.side = 'debit' THEN e.amount ELSE -e.amount END) AS net
+               FROM ledger_journals j
+               JOIN ledger_entries e ON e.journal_id = j.id
+               JOIN ledger_accounts a ON a.id = e.account_id
+              WHERE a.owner_type = 'company' AND a.kind = ${kind} AND a.unit = 'IRR'
+                AND j.created_at >= ${s0} AND j.created_at < ${day.cutoff_to}
+              GROUP BY j.id) m
+            WHERE m.net <> 0
+              AND NOT EXISTS (
+                    SELECT 1 FROM bank_statement_rows r
+                     WHERE r.matched_journal_id = m.id AND r.statement_id IS NOT NULL AND r.occurred_at < ${day.cutoff_to}
+                       AND r.direction = CASE WHEN m.net > 0 THEN 'CREDIT' ELSE 'DEBIT' END))::bigint AS uj`.execute(trx);
+      const parts = unexplainedParts[0]!;
+      const unexplained = bankUnexplained({ bankIrr, ledgerIrr, unmatchedLinesIrr: parts.ul, unmatchedJournalsIrr: parts.uj });
+      if (unexplained !== 0n) findings.push({ kind: 'BANK_BALANCE_DIFF', refKey: kind, unit: 'IRR', amount: unexplained });
+    }
+    return findings;
+  }
+
+  /** A completed vault count is due every business day that is not a market holiday (P5-21). */
+  private async vaultFindings(trx: Db, date: string): Promise<Finding[]> {
+    const { rows } = await sql<{ holiday: boolean; counted: boolean }>`
+      SELECT EXISTS (SELECT 1 FROM market_special_days WHERE day = ${date}::date AND kind = 'HOLIDAY') AS holiday,
+             EXISTS (SELECT 1 FROM vault_counts WHERE scheduled_for = ${date}::date AND state = 'COMPLETED') AS counted`.execute(trx);
+    const r = rows[0];
+    return r && !r.holiday && !r.counted ? [{ kind: 'VAULT_COUNT_MISSING', refKey: 'vault', unit: 'XAU750_MG', amount: 0n }] : [];
+  }
+
+  private async maxExcessIrr(trx: Db): Promise<bigint> {
+    return tomanToRial(await this.settings.getBigInt('treasury.segregation_max_excess_toman', trx));
+  }
+
+  /** Blocking items kept by other modules (P5-6): open ledger findings and inventory differences before the cutoff. */
+  private async externalBlockers(db: Db, cutoffTo: Date): Promise<{ ledger: number; inventory: number }> {
+    const { rows } = await sql<{ ledger: string; inventory: string }>`
+      SELECT (SELECT count(*) FROM ledger_check_findings WHERE state = 'OPEN' AND created_at < ${cutoffTo})::text AS ledger,
+             (SELECT count(*) FROM reconciliation_items WHERE state = 'OPEN' AND created_at < ${cutoffTo})::text AS inventory`.execute(db);
+    return { ledger: Number(rows[0]?.ledger ?? '0'), inventory: Number(rows[0]?.inventory ?? '0') };
+  }
+
+  private async day(db: Db, date: string, lock: boolean): Promise<DayRow | null> {
+    const { rows } = await sql<DayRow>`
+      SELECT business_date::text AS business_date, cutoff_from, cutoff_to, state, version, reconciled_at
+        FROM business_days WHERE business_date = ${date}::date ${lock ? sql`FOR UPDATE` : sql``}`.execute(db);
+    return rows[0] ?? null;
+  }
+}
+
+interface CaseRow {
+  id: string;
+  business_date: string;
+  kind: ReconciliationCaseKind;
+  ref_key: string;
+  unit: LedgerUnit;
+  amount: bigint;
+  state: 'OPEN' | 'CARRIED_FORWARD' | 'RESOLVED';
+  resolution: 'NO_LONGER_FOUND' | 'MATCHED' | 'CORRECTED' | null;
+  opened_run_id: string;
+  resolved_run_id: string | null;
+  resolved_at: Date | null;
+  created_at: Date;
+}
+
+function caseView(c: CaseRow): ReconciliationCaseView {
+  return {
+    id: c.id,
+    businessDate: c.business_date,
+    kind: c.kind,
+    refKey: c.ref_key,
+    unit: c.unit,
+    amount: c.amount.toString(),
+    state: c.state,
+    resolution: c.resolution,
+    openedRunId: c.opened_run_id,
+    resolvedRunId: c.resolved_run_id,
+    resolvedAt: c.resolved_at?.toISOString() ?? null,
+    createdAt: c.created_at.toISOString(),
+  };
+}
+
+function dayView(d: DayRow, openCases: number): BusinessDayView {
+  return {
+    businessDate: d.business_date,
+    cutoffFrom: d.cutoff_from.toISOString(),
+    cutoffTo: d.cutoff_to.toISOString(),
+    state: d.state,
+    reconciledAt: d.reconciled_at?.toISOString() ?? null,
+    openCases,
+  };
+}

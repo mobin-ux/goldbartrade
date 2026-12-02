@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp, type TestApp } from '../../../test-support/test-app.js';
 import { setupTestDb, type TestDb } from '../../../test-support/test-db.js';
 import { TradingFixture } from '../../../test-support/trading-fixture.js';
-import { JOBS_TIMEZONE, LEDGER_VERIFY_QUEUE, WorkerJobsService } from '../../../worker/worker-jobs.service.js';
+import { JOBS_TIMEZONE, LEDGER_VERIFY_QUEUE, RECONCILE_QUEUE, WorkerJobsService } from '../../../worker/worker-jobs.service.js';
 import { SettingsService } from '../../platform/settings/settings.service.js';
 import { LedgerVerificationService } from './application/ledger-verification.service.js';
 import { LedgerService } from './application/ledger.service.js';
@@ -101,12 +101,17 @@ describe.skipIf(ctx === null)('ledger verification', () => {
 
   it('pg-boss schedules the nightly job in Tehran time and runs it', async () => {
     const before = await ctx!.db.selectFrom('ledger_check_runs').select(sql<number>`count(*)::int`.as('n')).where('trigger', '=', 'SCHEDULE').executeTakeFirstOrThrow();
-    const jobs = new WorkerJobsService(checks, t.app.get(SettingsService));
+    // the reconciliation job is exercised by the control layer's own tests; here only its schedule matters
+    const reconciliation = { runScheduled: async () => [] } as unknown as ConstructorParameters<typeof WorkerJobsService>[1];
+    const jobs = new WorkerJobsService(checks, reconciliation, t.app.get(SettingsService));
     await jobs.onApplicationBootstrap();
     try {
       const boss = jobs.instance!;
       const [schedule] = await boss.getSchedules(LEDGER_VERIFY_QUEUE);
       expect(schedule).toMatchObject({ name: LEDGER_VERIFY_QUEUE, cron: '0 3 * * *', timezone: JOBS_TIMEZONE });
+      // P5-5: nightly reconciliation of the day just ended, 00:30 Tehran
+      const [reconcile] = await boss.getSchedules(RECONCILE_QUEUE);
+      expect(reconcile).toMatchObject({ name: RECONCILE_QUEUE, cron: '30 0 * * *', timezone: JOBS_TIMEZONE });
 
       await boss.send(LEDGER_VERIFY_QUEUE);
       let after = before.n;

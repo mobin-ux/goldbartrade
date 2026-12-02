@@ -66,6 +66,7 @@ export const ErrorCode = {
   TREASURY_SOURCE_INSUFFICIENT: 'TREASURY_SOURCE_INSUFFICIENT',
   FREE_LIQUIDITY_INSUFFICIENT: 'FREE_LIQUIDITY_INSUFFICIENT',
   STATEMENT_PERIOD_OVERLAP: 'STATEMENT_PERIOD_OVERLAP',
+  RECONCILIATION_TOO_EARLY: 'RECONCILIATION_TOO_EARLY',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -1786,3 +1787,85 @@ export const bankStatementDetailSchema = z.object({
   unmatchedJournals: z.array(unmatchedBankJournalViewSchema),
 });
 export type BankStatementDetail = z.infer<typeof bankStatementDetailSchema>;
+
+// ---------------------------------------------------------------------------
+// Phase 5 slice 4a — business days and nightly reconciliation (P5-4…P5-6, ADR 0010)
+// ---------------------------------------------------------------------------
+
+/** An Asia/Tehran business date, `YYYY-MM-DD`. */
+export const businessDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'must be YYYY-MM-DD');
+
+export const BUSINESS_DAY_STATES = ['OPEN', 'RECONCILED', 'CLOSE_REQUESTED', 'CLOSED'] as const;
+export const RECONCILIATION_CASE_KINDS = [
+  'BANK_UNMATCHED_LINE',
+  'BANK_UNMATCHED_JOURNAL',
+  'BANK_BALANCE_DIFF',
+  'BANK_STATEMENT_MISSING',
+  'SEGREGATION_SHORTFALL',
+  'SEGREGATION_EXCESS',
+  'VAULT_COUNT_MISSING',
+  'LEDGER_SNAPSHOT_DIFF',
+  'COUNTERPARTY_DIFF',
+] as const;
+export type ReconciliationCaseKind = (typeof RECONCILIATION_CASE_KINDS)[number];
+export const RECONCILIATION_CASE_STATES = ['OPEN', 'CARRIED_FORWARD', 'RESOLVED'] as const;
+
+export const businessDayListQuerySchema = z.object({ from: businessDateSchema.optional(), to: businessDateSchema.optional() });
+
+export const reconciliationCaseViewSchema = z.object({
+  id: uuidSchema,
+  businessDate: z.string(),
+  kind: z.enum(RECONCILIATION_CASE_KINDS),
+  refKey: z.string(),
+  unit: z.enum(['IRR', 'XAU750_MG', 'EMAMI_PC']),
+  amount: integerStringSchema,
+  state: z.enum(RECONCILIATION_CASE_STATES),
+  resolution: z.enum(['NO_LONGER_FOUND', 'MATCHED', 'CORRECTED']).nullable(),
+  openedRunId: uuidSchema,
+  resolvedRunId: uuidSchema.nullable(),
+  resolvedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type ReconciliationCaseView = z.infer<typeof reconciliationCaseViewSchema>;
+
+export const reconciliationRunViewSchema = z.object({
+  id: uuidSchema,
+  trigger: z.enum(['SCHEDULE', 'MANUAL']),
+  requestedBy: uuidSchema.nullable(),
+  startedAt: z.string(),
+  finishedAt: z.string().nullable(),
+  outcome: z.enum(['RECONCILED', 'OPEN']).nullable(),
+  casesOpened: z.number().int().nullable(),
+  casesResolved: z.number().int().nullable(),
+  blocking: z.number().int().nullable(),
+});
+export type ReconciliationRunView = z.infer<typeof reconciliationRunViewSchema>;
+
+export const businessDayViewSchema = z.object({
+  businessDate: z.string(),
+  cutoffFrom: z.string(),
+  cutoffTo: z.string(),
+  state: z.enum(BUSINESS_DAY_STATES),
+  reconciledAt: z.string().nullable(),
+  openCases: z.number().int(),
+});
+export type BusinessDayView = z.infer<typeof businessDayViewSchema>;
+
+/** Rial figures at the day's cutoff, from the snapshot (null before the first run). */
+export const businessDaySnapshotSchema = z.object({
+  customerFundsBankIrr: integerStringSchema,
+  operatingBankIrr: integerStringSchema,
+  customerLiabilitiesIrr: integerStringSchema,
+  segregationGapIrr: integerStringSchema,
+});
+
+export const businessDayDetailSchema = z.object({
+  day: businessDayViewSchema,
+  snapshot: businessDaySnapshotSchema.nullable(),
+  cases: z.array(reconciliationCaseViewSchema),
+  runs: z.array(reconciliationRunViewSchema),
+  /** Blocking items kept by other modules: open ledger findings and inventory differences before the cutoff. */
+  openLedgerFindings: z.number().int(),
+  openInventoryItems: z.number().int(),
+});
+export type BusinessDayDetail = z.infer<typeof businessDayDetailSchema>;

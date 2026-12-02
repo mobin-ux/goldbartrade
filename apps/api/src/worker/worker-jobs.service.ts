@@ -1,10 +1,12 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { PgBoss } from 'pg-boss';
 import { resolveDatabaseUrl } from '../db/pool.js';
+import { ReconciliationRunService } from '../modules/control/reconciliation/application/reconciliation-run.service.js';
 import { LedgerVerificationService } from '../modules/money-core/ledger/application/ledger-verification.service.js';
 import { SettingsService } from '../modules/platform/settings/settings.service.js';
 
 export const LEDGER_VERIFY_QUEUE = 'ledger-verify';
+export const RECONCILE_QUEUE = 'reconcile';
 export const JOBS_TIMEZONE = 'Asia/Tehran';
 
 /**
@@ -22,6 +24,7 @@ export class WorkerJobsService implements OnApplicationBootstrap, OnModuleDestro
 
   constructor(
     @Inject(LedgerVerificationService) private readonly ledgerChecks: LedgerVerificationService,
+    @Inject(ReconciliationRunService) private readonly reconciliation: ReconciliationRunService,
     @Inject(SettingsService) private readonly settings: SettingsService,
   ) {}
 
@@ -40,7 +43,7 @@ export class WorkerJobsService implements OnApplicationBootstrap, OnModuleDestro
     this.boss = boss;
 
     // W-3: nightly ledger verification (brief §7). The cron is read at start; restart to apply a change.
-    const cron = await this.ledgerVerifyCron();
+    const cron = await this.cron('jobs.ledger_verify_cron');
     if ((await boss.getQueue(LEDGER_VERIFY_QUEUE)) === null) await boss.createQueue(LEDGER_VERIFY_QUEUE);
     await boss.schedule(LEDGER_VERIFY_QUEUE, cron, null, { tz: JOBS_TIMEZONE });
     await boss.work(LEDGER_VERIFY_QUEUE, async (jobs) => {
@@ -49,6 +52,17 @@ export class WorkerJobsService implements OnApplicationBootstrap, OnModuleDestro
       }
     });
     this.logger.log(`pg-boss jobs: ${LEDGER_VERIFY_QUEUE} scheduled at "${cron}" ${JOBS_TIMEZONE}`);
+
+    // P5-5: nightly reconciliation of the day just ended, plus earlier days still OPEN (ADR 0010).
+    const reconcileCron = await this.cron('jobs.reconcile_cron');
+    if ((await boss.getQueue(RECONCILE_QUEUE)) === null) await boss.createQueue(RECONCILE_QUEUE);
+    await boss.schedule(RECONCILE_QUEUE, reconcileCron, null, { tz: JOBS_TIMEZONE });
+    await boss.work(RECONCILE_QUEUE, async (jobs) => {
+      for (const _job of jobs) {
+        await this.reconciliation.runScheduled();
+      }
+    });
+    this.logger.log(`pg-boss jobs: ${RECONCILE_QUEUE} scheduled at "${reconcileCron}" ${JOBS_TIMEZONE}`);
   }
 
   async onModuleDestroy(): Promise<void> {
@@ -62,11 +76,11 @@ export class WorkerJobsService implements OnApplicationBootstrap, OnModuleDestro
     return this.boss;
   }
 
-  private async ledgerVerifyCron(): Promise<string> {
-    const setting = await this.settings.getEffective('jobs.ledger_verify_cron');
+  private async cron(key: 'jobs.ledger_verify_cron' | 'jobs.reconcile_cron'): Promise<string> {
+    const setting = await this.settings.getEffective(key);
     const value = setting?.value;
     if (typeof value !== 'string' || value.trim().split(/\s+/).length !== 5) {
-      throw new Error('jobs.ledger_verify_cron must be a 5-field cron string');
+      throw new Error(`${key} must be a 5-field cron string`);
     }
     return value.trim();
   }
