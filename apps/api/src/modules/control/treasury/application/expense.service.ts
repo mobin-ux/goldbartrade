@@ -8,7 +8,7 @@ import {
   type ExpenseRequest,
   type ExpenseView,
 } from '@sharghi/contracts';
-import type { Selectable } from 'kysely';
+import { sql, type Selectable } from 'kysely';
 import { ApiException, errorBody, type RequestMeta } from '../../../../common/http.js';
 import type { Db } from '../../../../db/kysely.js';
 import { KYSELY } from '../../../../db/tokens.js';
@@ -67,6 +67,10 @@ export class ExpenseService {
     const account = await this.operatingAccount(trx, body.operatingAccountId);
     if (!account.ok) return refusal(account.status, account.code, account.message);
     if (await bankTrackingInUse(trx, account.value.bank_code, body.trackingNumber, true)) return duplicateTracking();
+    // An expense records a payment already made: a future payment time is a data-entry error.
+    // Judged on the database clock with five minutes of grace for clock skew.
+    const { rows } = await sql<{ future: boolean }>`SELECT ${body.paidAt}::timestamptz > now() + interval '5 minutes' AS future`.execute(trx);
+    if (rows[0]?.future === true) return refusal(422, ErrorCode.VALIDATION, 'paidAt is in the future');
     const payload: ExpensePayload = {
       category: body.category,
       amountIrr: body.amountIrr,

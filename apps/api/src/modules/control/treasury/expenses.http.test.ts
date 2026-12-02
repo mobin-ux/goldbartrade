@@ -165,6 +165,23 @@ describe.skipIf(ctx === null)('treasury: expenses and capital movements (P5-10)'
     expect(await ledger.verifyBalances()).toEqual([]);
   });
 
+  it('an expense paid in the future is refused (database clock)', async () => {
+    const res = await post(fin.cookie, '/v1/staff/expenses', { ...expense('1000000', 'EXP-0009'), paidAt: '2099-01-01T00:00:00Z' });
+    expect(res.status).toBe(422);
+    expect(res.json['code']).toBe('VALIDATION');
+  });
+
+  it('every recorded movement is in the bank-reference register (P5-19), which nobody can edit', async () => {
+    const refs = await ctx!.db.selectFrom('company_bank_references').select(['tracking_number', 'source_type']).orderBy('tracking_number').execute();
+    expect(refs).toEqual([
+      { tracking_number: 'CAP-0001', source_type: 'capital_movement' },
+      { tracking_number: 'CAP-0004', source_type: 'capital_movement' },
+      { tracking_number: 'EXP-0001', source_type: 'expense' },
+    ]);
+    await expect(sql`UPDATE company_bank_references SET tracking_number = 'EXP-9999'`.execute(ctx!.db)).rejects.toThrow();
+    await expect(sql`DELETE FROM company_bank_references`.execute(ctx!.db)).rejects.toThrow();
+  });
+
   it('recorded expenses and capital movements are immutable', async () => {
     const e = await ctx!.db.selectFrom('expenses').select('id').executeTakeFirstOrThrow();
     await expect(sql`UPDATE expenses SET description = 'x' WHERE id = ${e.id}`.execute(ctx!.db)).rejects.toThrow();

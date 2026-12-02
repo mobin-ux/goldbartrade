@@ -937,6 +937,15 @@ export interface CapitalMovementsTable {
   created_at: Generated<Date>;
 }
 
+// Migration 018: one tracking number per company bank movement (P5-19)
+export interface CompanyBankReferencesTable {
+  bank_code: string;
+  tracking_number: string;
+  source_type: 'withdrawal' | 'treasury_transfer' | 'expense' | 'capital_movement';
+  source_id: string;
+  created_at: Generated<Date>;
+}
+
 export interface Database {
   customers: CustomersTable;
   roles: RolesTable;
@@ -969,6 +978,7 @@ export interface Database {
   treasury_transfers: TreasuryTransfersTable;
   expenses: ExpensesTable;
   capital_movements: CapitalMovementsTable;
+  company_bank_references: CompanyBankReferencesTable;
   deposits: DepositsTable;
   bank_statement_rows: BankStatementRowsTable;
   payout_batches: PayoutBatchesTable;
