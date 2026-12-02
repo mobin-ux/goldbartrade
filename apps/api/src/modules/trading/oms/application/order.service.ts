@@ -12,6 +12,7 @@ import { concurrentModification, iso, mapDomainErrors, okResult, refusal } from 
 import { KycService } from '../../../customer-access/kyc-aml/application/kyc.service.js';
 import { LedgerVerificationService } from '../../../money-core/ledger/application/ledger-verification.service.js';
 import { LedgerService } from '../../../money-core/ledger/application/ledger.service.js';
+import { freeLiquidity } from '../../../money-core/ledger/domain/cash-position.js';
 import { CoverageBreachError, type JournalLine } from '../../../money-core/ledger/domain/ledger.domain.js';
 import { PricingService } from '../../../money-core/pricing/application/pricing.service.js';
 import { canSettleBuy, lockCapacityGuard, sellCapacity } from '../../../money-core/pricing/application/sell-capacity.js';
@@ -363,9 +364,12 @@ export class OrderService {
     return published?.midToman ?? null;
   }
 
-  /** Free company cash proxy for SELL (Phase 3): the operating bank balance from the ledger. */
+  /**
+   * Free company cash for SELL (P5-1, replaces the Phase 3 proxy P3-31): the operating bank less
+   * what it owes the customer-funds account and less hedge cash still payable.
+   */
   async freeLiquidityIrr(trx: Db): Promise<bigint> {
-    return this.ledger.getBalance(await this.ledger.getCompanyAccountId('operating_bank', 'IRR', trx), trx);
+    return freeLiquidity(await this.ledger.cashPosition(trx));
   }
 
   // -------------------------------------------------------------------------

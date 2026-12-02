@@ -171,7 +171,7 @@ describe.skipIf(ctx === null)('KYC tiers, bank accounts and staff customer contr
     const ledger = t.app.get(LedgerService);
     await ledger.postJournal({
       idempotencyKey: '01900000-0000-7000-8000-000000000001',
-      type: 'TEST_FUNDING',
+      type: 'DEPOSIT', // the customer-funds guard (P5-1) allows only real deposit-shaped types
       actor: { type: 'system' },
       lines: [
         { accountId: await ledger.getCompanyAccountId('customer_funds_bank', 'IRR'), unit: 'IRR', side: 'debit', amount: 50_000_000n },

@@ -23,6 +23,7 @@ import {
   type PostedJournal,
   type PostJournalInput,
 } from '../domain/ledger.domain.js';
+import type { CashPosition } from '../domain/cash-position.js';
 import { LedgerRepository } from '../infra/ledger.repository.js';
 
 export interface CustomerAccountIds {
@@ -282,6 +283,44 @@ export class LedgerService {
       throw new AccountNotFoundError(accountId);
     }
     return balance;
+  }
+
+  /**
+   * Locks one balance row (`FOR UPDATE`) and returns it, so a use case can refuse cleanly before
+   * posting instead of failing on the non-negative check. The later posting re-locks the same row
+   * (a no-op) plus its other accounts in ascending id order.
+   */
+  async lockBalance(accountId: string, trx: Db): Promise<bigint> {
+    const locked = await this.repo.lockAccounts(trx, [accountId]);
+    const account = locked.get(accountId);
+    if (!account) {
+      throw new AccountNotFoundError(accountId);
+    }
+    return account.balance;
+  }
+
+  /** Company Rial position across the two bank accounts (P5-1); see `domain/cash-position.ts`. */
+  async cashPosition(trx?: Db): Promise<CashPosition> {
+    const db = trx ?? this.db;
+    const { rows } = await sql<{ customer_funds: string; operating: string; payable: string; liabilities: string }>`
+      SELECT
+        COALESCE(SUM(b.balance) FILTER (WHERE a.owner_type = 'company' AND a.kind = 'customer_funds_bank'), 0)::text AS customer_funds,
+        COALESCE(SUM(b.balance) FILTER (WHERE a.owner_type = 'company' AND a.kind = 'operating_bank'), 0)::text AS operating,
+        COALESCE(SUM(b.balance) FILTER (WHERE a.owner_type = 'company' AND a.kind = 'counterparty_cash_payable'), 0)::text AS payable,
+        COALESCE(SUM(b.balance) FILTER (WHERE a.owner_type = 'customer'), 0)::text AS liabilities
+        FROM ledger_accounts a
+        JOIN ledger_account_balances b ON b.account_id = a.id
+       WHERE a.unit = 'IRR'`.execute(db);
+    const row = rows[0];
+    if (!row) {
+      throw new InvalidJournalError('cash position query returned no row');
+    }
+    return {
+      customerFundsBank: BigInt(row.customer_funds),
+      operatingBank: BigInt(row.operating),
+      counterpartyCashPayable: BigInt(row.payable),
+      customerLiabilities: BigInt(row.liabilities),
+    };
   }
 
   /** Accounts whose cached balance differs from the sum of their entries (should always be empty). */

@@ -144,7 +144,7 @@ describe.skipIf(ctx === null)('ledger (real PostgreSQL)', () => {
     const bank = await ledger.getCompanyAccountId('customer_funds_bank', 'IRR');
     const input = {
       idempotencyKey: uuidv7(),
-      type: 'TEST_DEPOSIT',
+      type: 'DEPOSIT', // the customer-funds guard (P5-1) allows only real deposit-shaped types
       actor: { type: 'system' as const },
       lines: [
         { accountId: bank, unit: 'IRR' as const, side: 'debit' as const, amount: 25n },
@@ -230,7 +230,7 @@ describe.skipIf(ctx === null)('ledger (real PostgreSQL)', () => {
     const bank = await ledger.getCompanyAccountId('customer_funds_bank', 'IRR');
     const original = await ledger.postJournal({
       idempotencyKey: uuidv7(),
-      type: 'TEST_DEPOSIT',
+      type: 'DEPOSIT', // the customer-funds guard (P5-1) allows only real deposit-shaped types
       actor: { type: 'system' },
       lines: [
         { accountId: bank, unit: 'IRR', side: 'debit', amount: 40n },

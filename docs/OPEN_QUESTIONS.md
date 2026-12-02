@@ -78,7 +78,7 @@ Record unanswered business or ops questions here. Until answered, implement the 
 | P2-13 | Can a PAID withdrawal be RETURNED (bank bounce after payment)? | Not supported: RETURNED is only from `ON_HOLD` / `READY` / `SECOND_APPROVAL` (hold released). A post-payment bounce needs a correcting journal with second approval. |
 | P2-14 | Refund of a third-party deposit (CARD_OWNER_MISMATCH) | Deposit is rejected with `refund_to_masked`; the refund itself is a manual bank operation (no workflow yet). |
 | P2-15 | Step-up before adding a bank account (brief §14) | Not implemented in Phase 2 (ownership inquiry only). |
-| P2-16 | Customer notifications delivery | **Step 2 slice 2:** the worker's outbox dispatcher runs the in-app notification consumer; `GET /v1/notifications` is read-only. No SMS/push for these events yet (W-6). Note: `withdrawal.returned` / `withdrawal.cancelled` have notification kinds but no code enqueues those events yet. |
+| P2-16 | Customer notifications delivery | **Step 2 slice 2:** the worker's outbox dispatcher runs the in-app notification consumer; `GET /v1/notifications` is read-only. No SMS/push for these events yet (W-6). `withdrawal.returned` / `withdrawal.cancelled` are enqueued when the hold is released (checked 2026-12-02). |
 | P2-17 | Payout bank code for `paid_tracking_number` uniqueness | The first active company receiving account's bank code (single customer-funds account assumed). |
 
 ## Phase 3 — locked decisions (from `docs/specs/PHASE_3_PLAN.md`; owner may still override)
@@ -130,7 +130,7 @@ Record unanswered business or ops questions here. Until answered, implement the 
 | # | Assumption / question | Interim default |
 |---|---|---|
 | P3-30 | Friday / special-day `orderCapMg`. | Treated as an **auto-approval gate** (over the cap → desk with `OVER_SESSION_CAP`), not a hard refusal at submit. A hard per-order cap would need a decision. |
-| P3-31 | "Free company cash" for SELL auto-approval. | Proxy = `operating_bank` ledger balance. Gate: `operating_bank − order total ≥ treasury.floors.freeLiquidityToman`. Open SELL orders are not subtracted; a desk approval of a SELL has no hard liquidity check. Needs the real treasury definition (Phase 5). |
+| P3-31 | "Free company cash" for SELL auto-approval. | Proxy = `operating_bank` ledger balance. Gate: `operating_bank − order total ≥ treasury.floors.freeLiquidityToman`. Open SELL orders are not subtracted; a desk approval of a SELL has no hard liquidity check. **Superseded by P5-1** (Phase 5 slice 1): free liquidity = `operating_bank − shortfall − counterparty_cash_payable`. |
 | P3-32 | `treasury.floors.minCompanyGoldMg`. | Auto-approval gate on gold BUY only (capacity after the order ≥ floor → else desk with `TREASURY_FLOOR`). Desk approval only requires capacity ≥ 0. Coins have no floor. |
 | P3-33 | "Current mid" for price tolerance. | The newer of the latest feed tick and the latest published mid, with **no staleness filter**. No mid at all → desk at submit; at the desk it needs `approve_out_of_tolerance`. |
 | P3-34 | KYC tier limits at submit. | `maxOrderMg` applies to gold only (no per-order tier cap for coins); `dailyBuyToman` sums `total_irr` (fee included) of today's BUY orders not REJECTED / EXPIRED / FAILED, Tehran calendar day. A `null` tier value refuses (KYC_LEVEL_REQUIRED). L0 cannot trade. |
@@ -238,3 +238,25 @@ Record unanswered business or ops questions here. Until answered, implement the 
 | W-8 | pg-boss schema in production. | pg-boss creates and migrates its own `pgboss` schema when the worker starts, which needs CREATE rights. Fine in development; in production either the worker's role gets them or the schema is created by the migrator role and pg-boss runs with `migrate: false`. To settle with the deployment runbook. |
 | W-9 | Cron change takes effect when? | `jobs.ledger_verify_cron` is read when the worker starts; a change applies after a worker restart. |
 
+
+## Phase 5 — locked (from `docs/specs/PHASE_5_PLAN.md`, approved 2026-12-02; owner may still override)
+
+| # | Decision | Default | Where |
+|---|---|---|---|
+| P5-0 | Finding: customer trades change customer Rial liabilities but never move money between `customer_funds_bank` and `operating_bank`, so the segregation gap drifts with every trade (withdrawals can fail on the `≥ 0` check, P3-31 free liquidity ignores the gap, the daily segregation proof cannot pass). | Fixed by P5-1 in slice 1. | Slice 1 |
+| P5-1 | Customer-funds ↔ operating transfers | Only real bank transfers are recorded: `TREASURY_TRANSFER` maker-checker, then executed with the bank tracking number. Sweep out ≤ current excess (checked at request and approval); top-up any time; recording an executed transfer is never refused; a shortfall blocks day close; a DB trigger limits which journal types may touch `customer_funds_bank`; payout returns `SEGREGATION_TOPUP_REQUIRED` instead of failing; free liquidity = `operating_bank + min(0, gap) − counterparty cash payable`. | Slice 1 |
+| P5-2 | Real bank accounts | Every `company_receiving_accounts` row is a customer-funds account (`ledger_kind`); operating accounts are registered separately. Confirm you have two real accounts. | Slice 1 |
+| P5-3 | Excess left in the customer-funds account at close | Allowed up to `treasury.segregation_max_excess_toman`, seed 0 (strict equality). | Slice 4 |
+| P5-4 | Business day | Asia/Tehran date, closed by cutoff timestamp (Tehran midnight in production); balances snapshotted at the cutoff; nothing backdated (ADR 0010). | Slice 4 |
+| P5-5 | Nightly reconciliation time | 00:30 Asia/Tehran (`jobs.reconcile_cron`), re-runnable on demand. | Slice 4 |
+| P5-6 | What blocks a day close | Every OPEN item from bank, segregation, count, counterparty and ledger sources. Timing items may be carried forward with an expected date through second approval. A waived item still blocks the close. | Slice 4 |
+| P5-7 | Who closes the day | `CLOSE_BUSINESS_DAY` approval; maker ≠ checker. | Slice 4 |
+| P5-8 | Correcting journals | `CORRECTING_JOURNAL` approval tied to one item; lines from a template per item kind; never touches a customer account. | Slice 2 |
+| P5-9 | Correcting a customer balance | Out of scope unless requested (`ADJUST_CUSTOMER_BALANCE` later). | — |
+| P5-10 | Expenses and capital | Expense Dr `expenses` / Cr `operating_bank` with category and tracking number, always second approval; capital movements via approval; neither may touch `customer_funds_bank`. | Slice 2 |
+| P5-11 | Finance figures | Spread = \|customer price − reference mid\| × qty; commission = `fee_revenue`; counterparty improvement from a new `reference_mid` on hedges; net before tax; gold-equivalent = net ÷ period-end mid; gold acquired = company hedge BUY legs delivered. | Slice 5 |
+| P5-12 | WAC and realised result | Read model only; no `trading_result` postings until the accountant confirms. | Slice 5 |
+| P5-13 | Tax reserve and VAT (Q5) | Not computed; profit-to-gold proposal disabled until a tax rate is set. | Slice 5 |
+| P5-14 | Counterparty statements | Entered manually per counterparty and unit. | Slice 4 |
+| P5-15 | Report export | CSV (UTF-8 with BOM); `.xlsx` needs an approved dependency. | Slice 6 |
+| P5-16 | A day left unclosed | Dashboard alert only; no automatic trading stop. | Slice 7 |

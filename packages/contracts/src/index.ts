@@ -60,6 +60,10 @@ export const ErrorCode = {
   CREDIT_LIMIT_EXCEEDED: 'CREDIT_LIMIT_EXCEEDED',
   PURPOSE_CODE_REQUIRED: 'PURPOSE_CODE_REQUIRED',
   ALLOCATION_EXCEEDED: 'ALLOCATION_EXCEEDED',
+  // Phase 5 — treasury, finance and control
+  SEGREGATION_TOPUP_REQUIRED: 'SEGREGATION_TOPUP_REQUIRED',
+  SWEEP_EXCEEDS_EXCESS: 'SWEEP_EXCEEDS_EXCESS',
+  TREASURY_SOURCE_INSUFFICIENT: 'TREASURY_SOURCE_INSUFFICIENT',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -150,6 +154,8 @@ export const APPROVAL_TYPES = [
   'SUSPEND_COUNTERPARTY',
   'UPDATE_COUNTERPARTY_CREDIT',
   'HEDGE_DISCREPANCY_SETTLE',
+  // Phase 5 (P5-1)
+  'TREASURY_TRANSFER',
 ] as const;
 export type ApprovalType = (typeof APPROVAL_TYPES)[number];
 
@@ -1527,3 +1533,77 @@ export const hedgeDiscrepancySettlePayloadSchema = z.object({
   tradeId: uuidSchema,
 });
 export type HedgeDiscrepancySettlePayload = z.infer<typeof hedgeDiscrepancySettlePayloadSchema>;
+
+// ---------------------------------------------------------------------------
+// Phase 5 — treasury: segregation of customer funds (P5-1, P5-2)
+// ---------------------------------------------------------------------------
+
+/** Positive integer Rial amount as a decimal string (ledger unit; never a float). */
+export const rialAmountSchema = z.string().regex(/^[1-9][0-9]{0,18}$/, 'must be a positive integer Rial amount');
+
+export const TREASURY_TRANSFER_DIRECTIONS = ['SWEEP_TO_OPERATING', 'TOP_UP_CUSTOMER_FUNDS'] as const;
+export type TreasuryTransferDirection = (typeof TREASURY_TRANSFER_DIRECTIONS)[number];
+export const TREASURY_TRANSFER_STATES = ['APPROVED', 'EXECUTED', 'CANCELLED'] as const;
+
+/** Staff request; the accounts default to the first active account of each kind. */
+export const treasuryTransferRequestSchema = z.object({
+  direction: z.enum(TREASURY_TRANSFER_DIRECTIONS),
+  amountIrr: rialAmountSchema,
+  customerFundsAccountId: uuidSchema.optional(),
+  operatingAccountId: uuidSchema.optional(),
+  note: z.string().trim().min(1).max(1000).optional(),
+});
+export type TreasuryTransferRequest = z.infer<typeof treasuryTransferRequestSchema>;
+
+/** Stored TREASURY_TRANSFER approval command (accounts resolved by the server). */
+export const treasuryTransferPayloadSchema = z.object({
+  direction: z.enum(TREASURY_TRANSFER_DIRECTIONS),
+  amountIrr: rialAmountSchema,
+  customerFundsAccountId: uuidSchema,
+  operatingAccountId: uuidSchema,
+  note: z.string().max(1000).nullable(),
+});
+export type TreasuryTransferPayload = z.infer<typeof treasuryTransferPayloadSchema>;
+
+export const treasuryTransferExecuteSchema = z.object({ trackingNumber: trackingNumberSchema });
+export const treasuryTransferCancelSchema = z.object({ reason: z.string().trim().min(1).max(500) });
+export const treasuryTransferListQuerySchema = z.object({ state: z.enum(TREASURY_TRANSFER_STATES).optional() });
+
+export const treasuryTransferViewSchema = z.object({
+  id: uuidSchema,
+  direction: z.enum(TREASURY_TRANSFER_DIRECTIONS),
+  amountIrr: integerStringSchema,
+  state: z.enum(TREASURY_TRANSFER_STATES),
+  customerFundsIban: z.string(),
+  operatingIban: z.string(),
+  approvalRequestId: uuidSchema,
+  requestedBy: uuidSchema,
+  approvedBy: uuidSchema,
+  note: z.string().nullable(),
+  trackingNumber: z.string().nullable(),
+  executedAt: z.string().nullable(),
+  cancelReason: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type TreasuryTransferView = z.infer<typeof treasuryTransferViewSchema>;
+
+/** `GET /v1/staff/treasury/segregation`: every figure is an integer Rial string. */
+export const segregationViewSchema = z.object({
+  customerFundsBankIrr: integerStringSchema,
+  operatingBankIrr: integerStringSchema,
+  customerLiabilitiesIrr: integerStringSchema,
+  /** customer-funds bank − customer Rial liabilities (negative = shortfall). */
+  gapIrr: integerStringSchema,
+  shortfallIrr: integerStringSchema,
+  excessIrr: integerStringSchema,
+  /** Excess not yet promised to an approved or pending sweep. */
+  sweepableIrr: integerStringSchema,
+  counterpartyCashPayableIrr: integerStringSchema,
+  freeLiquidityIrr: integerStringSchema,
+  accounts: z.object({
+    customerFunds: z.array(z.object({ id: uuidSchema, bankNameFa: z.string(), iban: z.string() })),
+    operating: z.array(z.object({ id: uuidSchema, bankNameFa: z.string(), iban: z.string() })),
+  }),
+  transfers: z.array(treasuryTransferViewSchema),
+});
+export type SegregationView = z.infer<typeof segregationViewSchema>;

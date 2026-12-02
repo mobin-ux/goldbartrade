@@ -864,6 +864,44 @@ export interface HedgeProposalDecisionsTable {
   created_at: Generated<Date>;
 }
 
+// Phase 5 slice 1 (migration 016): segregation of customer funds
+export interface CompanyOperatingAccountsTable {
+  id: Generated<string>;
+  bank_code: string;
+  bank_name_fa: string;
+  iban: string;
+  holder_name: string;
+  active: Generated<boolean>;
+  created_at: Generated<Date>;
+}
+
+export type TreasuryTransferDirection = 'SWEEP_TO_OPERATING' | 'TOP_UP_CUSTOMER_FUNDS';
+export type TreasuryTransferState = 'APPROVED' | 'EXECUTED' | 'CANCELLED';
+
+export interface TreasuryTransfersTable {
+  id: Generated<string>;
+  direction: TreasuryTransferDirection;
+  amount_irr: bigint;
+  customer_funds_account_id: string;
+  operating_account_id: string;
+  state: Generated<TreasuryTransferState>;
+  approval_request_id: string;
+  requested_by: string;
+  approved_by: string;
+  note: string | null;
+  bank_code: string | null;
+  tracking_number: string | null;
+  executed_by: string | null;
+  executed_at: Date | null;
+  journal_id: string | null;
+  cancelled_by: string | null;
+  cancelled_at: Date | null;
+  cancel_reason: string | null;
+  version: Generated<number>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
 export interface Database {
   customers: CustomersTable;
   roles: RolesTable;
@@ -892,6 +930,8 @@ export interface Database {
   kyc_documents: KycDocumentsTable;
   bank_instruments: BankInstrumentsTable;
   company_receiving_accounts: CompanyReceivingAccountsTable;
+  company_operating_accounts: CompanyOperatingAccountsTable;
+  treasury_transfers: TreasuryTransfersTable;
   deposits: DepositsTable;
   bank_statement_rows: BankStatementRowsTable;
   payout_batches: PayoutBatchesTable;

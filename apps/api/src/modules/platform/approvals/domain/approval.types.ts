@@ -49,6 +49,8 @@ export const SUBMIT_PERMISSION: Readonly<Record<ApprovalType, string>> = {
   SUSPEND_COUNTERPARTY: 'trade_counterparties',
   UPDATE_COUNTERPARTY_CREDIT: 'trade_counterparties',
   HEDGE_DISCREPANCY_SETTLE: 'trade_counterparties',
+  // P5-1: finance (or the general manager) requests; a different second approver decides.
+  TREASURY_TRANSFER: 'second_approval_money_price',
 };
 
 /** Permission a checker needs to approve or reject any request. */
