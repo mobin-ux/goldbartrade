@@ -26,6 +26,7 @@ import { AuditService } from '../../../platform/audit/audit.service.js';
 import type { HandlerResult } from '../../../platform/idempotency/idempotency.service.js';
 import { OutboxService } from '../../../platform/outbox/outbox.service.js';
 import { sourceLedgerKind, transferJournalLines, treasuryTransferMachine } from '../domain/treasury-transfer.js';
+import { bankTrackingInUse } from './bank-tracking.js';
 
 export interface TreasuryActor {
   id: string;
@@ -192,13 +193,9 @@ export class TreasuryService {
       t.direction === SWEEP
         ? await trx.selectFrom('company_receiving_accounts').select('bank_code').where('id', '=', t.customer_funds_account_id).executeTakeFirstOrThrow()
         : await trx.selectFrom('company_operating_accounts').select('bank_code').where('id', '=', t.operating_account_id).executeTakeFirstOrThrow();
-    const taken = await trx
-      .selectFrom('treasury_transfers')
-      .select('id')
-      .where('bank_code', '=', source.bank_code)
-      .where('tracking_number', '=', trackingNumber)
-      .executeTakeFirst();
-    if (taken) return refusal(409, ErrorCode.DUPLICATE_TRACKING_NUMBER, 'This tracking number is already recorded for a transfer');
+    if (await bankTrackingInUse(trx, source.bank_code, trackingNumber, true)) {
+      return refusal(409, ErrorCode.DUPLICATE_TRACKING_NUMBER, 'This tracking number is already recorded for this bank');
+    }
 
     const [customerFundsBank, operatingBank] = await Promise.all([
       this.ledger.getCompanyAccountId('customer_funds_bank', 'IRR', trx),

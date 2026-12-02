@@ -64,6 +64,7 @@ export const ErrorCode = {
   SEGREGATION_TOPUP_REQUIRED: 'SEGREGATION_TOPUP_REQUIRED',
   SWEEP_EXCEEDS_EXCESS: 'SWEEP_EXCEEDS_EXCESS',
   TREASURY_SOURCE_INSUFFICIENT: 'TREASURY_SOURCE_INSUFFICIENT',
+  FREE_LIQUIDITY_INSUFFICIENT: 'FREE_LIQUIDITY_INSUFFICIENT',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -156,6 +157,8 @@ export const APPROVAL_TYPES = [
   'HEDGE_DISCREPANCY_SETTLE',
   // Phase 5 (P5-1)
   'TREASURY_TRANSFER',
+  'RECORD_EXPENSE',
+  'CAPITAL_MOVEMENT',
 ] as const;
 export type ApprovalType = (typeof APPROVAL_TYPES)[number];
 
@@ -1607,3 +1610,76 @@ export const segregationViewSchema = z.object({
   transfers: z.array(treasuryTransferViewSchema),
 });
 export type SegregationView = z.infer<typeof segregationViewSchema>;
+
+// ---------------------------------------------------------------------------
+// Phase 5 slice 2 — operating expenses and capital movements (P5-10)
+// ---------------------------------------------------------------------------
+
+/** Categories from AdminFinance («حقوق، اجاره، بیمه، پیامک») plus OTHER. */
+export const EXPENSE_CATEGORIES = ['SALARY', 'RENT', 'INSURANCE', 'SMS', 'OTHER'] as const;
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
+const expenseFields = {
+  category: z.enum(EXPENSE_CATEGORIES),
+  amountIrr: rialAmountSchema,
+  trackingNumber: trackingNumberSchema,
+  paidAt: z.string().datetime({ offset: true }),
+  description: z.string().trim().min(1).max(500),
+};
+
+/** Staff request; the operating account defaults to the first active one. */
+export const expenseRequestSchema = z.object({ ...expenseFields, operatingAccountId: uuidSchema.optional() });
+export type ExpenseRequest = z.infer<typeof expenseRequestSchema>;
+/** Stored RECORD_EXPENSE approval command. */
+export const expensePayloadSchema = z.object({ ...expenseFields, operatingAccountId: uuidSchema });
+export type ExpensePayload = z.infer<typeof expensePayloadSchema>;
+export const expenseListQuerySchema = z.object({
+  category: z.enum(EXPENSE_CATEGORIES).optional(),
+  from: z.string().datetime({ offset: true }).optional(),
+  to: z.string().datetime({ offset: true }).optional(),
+});
+
+export const expenseViewSchema = z.object({
+  id: uuidSchema,
+  category: z.enum(EXPENSE_CATEGORIES),
+  amountIrr: integerStringSchema,
+  operatingIban: z.string(),
+  trackingNumber: z.string(),
+  paidAt: z.string(),
+  description: z.string(),
+  approvalRequestId: uuidSchema,
+  requestedBy: uuidSchema,
+  approvedBy: uuidSchema,
+  journalId: uuidSchema,
+  createdAt: z.string(),
+});
+export type ExpenseView = z.infer<typeof expenseViewSchema>;
+
+export const CAPITAL_DIRECTIONS = ['INJECTION', 'WITHDRAWAL'] as const;
+export type CapitalDirection = (typeof CAPITAL_DIRECTIONS)[number];
+
+const capitalFields = {
+  direction: z.enum(CAPITAL_DIRECTIONS),
+  amountIrr: rialAmountSchema,
+  trackingNumber: trackingNumberSchema,
+  note: z.string().trim().min(1).max(500),
+};
+export const capitalMovementRequestSchema = z.object({ ...capitalFields, operatingAccountId: uuidSchema.optional() });
+export type CapitalMovementRequest = z.infer<typeof capitalMovementRequestSchema>;
+export const capitalMovementPayloadSchema = z.object({ ...capitalFields, operatingAccountId: uuidSchema });
+export type CapitalMovementPayload = z.infer<typeof capitalMovementPayloadSchema>;
+
+export const capitalMovementViewSchema = z.object({
+  id: uuidSchema,
+  direction: z.enum(CAPITAL_DIRECTIONS),
+  amountIrr: integerStringSchema,
+  operatingIban: z.string(),
+  trackingNumber: z.string(),
+  note: z.string(),
+  approvalRequestId: uuidSchema,
+  requestedBy: uuidSchema,
+  approvedBy: uuidSchema,
+  journalId: uuidSchema,
+  createdAt: z.string(),
+});
+export type CapitalMovementView = z.infer<typeof capitalMovementViewSchema>;

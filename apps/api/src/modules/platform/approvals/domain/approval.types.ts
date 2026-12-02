@@ -51,6 +51,9 @@ export const SUBMIT_PERMISSION: Readonly<Record<ApprovalType, string>> = {
   HEDGE_DISCREPANCY_SETTLE: 'trade_counterparties',
   // P5-1: finance (or the general manager) requests; a different second approver decides.
   TREASURY_TRANSFER: 'second_approval_money_price',
+  // P5-10: expenses and capital movements, always maker-checker.
+  RECORD_EXPENSE: 'second_approval_money_price',
+  CAPITAL_MOVEMENT: 'second_approval_money_price',
 };
 
 /** Permission a checker needs to approve or reject any request. */

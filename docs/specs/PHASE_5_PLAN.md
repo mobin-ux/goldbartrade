@@ -2,7 +2,9 @@
 
 Status: **approved** (2026-12-02); building slice by slice on `feat/phase5`. Decisions P5-0…P5-16 are locked in `docs/OPEN_QUESTIONS.md`.
 
-Progress: **slice 1 built** (migration 016, `control/treasury`, payout guard, new free liquidity); its database tests run in CI only. Changed during build: (a) free liquidity needs no port: it is computed from ledger balances by `LedgerService.cashPosition()` and the pure `money-core/ledger/domain/cash-position.ts`, which the OMS already depends on; (b) a transfer's REQUESTED state is the PENDING `TREASURY_TRANSFER` approval, so the `treasury_transfers` row starts at APPROVED and a rejected request leaves no row.
+Progress: **slice 1 merged** (PR #3, CI green with the database suites) (migration 016, `control/treasury`, payout guard, new free liquidity); its database tests run in CI only. Changed during build: (a) free liquidity needs no port: it is computed from ledger balances by `LedgerService.cashPosition()` and the pure `money-core/ledger/domain/cash-position.ts`, which the OMS already depends on; (b) a transfer's REQUESTED state is the PENDING `TREASURY_TRANSFER` approval, so the `treasury_transfers` row starts at APPROVED and a rejected request leaves no row.
+
+**Slice 2 built** (migration 017, expenses and capital movements in `control/treasury`, one bank tracking number per company movement across transfers, expenses, capital and payouts). Changed during build: **correcting journals move to slice 4**. A `COUNT_DIFF` compares the count with the piece records, not the ledger, so a ledger-only correction would leave the pieces (and sell capacity) overstated; how pieces are corrected is an open question (P5-18). Slice 4 builds `CORRECTING_JOURNAL` together with the bank cases, whose templates are unambiguous.
 
 **Prerequisites:** Phase 4 exit met; step 2 worker (PR #2) merged, because nightly reconciliation, snapshots and scheduled reports run as pg-boss jobs in the worker. Branch `feat/phase5` is cut from `feat/worker` and is rebased onto `master` once PR #2 merges.
 
@@ -213,7 +215,7 @@ Charts follow the existing UI kit and tokens; no new chart dependency unless you
 ## 8. Build order (vertical slices; full suite after each, DB tests in CI)
 
 1. **Segregation and treasury transfers:** migration 016, transfer saga + approval, DB guard, withdrawal payout guard, free-liquidity port in OMS, segregation API and card. Fixes the live defect first.
-2. **Expenses, capital, correcting journals:** migration 017, three approval types, templates per item kind.
+2. **Expenses and capital:** migration 017, `RECORD_EXPENSE` and `CAPITAL_MOVEMENT` approvals. (Correcting journals moved to slice 4, see P5-18.)
 3. **Bank statements v2 and matching:** migration 018, import for both accounts with debits, a tracking number on hedge cash legs, matching engine, cases.
 4. **Business day, nightly reconciliation, day close:**
    - migrations 019–020, snapshots, the worker job, counterparty statement entry;
