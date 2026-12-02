@@ -1,0 +1,46 @@
+[Unit]
+Description=Sharghi Gold trading worker (staging: outbox, sweepers, nightly jobs)
+After=network-online.target postgresql.service sharghi-trade-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sharghitrade
+Group=sharghitrade
+WorkingDirectory=/opt/sharghi-trade/current/apps/worker
+EnvironmentFile=/etc/sharghi-trade/env
+Environment=NODE_OPTIONS=--max-old-space-size=220
+ExecStart=/opt/sharghi-trade/node/bin/node dist/main.js
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=45
+
+CPUQuota=50%
+MemoryHigh=260M
+MemoryMax=340M
+TasksMax=96
+Nice=10
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

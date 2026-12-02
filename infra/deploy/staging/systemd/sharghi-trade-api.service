@@ -1,0 +1,48 @@
+[Unit]
+Description=Sharghi Gold trading API (staging, trade.sharghigold.ir)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sharghitrade
+Group=sharghitrade
+WorkingDirectory=/opt/sharghi-trade/current/apps/api
+EnvironmentFile=/etc/sharghi-trade/env
+Environment=NODE_OPTIONS=--max-old-space-size=320
+ExecStart=/opt/sharghi-trade/node/bin/node dist/main.js
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+# Share the machine politely: other sites run here too.
+CPUQuota=80%
+MemoryHigh=380M
+MemoryMax=480M
+TasksMax=128
+Nice=5
+
+# Sandbox
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
