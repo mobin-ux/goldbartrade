@@ -104,6 +104,8 @@ export class FakeCardIbanInquiryAdapter implements CardIbanInquiryPort {
 }
 
 export const STATEMENT_CSV_HEADER = 'tracking_number,amount_irr,occurred_at,counterparty_ref,company_iban';
+/** v2 (P5-20): both directions, for statements of either company account. */
+export const STATEMENT_CSV_HEADER_V2 = 'tracking_number,direction,amount_irr,occurred_at,counterparty_ref,company_iban';
 
 const TRACKING_RE = /^[A-Za-z0-9-]{4,64}$/;
 const AMOUNT_RE = /^[1-9][0-9]{0,17}$/;
@@ -112,9 +114,11 @@ const IBAN_RE = /^IR[0-9]{24}$/;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/;
 
 /**
- * Parser for the locked fixture format (OPEN_QUESTIONS P2-4):
- * `tracking_number,amount_irr,occurred_at,counterparty_ref,company_iban`, UTF-8, no quoting.
- * Used until the bank's real export format is known; tests can inject a failure.
+ * Parser for the locked fixture formats, UTF-8, no quoting, until the bank's real export format is
+ * known; tests can inject a failure.
+ * - v1 (OPEN_QUESTIONS P2-4): `tracking_number,amount_irr,occurred_at,counterparty_ref,company_iban`,
+ *   credit lines only.
+ * - v2 (P5-20): the same with `direction` (CREDIT | DEBIT) after the tracking number.
  */
 export class FakeBankStatementImportAdapter implements BankStatementImportPort {
   failNext: Error | null = null;
@@ -127,9 +131,11 @@ export class FakeBankStatementImportAdapter implements BankStatementImportPort {
     }
     const lines = content.replace(/^\uFEFF/, '').split(/\r?\n/);
     const header = lines[0]?.trim();
-    if (header !== STATEMENT_CSV_HEADER) {
-      throw new StatementFormatError(1, `header must be "${STATEMENT_CSV_HEADER}"`);
+    if (header !== STATEMENT_CSV_HEADER && header !== STATEMENT_CSV_HEADER_V2) {
+      throw new StatementFormatError(1, `header must be "${STATEMENT_CSV_HEADER}" or "${STATEMENT_CSV_HEADER_V2}"`);
     }
+    const v2 = header === STATEMENT_CSV_HEADER_V2;
+    const width = v2 ? 6 : 5;
     const out: StatementLine[] = [];
     for (let i = 1; i < lines.length; i += 1) {
       const raw = lines[i]!.trim();
@@ -139,17 +145,13 @@ export class FakeBankStatementImportAdapter implements BankStatementImportPort {
         throw new StatementFormatError(lineNo, 'quoted fields are not supported');
       }
       const cols = raw.split(',').map((c) => c.trim());
-      if (cols.length !== 5) {
-        throw new StatementFormatError(lineNo, `expected 5 columns, got ${cols.length}`);
+      if (cols.length !== width) {
+        throw new StatementFormatError(lineNo, `expected ${width} columns, got ${cols.length}`);
       }
-      const [trackingNumber, amount, occurredAt, counterpartyRef, companyIban] = cols as [
-        string,
-        string,
-        string,
-        string,
-        string,
-      ];
+      const direction = v2 ? cols.splice(1, 1)[0]! : 'CREDIT';
+      const [trackingNumber, amount, occurredAt, counterpartyRef, companyIban] = cols as [string, string, string, string, string];
       if (!TRACKING_RE.test(trackingNumber)) throw new StatementFormatError(lineNo, 'invalid tracking_number');
+      if (direction !== 'CREDIT' && direction !== 'DEBIT') throw new StatementFormatError(lineNo, 'direction must be CREDIT or DEBIT');
       if (!AMOUNT_RE.test(amount)) throw new StatementFormatError(lineNo, 'amount_irr must be a positive integer');
       if (!ISO_RE.test(occurredAt) || Number.isNaN(Date.parse(occurredAt))) {
         throw new StatementFormatError(lineNo, 'occurred_at must be ISO-8601 with a zone');
@@ -160,6 +162,7 @@ export class FakeBankStatementImportAdapter implements BankStatementImportPort {
       if (!IBAN_RE.test(companyIban)) throw new StatementFormatError(lineNo, 'invalid company_iban');
       out.push({
         trackingNumber,
+        direction,
         amountIrr: BigInt(amount),
         occurredAt: new Date(occurredAt),
         counterpartyRef,

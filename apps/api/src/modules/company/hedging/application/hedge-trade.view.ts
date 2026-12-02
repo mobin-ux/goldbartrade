@@ -39,6 +39,7 @@ export async function loadTradeViews(db: Db, f: TradeViewFilter = {}): Promise<{
         'cl.amount_irr as cl_amount',
         'cl.settled_at as cl_settled_at',
         'cl.journal_id as cl_journal_id',
+        'cl.tracking_number as cl_tracking',
         'gl.id as gl_id',
         'gl.direction as gl_direction',
         'gl.state as gl_state',
@@ -99,6 +100,7 @@ export async function loadTradeViews(db: Db, f: TradeViewFilter = {}): Promise<{
         amountIrr: r.cl_amount.toString(),
         settledAt: isoOrNull(r.cl_settled_at),
         journalId: r.cl_journal_id,
+        trackingNumber: r.cl_tracking,
       },
       goldLeg: {
         id: r.gl_id,

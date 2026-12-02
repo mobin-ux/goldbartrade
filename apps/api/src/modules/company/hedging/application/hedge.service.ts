@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   ErrorCode,
   type HedgeAllocationInput,
+  type HedgeCashSettle,
   type HedgeGoldDeliver,
   type HedgeGoldReceive,
   type HedgePurposeCode,
@@ -21,6 +22,7 @@ import { LedgerService } from '../../../money-core/ledger/application/ledger.ser
 import { CoverageBreachError, type JournalLine } from '../../../money-core/ledger/domain/ledger.domain.js';
 import { lockCapacityGuard, sellCapacity } from '../../../money-core/pricing/application/sell-capacity.js';
 import { AuditService } from '../../../platform/audit/audit.service.js';
+import { activeOperatingAccount, bankReferenceTaken } from '../../../platform/bank-references/bank-references.js';
 import type { HandlerResult } from '../../../platform/idempotency/idempotency.service.js';
 import { SettingsService } from '../../../platform/settings/settings.service.js';
 import { CounterpartyService, type CounterpartyRow } from '../../counterparties/application/counterparty.service.js';
@@ -363,7 +365,7 @@ export class HedgeService {
   // -------------------------------------------------------------------------
   // Cash leg
   // -------------------------------------------------------------------------
-  async settleCash(trx: Db, staff: TreasuryStaff, tradeId: string, action: 'pay' | 'receive', bankReference: string | null, meta: RequestMeta): Promise<HandlerResult> {
+  async settleCash(trx: Db, staff: TreasuryStaff, tradeId: string, action: 'pay' | 'receive', body: HedgeCashSettle, meta: RequestMeta): Promise<HandlerResult> {
     return mapDomainErrors(async () => {
       const trade = await this.lockTrade(trx, tradeId);
       if (!trade) return refusal(404, ErrorCode.NOT_FOUND, 'Hedge trade not found');
@@ -372,11 +374,22 @@ export class HedgeService {
       if ((action === 'pay') !== (leg.direction === 'PAY')) return refusal(409, ErrorCode.ILLEGAL_STATE, `This trade's cash leg is ${leg.direction}`);
       if (!cashLegStateMachine.can(leg.state, action)) return refusal(409, ErrorCode.ILLEGAL_STATE, `Cash leg is ${leg.state}`);
       const to = cashLegStateMachine.next(leg.state, action);
+      // P5-19/P5-20: the real payment's tracking number lets the statement line be matched; it is
+      // registered by the database and unique per bank across every company movement.
+      let bank: { operating_account_id: string; bank_code: string; tracking_number: string } | null = null;
+      if (body.trackingNumber !== undefined) {
+        const account = await activeOperatingAccount(trx, body.operatingAccountId);
+        if (!account) return refusal(422, ErrorCode.VALIDATION, 'No active operating bank account with that id');
+        if (await bankReferenceTaken(trx, account.bank_code, body.trackingNumber)) {
+          return refusal(409, ErrorCode.DUPLICATE_TRACKING_NUMBER, 'This tracking number is already recorded for this bank');
+        }
+        bank = { operating_account_id: account.id, bank_code: account.bank_code, tracking_number: body.trackingNumber };
+      }
       const acc = await this.allAccounts(trx, trade.unit);
       const journalId = await this.post(trx, action === 'pay' ? 'HEDGE_CASH_PAY' : 'HEDGE_CASH_RECEIVE', trade.id, staff, cashLegLines(trade.side, leg.amount_irr, acc));
       const updated = await trx
         .updateTable('hedge_cash_legs')
-        .set({ state: to, bank_reference: bankReference, journal_id: journalId, settled_by: staff.id, settled_at: sql<Date>`now()`, version: leg.version + 1, updated_at: sql<Date>`now()` })
+        .set({ state: to, bank_reference: body.bankReference ?? null, ...bank, journal_id: journalId, settled_by: staff.id, settled_at: sql<Date>`now()`, version: leg.version + 1, updated_at: sql<Date>`now()` })
         .where('id', '=', leg.id)
         .where('version', '=', leg.version)
         .executeTakeFirst();

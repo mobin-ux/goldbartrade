@@ -122,9 +122,12 @@ describe.skipIf(ctx === null)('Phase 4 slices 3–4: hedging on real PostgreSQL'
     it('pays the cash leg from the operating bank', async () => {
       expect((await post(treasury.cookie, `/v1/staff/hedging/trades/${t1.id}/cash/receive`)).json['code']).toBe('ILLEGAL_STATE');
       const bank = await f.companyBalance('operating_bank', 'IRR');
-      const paid = await post(treasury.cookie, `/v1/staff/hedging/trades/${t1.id}/cash/pay`, { bankReference: 'PAYA-7781' });
+      const paid = await post(treasury.cookie, `/v1/staff/hedging/trades/${t1.id}/cash/pay`, { bankReference: 'PAYA-7781', trackingNumber: 'HDG-PAY-0001' });
       expect(paid.status, JSON.stringify(paid.json)).toBe(200);
-      expect(trade(paid)).toMatchObject({ state: 'OPEN', cashLeg: { state: 'PAID' } });
+      expect(trade(paid)).toMatchObject({ state: 'OPEN', cashLeg: { state: 'PAID', trackingNumber: 'HDG-PAY-0001' } });
+      // P5-19/P5-20: the payment's tracking number is registered for statement matching
+      const ref = await ctx!.db.selectFrom('company_bank_references').select(['bank_code', 'source_type']).where('tracking_number', '=', 'HDG-PAY-0001').executeTakeFirstOrThrow();
+      expect(ref).toEqual({ bank_code: '017', source_type: 'hedge_cash_leg' });
       expect(await f.companyBalance('operating_bank', 'IRR')).toBe(bank - 6_166_160_000n);
       expect(await f.companyBalance('counterparty_cash_payable', 'IRR')).toBe(0n);
       expect((await post(treasury.cookie, `/v1/staff/hedging/trades/${t1.id}/cash/pay`)).json['code']).toBe('ILLEGAL_STATE');
@@ -178,8 +181,13 @@ describe.skipIf(ctx === null)('Phase 4 slices 3–4: hedging on real PostgreSQL'
       expect(await f.companyBalance('vault_gold', 'XAU750_MG')).toBe(vault - 12_500n);
       const p = await ctx!.db.selectFrom('inventory_pieces').selectAll().where('id', '=', piece).executeTakeFirstOrThrow();
       expect([p.status, p.reserved_for_delivery_id]).toEqual(['DELIVERED', (await ctx!.db.selectFrom('hedge_gold_legs').select('id').where('hedge_trade_id', '=', t2.id).executeTakeFirstOrThrow()).id]);
+      // a tracking number already recorded at this bank is refused and nothing is settled
+      const reused = await post(treasury.cookie, `/v1/staff/hedging/trades/${t2.id}/cash/receive`, { trackingNumber: 'HDG-PAY-0001' });
+      expect(reused.status).toBe(409);
+      expect(reused.json['code']).toBe('DUPLICATE_TRACKING_NUMBER');
+      // without a tracking number the leg still settles (the statement line then needs a manual match)
       const received = await post(treasury.cookie, `/v1/staff/hedging/trades/${t2.id}/cash/receive`);
-      expect(trade(received)).toMatchObject({ state: 'SETTLED', cashLeg: { state: 'RECEIVED' } });
+      expect(trade(received)).toMatchObject({ state: 'SETTLED', cashLeg: { state: 'RECEIVED', trackingNumber: null } });
       expect(await f.companyBalance('counterparty_cash_receivable', 'IRR')).toBe(0n);
       await post(treasury.cookie, `/v1/staff/safe/${out}/close`);
       await post(treasury.cookie, `/v1/staff/safe/${intake}/close`);
