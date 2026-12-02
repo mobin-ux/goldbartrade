@@ -183,6 +183,21 @@ export class BankStatementService {
     return okResult(200, (await this.detail(id, trx)) as unknown as JsonValue);
   }
 
+  /** Re-runs matching on every statement that still has unmatched lines (the nightly run starts here). */
+  async rematchOpen(trx: Db): Promise<number> {
+    const statements = await trx
+      .selectFrom('bank_statements as s')
+      .selectAll('s')
+      .where((eb) =>
+        eb.exists(eb.selectFrom('bank_statement_rows as r').select('r.id').whereRef('r.statement_id', '=', 's.id').where('r.matched_journal_id', 'is', null)),
+      )
+      .orderBy('s.period_from')
+      .execute();
+    let matched = 0;
+    for (const s of statements) matched += await this.matchLines(trx, s);
+    return matched;
+  }
+
   /** Matches every unmatched line of the statement that has exactly one fitting movement; returns how many. */
   private async matchLines(trx: Db, statement: StatementRow): Promise<number> {
     await MATCH_LOCK.execute(trx);

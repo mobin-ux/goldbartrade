@@ -976,6 +976,73 @@ export interface CompanyBankReferencesTable {
   created_at: Generated<Date>;
 }
 
+export type BusinessDayState = 'OPEN' | 'RECONCILED' | 'CLOSE_REQUESTED' | 'CLOSED';
+export type ReconciliationCaseKind =
+  | 'BANK_UNMATCHED_LINE'
+  | 'BANK_UNMATCHED_JOURNAL'
+  | 'BANK_BALANCE_DIFF'
+  | 'BANK_STATEMENT_MISSING'
+  | 'SEGREGATION_SHORTFALL'
+  | 'SEGREGATION_EXCESS'
+  | 'VAULT_COUNT_MISSING'
+  | 'LEDGER_SNAPSHOT_DIFF'
+  | 'COUNTERPARTY_DIFF';
+export type ReconciliationCaseState = 'OPEN' | 'CARRIED_FORWARD' | 'RESOLVED';
+
+export interface BusinessDaysTable {
+  business_date: string;
+  cutoff_from: Timestamp;
+  cutoff_to: Timestamp;
+  state: Generated<BusinessDayState>;
+  reconciled_at: NullableTimestamp;
+  closed_by: string | null;
+  closed_at: NullableTimestamp;
+  close_approval_request_id: string | null;
+  version: Generated<number>;
+  created_at: Generated<Date>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface LedgerDailyBalancesTable {
+  business_date: string;
+  account_id: string;
+  balance: bigint;
+  created_at: Generated<Date>;
+}
+
+export interface ReconciliationRunsTable {
+  id: Generated<string>;
+  business_date: string;
+  trigger: 'SCHEDULE' | 'MANUAL';
+  requested_by: string | null;
+  started_at: Generated<Date>;
+  finished_at: NullableTimestamp;
+  outcome: 'RECONCILED' | 'OPEN' | null;
+  cases_opened: number | null;
+  cases_resolved: number | null;
+  blocking: number | null;
+}
+
+export interface ReconciliationCasesTable {
+  id: Generated<string>;
+  business_date: string;
+  kind: ReconciliationCaseKind;
+  ref_key: string;
+  unit: LedgerUnit;
+  amount: bigint;
+  state: Generated<ReconciliationCaseState>;
+  opened_run_id: string;
+  resolved_run_id: string | null;
+  resolved_by: string | null;
+  resolution: 'NO_LONGER_FOUND' | 'MATCHED' | 'CORRECTED' | null;
+  resolved_at: NullableTimestamp;
+  carried_until: string | null;
+  note: string | null;
+  version: Generated<number>;
+  created_at: Generated<Date>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
 export interface Database {
   customers: CustomersTable;
   roles: RolesTable;
@@ -1012,6 +1079,10 @@ export interface Database {
   deposits: DepositsTable;
   bank_statement_rows: BankStatementRowsTable;
   bank_statements: BankStatementsTable;
+  business_days: BusinessDaysTable;
+  ledger_daily_balances: LedgerDailyBalancesTable;
+  reconciliation_runs: ReconciliationRunsTable;
+  reconciliation_cases: ReconciliationCasesTable;
   payout_batches: PayoutBatchesTable;
   withdrawals: WithdrawalsTable;
   customer_step_up_challenges: CustomerStepUpChallengesTable;
