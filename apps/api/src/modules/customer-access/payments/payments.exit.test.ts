@@ -445,6 +445,39 @@ describe.skipIf(ctx === null)('Phase 2 exit: deposits, withdrawals, statement re
     await assertLedgerReconciles();
   });
 
+  it('P5-19: a payout cannot reuse a tracking number another company movement recorded at that bank', async () => {
+    const { res } = await withdraw(alice, '100000');
+    expect(res.status, JSON.stringify(res.json)).toBe(201);
+    const wd = res.json['withdrawal'] as { id: string; state: string };
+    const fin = await staffCookie(staff['fin']!);
+    if (wd.state === 'ON_HOLD') {
+      expect((await t.request('POST', `/v1/staff/withdrawals/${wd.id}/release`, { cookie: fin, body: {} })).status).toBe(200);
+    }
+    const bank = await ctx!.db.selectFrom('company_receiving_accounts').select('bank_code').orderBy('created_at').executeTakeFirstOrThrow();
+    // a treasury transfer already recorded this number at the payout bank
+    await sql`INSERT INTO company_bank_references (bank_code, tracking_number, source_type, source_id)
+              VALUES (${bank.bank_code}, 'TRF-CROSS-1', 'treasury_transfer', ${uuidv7()})`.execute(ctx!.db);
+    const dup = await t.request('POST', `/v1/staff/withdrawals/${wd.id}/pay`, { cookie: fin, body: { trackingNumber: 'TRF-CROSS-1' } });
+    expect(dup.status).toBe(409);
+    expect(dup.json['code']).toBe('DUPLICATE_TRACKING_NUMBER');
+
+    const paid = await t.request('POST', `/v1/staff/withdrawals/${wd.id}/pay`, { cookie: fin, body: { trackingNumber: 'PAY-CROSS-2' } });
+    expect(paid.status, JSON.stringify(paid.json)).toBe(200);
+    const ref = await ctx!.db
+      .selectFrom('company_bank_references')
+      .select(['source_type', 'source_id'])
+      .where('bank_code', '=', bank.bank_code)
+      .where('tracking_number', '=', 'PAY-CROSS-2')
+      .executeTakeFirstOrThrow();
+    expect(ref).toEqual({ source_type: 'withdrawal', source_id: wd.id });
+    // every earlier payout was registered too (backfill + trigger)
+    const unregistered = await sql<{ n: number }>`
+      SELECT count(*)::int AS n FROM withdrawals w
+       WHERE w.paid_tracking_number IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM company_bank_references r WHERE r.source_type = 'withdrawal' AND r.source_id = w.id)`.execute(ctx!.db);
+    expect(unregistered.rows[0]?.n).toBe(0);
+  });
+
   it('refuses a withdrawal to an unverified IBAN and below the minimum', async () => {
     const low = await t.request('POST', '/v1/withdrawals/otp', { cookie: alice.cookie, body: { amountToman: '99999', ibanId: alice.ibanId } });
     expect(low.status).toBe(422);

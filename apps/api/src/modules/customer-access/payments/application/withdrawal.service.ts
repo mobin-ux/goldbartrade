@@ -16,6 +16,7 @@ import { generateOtpCode, hashOtp, otpMatches } from '../../../platform/identity
 import { IDENTITY_SECRETS, type IdentitySecrets } from '../../../platform/identity-access/infra/secrets.js';
 import { OutboxService } from '../../../platform/outbox/outbox.service.js';
 import { SettingsService } from '../../../platform/settings/settings.service.js';
+import { bankReferenceTaken } from '../../../platform/bank-references/bank-references.js';
 import { PiiCipher } from '../../common/pii-cipher.js';
 import {
   concurrentModification,
@@ -382,13 +383,8 @@ export class WithdrawalService {
         .orderBy('created_at')
         .limit(1)
         .executeTakeFirstOrThrow();
-      const taken = await trx
-        .selectFrom('withdrawals')
-        .select('id')
-        .where('paid_bank_code', '=', account.bank_code)
-        .where('paid_tracking_number', '=', trackingNumber)
-        .executeTakeFirst();
-      if (taken) {
+      // P5-19: unique across every company bank movement at this bank, not only payouts.
+      if (await bankReferenceTaken(trx, account.bank_code, trackingNumber)) {
         return refusal(409, ErrorCode.DUPLICATE_TRACKING_NUMBER, 'This payout tracking number is already used');
       }
       const [reservedId, bankId] = await Promise.all([

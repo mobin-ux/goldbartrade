@@ -902,6 +902,50 @@ export interface TreasuryTransfersTable {
   updated_at: Generated<Date>;
 }
 
+// Phase 5 slice 2 (migration 017): expenses and capital movements
+export type ExpenseCategory = 'SALARY' | 'RENT' | 'INSURANCE' | 'SMS' | 'OTHER';
+export type CapitalDirection = 'INJECTION' | 'WITHDRAWAL';
+
+export interface ExpensesTable {
+  id: Generated<string>;
+  category: ExpenseCategory;
+  amount_irr: bigint;
+  operating_account_id: string;
+  bank_code: string;
+  tracking_number: string;
+  paid_at: Date;
+  description: string;
+  approval_request_id: string;
+  requested_by: string;
+  approved_by: string;
+  journal_id: string;
+  created_at: Generated<Date>;
+}
+
+export interface CapitalMovementsTable {
+  id: Generated<string>;
+  direction: CapitalDirection;
+  amount_irr: bigint;
+  operating_account_id: string;
+  bank_code: string;
+  tracking_number: string;
+  note: string;
+  approval_request_id: string;
+  requested_by: string;
+  approved_by: string;
+  journal_id: string;
+  created_at: Generated<Date>;
+}
+
+// Migration 018: one tracking number per company bank movement (P5-19)
+export interface CompanyBankReferencesTable {
+  bank_code: string;
+  tracking_number: string;
+  source_type: 'withdrawal' | 'treasury_transfer' | 'expense' | 'capital_movement';
+  source_id: string;
+  created_at: Generated<Date>;
+}
+
 export interface Database {
   customers: CustomersTable;
   roles: RolesTable;
@@ -932,6 +976,9 @@ export interface Database {
   company_receiving_accounts: CompanyReceivingAccountsTable;
   company_operating_accounts: CompanyOperatingAccountsTable;
   treasury_transfers: TreasuryTransfersTable;
+  expenses: ExpensesTable;
+  capital_movements: CapitalMovementsTable;
+  company_bank_references: CompanyBankReferencesTable;
   deposits: DepositsTable;
   bank_statement_rows: BankStatementRowsTable;
   payout_batches: PayoutBatchesTable;
