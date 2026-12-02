@@ -4,6 +4,7 @@ import { CounterpartiesModule } from './modules/company/counterparties/counterpa
 import { HedgingModule } from './modules/company/hedging/hedging.module.js';
 import { InventoryModule } from './modules/company/inventory/inventory.module.js';
 import { CompanyRiskModule } from './modules/company/risk/company-risk.module.js';
+import { TreasuryModule } from './modules/control/treasury/treasury.module.js';
 import { CustomerAccessModule } from './modules/customer-access/customer-access.module.js';
 import { LedgerModule } from './modules/money-core/ledger/ledger.module.js';
 import { PricingModule } from './modules/money-core/pricing/pricing.module.js';
@@ -48,6 +49,7 @@ import { StaffApiModule } from './modules/platform/staff-api/staff-api.module.js
     CounterpartiesModule,
     HedgingModule,
     CompanyRiskModule,
+    TreasuryModule,
   ],
 })
 export class AppModule {}

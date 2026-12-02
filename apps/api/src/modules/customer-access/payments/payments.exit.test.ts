@@ -403,6 +403,48 @@ describe.skipIf(ctx === null)('Phase 2 exit: deposits, withdrawals, statement re
     await assertLedgerReconciles();
   });
 
+  it('P5-1: a payout the customer-funds account cannot cover is refused cleanly until a top-up', async () => {
+    const { res } = await withdraw(alice, '200000');
+    expect(res.status, JSON.stringify(res.json)).toBe(201);
+    const wd = res.json['withdrawal'] as { id: string; state: string };
+    const fin = await staffCookie(staff['fin']!);
+    if (wd.state === 'ON_HOLD') {
+      expect((await t.request('POST', `/v1/staff/withdrawals/${wd.id}/release`, { cookie: fin, body: {} })).status).toBe(200);
+    }
+
+    // After net customer selling the money owed sits in the operating account: model that by
+    // moving all but 1,000,000 IRR of the customer-funds bank out with a (real-shaped) transfer.
+    const [bank, operating] = await Promise.all([
+      ledger.getCompanyAccountId('customer_funds_bank', 'IRR'),
+      ledger.getCompanyAccountId('operating_bank', 'IRR'),
+    ]);
+    const moved = (await ledger.getBalance(bank)) - 1_000_000n;
+    const transfer = (from: string, to: string) =>
+      ledger.postJournal({
+        idempotencyKey: uuidv7(),
+        type: 'TREASURY_TRANSFER',
+        actor: { type: 'system' },
+        lines: [
+          { accountId: to, unit: 'IRR', side: 'debit', amount: moved },
+          { accountId: from, unit: 'IRR', side: 'credit', amount: moved },
+        ],
+      });
+    await transfer(bank, operating);
+
+    const refused = await t.request('POST', `/v1/staff/withdrawals/${wd.id}/pay`, { cookie: fin, body: { trackingNumber: 'PAY-SHORT-1' } });
+    expect(refused.status, JSON.stringify(refused.json)).toBe(409);
+    expect(refused.json['code']).toBe('SEGREGATION_TOPUP_REQUIRED');
+    const row = await ctx!.db.selectFrom('withdrawals').select(['state', 'paid_tracking_number']).where('id', '=', wd.id).executeTakeFirstOrThrow();
+    expect(row).toEqual({ state: 'READY', paid_tracking_number: null });
+    expect((await journalsCausedBy(wd.id)).map((j) => j.type)).toEqual(['HOLD_WITHDRAWAL']);
+
+    await transfer(operating, bank); // the top-up
+    const paid = await t.request('POST', `/v1/staff/withdrawals/${wd.id}/pay`, { cookie: fin, body: { trackingNumber: 'PAY-SHORT-1' } });
+    expect(paid.status, JSON.stringify(paid.json)).toBe(200);
+    expect((await journalsCausedBy(wd.id)).map((j) => j.type)).toEqual(['HOLD_WITHDRAWAL', 'WITHDRAWAL_PAID']);
+    await assertLedgerReconciles();
+  });
+
   it('refuses a withdrawal to an unverified IBAN and below the minimum', async () => {
     const low = await t.request('POST', '/v1/withdrawals/otp', { cookie: alice.cookie, body: { amountToman: '99999', ibanId: alice.ibanId } });
     expect(low.status).toBe(422);

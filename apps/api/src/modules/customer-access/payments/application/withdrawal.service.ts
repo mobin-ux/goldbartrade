@@ -395,6 +395,16 @@ export class WithdrawalService {
         this.ledger.getCustomerAccountId(w.customer_id, 'reserved_withdrawal', 'IRR', trx),
         this.ledger.getCompanyAccountId('customer_funds_bank', 'IRR', trx),
       ]);
+      // P5-1: after net customer selling the money owed may still sit in the operating account.
+      // Refuse cleanly (the withdrawal keeps its state) until finance records a top-up transfer.
+      const bankBalance = await this.ledger.lockBalance(bankId, trx);
+      if (bankBalance < w.amount_irr) {
+        return refusal(
+          409,
+          ErrorCode.SEGREGATION_TOPUP_REQUIRED,
+          `The customer-funds account is ${(w.amount_irr - bankBalance).toString()} IRR short for this payout; record a top-up transfer first`,
+        );
+      }
       const journal = await this.ledger.postJournal(
         {
           idempotencyKey: uuidv7(),

@@ -458,7 +458,7 @@ describe.skipIf(ctx === null)('platform HTTP (identity, approvals, settings, aud
       const bank = await ledger.getCompanyAccountId('customer_funds_bank', 'IRR');
       const original = await ledger.postJournal({
         idempotencyKey: uuidv7(),
-        type: 'TEST_DEPOSIT',
+        type: 'DEPOSIT', // the customer-funds guard (P5-1) allows only real deposit-shaped types
         actor: { type: 'system' },
         lines: [
           { accountId: bank, unit: 'IRR', side: 'debit', amount: 777n },

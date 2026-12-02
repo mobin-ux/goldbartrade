@@ -173,7 +173,7 @@ export class TradingFixture {
     ]);
     await this.ledger.postJournal({
       idempotencyKey: uuidv7(),
-      type: 'TEST_FUND_IRR',
+      type: 'DEPOSIT', // the customer-funds guard (P5-1) allows only real deposit-shaped types
       actor: { type: 'system' },
       lines: [
         { accountId: bank, unit: 'IRR', side: 'debit', amount },
