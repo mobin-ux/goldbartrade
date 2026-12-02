@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import pg from 'pg';
 
 export const DEFAULT_DATABASE_URL = 'postgres://sharghi:sharghi@localhost:5432/sharghi';
@@ -23,12 +24,26 @@ export function resolveDatabaseUrl(env: NodeJS.ProcessEnv = process.env): string
   return env['DATABASE_URL'] ?? DEFAULT_DATABASE_URL;
 }
 
+const poolLogger = new Logger('Database');
+
+/**
+ * An idle client can be killed by the server at any time (restart, failover, admin terminate,
+ * `DROP DATABASE … WITH (FORCE)` in tests). node-postgres re-emits that on the pool, and an
+ * unhandled `'error'` event crashes the process. The pool has already discarded the client; a
+ * later query just opens a new connection. Logged with the SQLSTATE and message only.
+ */
+export function logIdleClientError(err: Error & { code?: string }): void {
+  poolLogger.warn(`idle database client closed by the server (${err.code ?? 'no code'}): ${err.message}`);
+}
+
 export function createPool(options: PoolOptions = {}): pg.Pool {
-  return new pg.Pool({
+  const pool = new pg.Pool({
     connectionString: options.connectionString ?? resolveDatabaseUrl(),
     max: options.max ?? 10,
     types: createTypeOverrides(),
   });
+  pool.on('error', logIdleClientError);
+  return pool;
 }
 
 /** True when a TCP connection to the database can be opened and answers `SELECT 1`. */
