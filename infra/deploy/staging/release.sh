@@ -43,9 +43,10 @@ log "installing dependencies"
 capped pnpm install --frozen-lockfile --store-dir "$BASE/shared/pnpm-store" --reporter=append-only
 
 log "building packages, API and worker"
-for pkg in @sharghi/design-tokens @sharghi/i18n @sharghi/money @sharghi/contracts @sharghi/ui @sharghi/api @sharghi/worker; do
-  capped pnpm --filter "$pkg" build
-done
+# turbo derives the order from the package graph (worker → api → contracts, money, testing, …),
+# one task at a time, plus every package the two front ends depend on.
+capped -E TURBO_TELEMETRY_DISABLED=1 pnpm exec turbo run build --concurrency=1 --no-daemon \
+  --filter='@sharghi/worker...' --filter='@sharghi/customer-pwa^...' --filter='@sharghi/admin^...'
 log "building the customer PWA and the admin panel"
 capped -E VITE_API_URL="$CUSTOMER_URL/api" pnpm --filter @sharghi/customer-pwa build
 capped -E VITE_API_URL="$ADMIN_URL/api" pnpm --filter @sharghi/admin build
