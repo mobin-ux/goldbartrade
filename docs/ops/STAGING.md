@@ -8,7 +8,7 @@ Both are behind an nginx password and are not indexed.
 
 | Port | In staging | Consequence |
 |---|---|---|
-| SMS | not sent | customer OTP login codes never arrive |
+| SMS | not sent; kept in the **test SMS inbox** | the General Manager reads customer login codes in the admin panel (پیامک‌های آزمایشی, `/staging/sms`) for 15 minutes; every view is audited. Enabled by `DEPLOY_ENV=staging` + `SMS_ADAPTER=staging-inbox`; any other environment refuses to start with it |
 | Price feed | fake prices | quotes are not market prices |
 | Identity / card-IBAN inquiry | fake answers | KYC and card-owner checks prove nothing |
 | Object storage | in memory | uploaded receipts and KYC images are lost on restart |

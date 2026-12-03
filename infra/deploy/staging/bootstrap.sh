@@ -85,6 +85,9 @@ SQL
   install -m 0640 -o root -g sharghitrade /dev/null "$ETC/env"
   cat >"$ETC/env" <<ENV
 NODE_ENV=production
+DEPLOY_ENV=staging
+# staging only: one-time codes are kept for the GM to read instead of being sent (refused unless DEPLOY_ENV=staging)
+SMS_ADAPTER=staging-inbox
 HOST=127.0.0.1
 PORT=3400
 TRUST_PROXY=127.0.0.1

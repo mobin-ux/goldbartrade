@@ -49,7 +49,8 @@ capped -E TURBO_TELEMETRY_DISABLED=1 pnpm exec turbo run build --concurrency=1 -
   --filter='@sharghi/worker...' --filter='@sharghi/customer-pwa^...' --filter='@sharghi/admin^...'
 log "building the customer PWA and the admin panel"
 capped -E VITE_API_URL="$CUSTOMER_URL/api" pnpm --filter @sharghi/customer-pwa build
-capped -E VITE_API_URL="$ADMIN_URL/api" pnpm --filter @sharghi/admin build
+# VITE_STAGING=1 links the staging-only tools (test SMS inbox) in the admin navigation
+capped -E VITE_API_URL="$ADMIN_URL/api" -E VITE_STAGING=1 pnpm --filter @sharghi/admin build
 
 log "running unit tests (database suites run in CI)"
 capped pnpm -r --workspace-concurrency=1 test
