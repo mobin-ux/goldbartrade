@@ -17,11 +17,14 @@ import {
   SMS_PORT,
   SUPERVISORY_PORT,
 } from './ports.js';
+import { STAGING_SMS_INBOX, StagingSmsInbox, stagingSmsInboxEnabled } from './staging-sms-inbox.js';
 
 @Global()
 @Module({
   providers: [
-    { provide: SMS_PORT, useClass: FakeSmsAdapter },
+    // Staging only (DEPLOY_ENV=staging + SMS_ADAPTER=staging-inbox); null everywhere else.
+    { provide: STAGING_SMS_INBOX, useFactory: (): StagingSmsInbox | null => (stagingSmsInboxEnabled(process.env) ? new StagingSmsInbox() : null) },
+    { provide: SMS_PORT, useFactory: (inbox: StagingSmsInbox | null) => inbox ?? new FakeSmsAdapter(), inject: [STAGING_SMS_INBOX] },
     { provide: PRICE_FEED_PORT, useClass: FakePriceFeedAdapter },
     { provide: IDENTITY_INQUIRY_PORT, useClass: FakeIdentityInquiryAdapter },
     { provide: OBJECT_STORAGE_PORT, useClass: FakeObjectStorageAdapter },
@@ -30,6 +33,7 @@ import {
     { provide: SUPERVISORY_PORT, useClass: FakeSupervisoryAdapter },
   ],
   exports: [
+    STAGING_SMS_INBOX,
     SMS_PORT,
     PRICE_FEED_PORT,
     IDENTITY_INQUIRY_PORT,

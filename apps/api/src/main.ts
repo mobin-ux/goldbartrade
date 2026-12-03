@@ -2,11 +2,15 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from './app.module.js';
+import { listenAddress, trustedProxies } from './server-config.js';
 
 async function bootstrap(): Promise<void> {
+  const proxies = trustedProxies(process.env);
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
-    new FastifyAdapter({ logger: true }),
+    // Behind a reverse proxy the client IP (audit trail, staff IP allowlist) comes from
+    // X-Forwarded-For, but only when the hop is one of the configured proxies.
+    new FastifyAdapter({ logger: true, ...(proxies ? { trustProxy: proxies } : {}) }),
   );
 
   app.enableCors({
@@ -18,8 +22,7 @@ async function bootstrap(): Promise<void> {
     methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'],
   });
 
-  const port = Number(process.env['PORT'] ?? 3001);
-  await app.listen({ port, host: '0.0.0.0' });
+  await app.listen(listenAddress(process.env));
 }
 
 void bootstrap();

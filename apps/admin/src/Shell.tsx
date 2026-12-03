@@ -2,9 +2,10 @@ import { newIdempotencyKey } from '@sharghi/contracts';
 import { t } from '@sharghi/i18n';
 import { Button, IconButton, Icons } from '@sharghi/ui';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { staffApi } from './api.js';
 import { HealthStrip } from './HealthStrip.js';
+import { STAGING_TOOLS } from './pages/staging-sms.js';
 
 export const NAV_GROUPS = [
   { id: 'dashboard', to: '/', label: t('admin.dashboard'), icon: <Icons.Home /> },
@@ -21,6 +22,11 @@ export const NAV_GROUPS = [
   { id: 'kyc', to: '/kyc', label: t('admin.kyc'), icon: <Icons.Check /> },
   { id: 'settings', to: '/settings', label: t('admin.settings'), icon: <Icons.Bell /> },
 ] as const;
+
+/** Staging builds (VITE_STAGING=1) also link the test SMS inbox; production builds never do. */
+const NAV_ITEMS: ReadonlyArray<{ id: string; to: (typeof NAV_GROUPS)[number]['to'] | '/staging/sms'; label: string; icon: ReactNode }> = STAGING_TOOLS
+  ? [...NAV_GROUPS, { id: 'staging-sms', to: '/staging/sms', label: t('admin.stagingSms'), icon: <Icons.Bell /> }]
+  : NAV_GROUPS;
 
 export function Shell() {
   const [open, setOpen] = useState(false);
@@ -62,7 +68,7 @@ export function Shell() {
       <div className="admin__body">
         <nav className="admin__sidebar" aria-label={t('app.name')}>
           <ul className="admin__nav">
-            {NAV_GROUPS.map((item) => {
+            {NAV_ITEMS.map((item) => {
               const active = item.to === '/' ? pathname === '/' : pathname.startsWith(item.to);
               return (
                 <li key={item.id}>

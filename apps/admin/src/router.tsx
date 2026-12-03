@@ -17,6 +17,7 @@ import { StaffLoginPage } from './pages/login.js';
 import { MarketPage } from './pages/market.js';
 import { OrderDetailPage, OrdersPage } from './pages/orders.js';
 import { PricingPage } from './pages/pricing.js';
+import { StagingSmsPage } from './pages/staging-sms.js';
 import { TreasuryPage } from './pages/treasury.js';
 import { WithdrawalsPage } from './pages/withdrawals.js';
 import { Shell } from './Shell.js';
@@ -51,6 +52,8 @@ const routeTree = rootRoute.addChildren([
   page('/kyc', KycReviewPage),
   page('/customers', CustomersPage),
   page('/customers/$id', CustomerDetailPage),
+  // staging only: the API answers 404 elsewhere and the page says so
+  page('/staging/sms', StagingSmsPage),
 ]);
 
 export function createAppRouter(history?: RouterHistory) {
