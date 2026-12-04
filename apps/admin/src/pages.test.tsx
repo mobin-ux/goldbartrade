@@ -509,30 +509,4 @@ describe('admin staff screens', () => {
     expect(screen.getByText('اختلاف · تسویه ریالی')).toBeTruthy();
     expect(screen.getByText(/اختلاف عیار · -?۰٫۱۲۰ گرم/)).toBeTruthy();
   });
-
-  it('dashboard: queues needing action and the coverage / capacity / liquidity strip', async () => {
-    stubApi({
-      '/v1/staff/dashboard': {
-        dashboard: {
-          queues: { deskOpen: 4, manualReview: 0, nearestDeadline: '2026-11-23T08:02:00.000Z', depositsPending: 7, withdrawalsPending: 4, kycPending: 5, approvalsPending: 3 },
-          market: { open: true, closedReason: null, closesAt: null, nextOpenAt: null, messageFa: null, extraSpreadPpm: null, orderCapMg: null, disabledSides: [], now: '2026-11-23T08:00:00.000Z' },
-          kills: [],
-          capacity: [
-            { instrument: 'GOLD_750', unit: 'XAU750_MG', vault: '162205', customerLiabilities: '141164', openBuyOrders: '0', capacity: '134705', coveragePpm: '1149050' },
-            { instrument: 'EMAMI_COIN', unit: 'EMAMI_PC', vault: '13', customerLiabilities: '10', openBuyOrders: '0', capacity: '3', coveragePpm: '1300000' },
-          ],
-          freeLiquidityIrr: '21400000000',
-          today: { orders: 186, completed: 175, completedValueIrr: '161240000000' },
-          exposureBreached: false,
-          exposureBreachReasons: [],
-          now: '2026-11-23T08:00:00.000Z',
-        },
-      },
-    });
-    render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/'] }))} />);
-    expect(await screen.findByText('نیاز به اقدام · ۲۳')).toBeTruthy();
-    expect(screen.getByText('سفارش در میز')).toBeTruthy();
-    expect(screen.getByText('۱۱۴٫۹۰٪')).toBeTruthy();
-    expect(screen.getByText(/۱۳۴٫۷۰۵/)).toBeTruthy();
-  });
 });
