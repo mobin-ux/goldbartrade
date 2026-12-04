@@ -202,10 +202,7 @@ export class FakeObjectStorageAdapter implements ObjectStoragePort {
     this.objects.set(key, { bytes, contentType });
   }
 
-  async signedGetUrl(key: string, _ttlSeconds: number): Promise<string> {
-    if (!this.objects.has(key)) {
-      throw new Error(`Object not found: ${key}`);
-    }
-    return `https://storage.local/fake/${encodeURIComponent(key)}?sig=fake`;
+  async getObject(key: string): Promise<Uint8Array | null> {
+    return this.objects.get(key)?.bytes ?? null;
   }
 }

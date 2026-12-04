@@ -60,9 +60,20 @@ export interface BankStatementImportPort {
   parse(content: string): StatementLine[];
 }
 
+/**
+ * Private files (KYC documents, deposit receipts, generated reports). Keys are relative paths of
+ * letters, digits, `-`, `_`, `.` and `/`. Files are read back through the API (authorised and
+ * audited there), never handed out as public links.
+ */
 export interface ObjectStoragePort {
   putObject(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
-  signedGetUrl(key: string, ttlSeconds: number): Promise<string>;
+  /** The stored bytes, or null when no object has that key. */
+  getObject(key: string): Promise<Uint8Array | null>;
+}
+
+/** A storage key: no leading slash, no `..`, no backslash, nothing outside the safe set. */
+export function isSafeObjectKey(key: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9._/-]{0,511}$/.test(key) && !key.split('/').some((part) => part === '' || part === '.' || part === '..');
 }
 
 /** A trade about to settle, as sent to the supervisory system (ids and figures only, no PII). */

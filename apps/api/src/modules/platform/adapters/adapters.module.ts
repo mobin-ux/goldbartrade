@@ -16,7 +16,9 @@ import {
   PRICE_FEED_PORT,
   SMS_PORT,
   SUPERVISORY_PORT,
+  type ObjectStoragePort,
 } from './ports.js';
+import { LocalDiskObjectStorage, objectStorageDir } from './local-disk-storage.js';
 import { STAGING_SMS_INBOX, StagingSmsInbox, stagingSmsInboxEnabled } from './staging-sms-inbox.js';
 
 @Global()
@@ -27,7 +29,14 @@ import { STAGING_SMS_INBOX, StagingSmsInbox, stagingSmsInboxEnabled } from './st
     { provide: SMS_PORT, useFactory: (inbox: StagingSmsInbox | null) => inbox ?? new FakeSmsAdapter(), inject: [STAGING_SMS_INBOX] },
     { provide: PRICE_FEED_PORT, useClass: FakePriceFeedAdapter },
     { provide: IDENTITY_INQUIRY_PORT, useClass: FakeIdentityInquiryAdapter },
-    { provide: OBJECT_STORAGE_PORT, useClass: FakeObjectStorageAdapter },
+    // P5-32: a folder shared by the API and the worker when OBJECT_STORAGE_DIR is set; memory otherwise
+    {
+      provide: OBJECT_STORAGE_PORT,
+      useFactory: (): ObjectStoragePort => {
+        const dir = objectStorageDir(process.env);
+        return dir ? new LocalDiskObjectStorage(dir) : new FakeObjectStorageAdapter();
+      },
+    },
     { provide: CARD_IBAN_INQUIRY_PORT, useClass: FakeCardIbanInquiryAdapter },
     { provide: BANK_STATEMENT_IMPORT_PORT, useClass: FakeBankStatementImportAdapter },
     { provide: SUPERVISORY_PORT, useClass: FakeSupervisoryAdapter },

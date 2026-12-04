@@ -1,10 +1,11 @@
-import type { ReportCustomerGrowthView, ReportRejectionsView, ReportTopCustomersView, ReportVolumeView } from '@sharghi/contracts';
-import { formatGramsFromMg, formatPpmPercent, formatToman, formatTomanFromRial, t, tDynamic } from '@sharghi/i18n';
-import { SegmentedControl } from '@sharghi/ui';
+import type { ReadyReportsView, ReportCustomerGrowthView, ReportKind, ReportRejectionsView, ReportRunView, ReportTopCustomersView, ReportVolumeView } from '@sharghi/contracts';
+import { formatGramsFromMg, formatPpmPercent, formatTehranJalali, formatToman, formatTomanFromRial, t, tDynamic } from '@sharghi/i18n';
+import { Alert, Button, Icons, SegmentedControl } from '@sharghi/ui';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
-import { useStaffQuery } from '../api.js';
+import { useStaffAction, useStaffQuery } from '../api.js';
 import { AdminPage, LoadError, TableSkeleton } from './common.js';
+import { saveCsv } from './csv.js';
 import { addDays, jalali, jalaliMonthStart, jalaliYearStart, tehranToday, weekStart } from './jalali.js';
 
 const KEY = ['staff-reports'] as const;
@@ -89,6 +90,7 @@ export function ReportsPage() {
         </div>
         <div className="admin__stack reports__column">
           <GrowthCard qs={qs} />
+          <ReadyReportsCard today={today} />
         </div>
       </div>
     </AdminPage>
@@ -327,5 +329,100 @@ function GrowthChart({ days }: { days: ReportCustomerGrowthView['days'] }) {
         </div>
       </div>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Ready reports (slice 6b, P5-32)
+// ---------------------------------------------------------------------------
+
+/** The period a download covers now: today, this Iranian week or this Jalali month so far. */
+export function currentReportPeriod(kind: ReportKind, today: string): { from: string; to: string } {
+  if (kind === 'STAFF_ACTIVITY') return { from: weekStart(today), to: today };
+  if (kind === 'FEES') return { from: jalaliMonthStart(today), to: today };
+  return { from: today, to: today };
+}
+
+const READY_ORDER: ReadonlyArray<ReportKind | 'PHYSICAL_DELIVERY'> = ['DAILY_TRADES', 'FEES', 'INVENTORY_COVERAGE', 'DEPOSITS_WITHDRAWALS', 'PHYSICAL_DELIVERY', 'STAFF_ACTIVITY'];
+
+function ReadyReportsCard({ today }: { today: string }) {
+  const q = useStaffQuery<{ ready: ReadyReportsView }>([...KEY, 'ready'], '/v1/staff/reports/ready');
+  const action = useStaffAction([...KEY, 'ready']);
+  const [busyKind, setBusyKind] = useState<ReportKind | null>(null);
+  const [status, setStatus] = useState<'made' | 'failed' | null>(null);
+
+  /** The current period's file if one exists; otherwise one is made now (as in the design: "report made"). */
+  async function download(kind: ReportKind): Promise<void> {
+    setBusyKind(kind);
+    setStatus(null);
+    try {
+      const period = currentReportPeriod(kind, today);
+      const latest = q.data?.ready.find((r) => r.kind === kind)?.latest ?? null;
+      let run: ReportRunView | null = latest && latest.period.from === period.from && latest.period.to === period.to ? latest : null;
+      let made = false;
+      if (!run) {
+        const res = await action.run(`/v1/staff/reports/${kind}/export`, period);
+        if (!res) {
+          setStatus('failed');
+          return;
+        }
+        run = res['run'] as ReportRunView;
+        made = true;
+      }
+      await saveCsv(`/v1/staff/reports/runs/${run.id}/download`, `${kind.toLowerCase()}-${run.period.from}-${run.period.to}.csv`);
+      setStatus(made ? 'made' : null);
+    } catch {
+      setStatus('failed');
+    } finally {
+      setBusyKind(null);
+    }
+  }
+
+  return (
+    <section className="admin__panel" aria-labelledby="reports-ready">
+      <div className="reconcile__card-head">
+        <h2 id="reports-ready" className="sg-t-body-strong">{t('admin.reports.ready')}</h2>
+      </div>
+      {q.isPending ? (
+        <TableSkeleton />
+      ) : q.isError ? (
+        <LoadError />
+      ) : (
+        <ul className="reports__files">
+          {READY_ORDER.map((kind) => {
+            const name = tDynamic(`admin.reports.file.${kind}`);
+            const latest = kind === 'PHYSICAL_DELIVERY' ? null : (q.data.ready.find((r) => r.kind === kind)?.latest ?? null);
+            return (
+              <li key={kind} className="reports__file">
+                <span className="reports__file-text">
+                  <span className="sg-t-body-strong">{name}</span>
+                  <span className="sg-t-caption admin__muted">{tDynamic(`admin.reports.schedule.${kind}`)}</span>
+                  {latest ? <span className="sg-t-caption admin__muted">{`${t('admin.reports.lastMade')} ${formatTehranJalali(new Date(latest.createdAt), 'd MMMM HH:mm')}`}</span> : null}
+                </span>
+                {kind === 'PHYSICAL_DELIVERY' ? (
+                  <span className="sg-t-caption admin__muted">{t('admin.reports.phase6')}</span>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`${t('admin.reports.download')} ${name}`}
+                    loading={busyKind === kind}
+                    isDisabled={busyKind !== null}
+                    onPress={() => void download(kind)}
+                  >
+                    <Icons.ArrowDown />
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {status === 'made' ? (
+        <p role="status" className="sg-t-caption">{t('admin.reports.made')}</p>
+      ) : status === 'failed' ? (
+        <Alert tone="danger" title={action.error ?? t('common.error')} />
+      ) : null}
+    </section>
   );
 }

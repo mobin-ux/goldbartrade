@@ -1,10 +1,10 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App.js';
 import { createAppRouter } from '../router.js';
 import { jalaliYearStart, weekStart } from './jalali.js';
-import { axisTop, bucketVolume, reportRange } from './reports.js';
+import { axisTop, bucketVolume, currentReportPeriod, reportRange } from './reports.js';
 
 const ID = (n: number) => `0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f${n.toString().padStart(4, '0')}`;
 const period = { from: '2026-11-11', to: '2026-11-24' };
@@ -14,6 +14,10 @@ const volumeDays = [
   { date: '2026-11-21', buyMg: '310000', sellMg: '204000' },
   { date: '2026-11-22', buyMg: '0', sellMg: '0' },
 ];
+
+function run(kind: string, p: { from: string; to: string }, id = ID(7)) {
+  return { id, kind, period: p, trigger: 'SCHEDULE', requestedByName: null, rowCount: 3, sizeBytes: 120, sha256: 'a'.repeat(64), createdAt: '2026-11-24T20:00:00.000Z' };
+}
 
 function routes(overrides: Record<string, unknown> = {}) {
   return {
@@ -44,20 +48,29 @@ function routes(overrides: Record<string, unknown> = {}) {
     '/v1/staff/reports/customer-growth': {
       customerGrowth: { period, days: [{ date: '2026-11-23', total: 4702 }, { date: '2026-11-24', total: 4812 }] },
     },
+    '/v1/staff/reports/ready': {
+      ready: [
+        { kind: 'DAILY_TRADES', latest: null },
+        { kind: 'FEES', latest: run('FEES', { from: '1999-01-01', to: '1999-01-31' }) },
+        { kind: 'INVENTORY_COVERAGE', latest: null },
+        { kind: 'DEPOSITS_WITHDRAWALS', latest: null },
+        { kind: 'STAFF_ACTIVITY', latest: null },
+      ],
+    },
     ...overrides,
   };
 }
 
 function stubApi(r: Record<string, unknown>, failing?: string) {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (url: string) => {
+  const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
       const path = new URL(url).pathname;
+      if (path.endsWith('/download')) return new Response('order_code');
       if (path === failing) return Response.json({ code: 'NOT_FOUND', message: 'x' }, { status: 404 });
       if (path in r) return Response.json(r[path]);
       return Response.json({ status: 'ok', service: 'api', version: '0', time: new Date().toISOString() });
-    }),
-  );
+    });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
 }
 
 describe('AdminReports', () => {
@@ -118,5 +131,43 @@ describe('AdminReports', () => {
     expect(await screen.findByText('در این بازه معامله طلایی تکمیل نشده است.')).toBeTruthy();
     expect(await screen.findByText('این ماه معامله‌ای تکمیل نشده است.')).toBeTruthy();
     expect(await screen.findByText('خطا در دریافت اطلاعات. دوباره تلاش کنید.')).toBeTruthy();
+  });
+
+  it('downloads the current file, or makes one now when there is none', async () => {
+    expect(currentReportPeriod('DAILY_TRADES', '2026-11-24')).toEqual({ from: '2026-11-24', to: '2026-11-24' });
+    expect(currentReportPeriod('STAFF_ACTIVITY', '2026-11-24')).toEqual({ from: '2026-11-21', to: '2026-11-24' });
+    expect(currentReportPeriod('FEES', '2026-11-24')).toEqual({ from: '2026-11-22', to: '2026-11-24' });
+
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:report'), revokeObjectURL: vi.fn() }));
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran' }).format(new Date());
+    const fetchMock = stubApi(
+      routes({
+        '/v1/staff/reports/ready': {
+          ready: [
+            { kind: 'DAILY_TRADES', latest: run('DAILY_TRADES', { from: today, to: today }, ID(8)) },
+            { kind: 'FEES', latest: null },
+            { kind: 'INVENTORY_COVERAGE', latest: null },
+            { kind: 'DEPOSITS_WITHDRAWALS', latest: null },
+            { kind: 'STAFF_ACTIVITY', latest: null },
+          ],
+        },
+        '/v1/staff/reports/DEPOSITS_WITHDRAWALS/export': { run: run('DEPOSITS_WITHDRAWALS', { from: today, to: today }, ID(9)) },
+      }),
+    );
+    render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/reports'] }))} />);
+    expect(await screen.findByText('گزارش‌های آماده')).toBeTruthy();
+    expect(await screen.findByText('از فاز ۶')).toBeTruthy();
+    const paths = () => fetchMock.mock.calls.map(([url, init]) => `${init?.method ?? 'GET'} ${new URL(url).pathname}`);
+
+    // today's trades already exist: downloaded as they are, nothing made
+    fireEvent.click(await screen.findByRole('button', { name: 'دانلود گزارش روزانه معاملات' }));
+    await waitFor(() => expect(paths()).toContain(`GET /v1/staff/reports/runs/${ID(8)}/download`));
+    expect(paths().some((p) => p.startsWith('POST'))).toBe(false);
+
+    // none for deposits and withdrawals today: made, then downloaded
+    fireEvent.click(screen.getByRole('button', { name: 'دانلود واریز و برداشت' }));
+    expect(await screen.findByText('گزارش ساخته شد')).toBeTruthy();
+    expect(paths()).toContain('POST /v1/staff/reports/DEPOSITS_WITHDRAWALS/export');
+    expect(paths()).toContain(`GET /v1/staff/reports/runs/${ID(9)}/download`);
   });
 });

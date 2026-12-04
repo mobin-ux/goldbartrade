@@ -23,6 +23,8 @@ Nice=10
 
 NoNewPrivileges=true
 ProtectSystem=strict
+# P5-32: the only writable folder, shared with the other service (report files, uploads)
+ReadWritePaths=/opt/sharghi-trade/shared/objects
 ProtectHome=true
 PrivateTmp=true
 PrivateDevices=true

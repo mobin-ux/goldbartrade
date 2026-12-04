@@ -7,16 +7,12 @@ import type { Db } from '../../../../db/kysely.js';
 import { KYSELY } from '../../../../db/tokens.js';
 import type { LedgerUnit } from '../../../../db/types.js';
 import { AuditService } from '../../../platform/audit/audit.service.js';
+import { toCsv } from '../domain/csv.js';
 import { financeTotals, quoteUnitOf, type CompletedOrder, type HedgeTrade } from '../domain/finance.js';
 import { replayWac, type MetalUnit, type WacEvent } from '../domain/wac.js';
 
 type ExpenseGroup = (typeof FINANCE_EXPENSE_GROUPS)[number];
 
-/** Byte order mark: Excel reads the CSV as UTF-8 (Persian) only with it. */
-const BOM = String.fromCharCode(0xfeff);
-
-/** One CSV cell: quoted when it holds a comma, quote or line break. */
-const csvCell = (v: string): string => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
 /**
  * Finance read model (P5-11, P5-28): income, expenses and gold figures of a period, read from the
@@ -158,11 +154,10 @@ export class FinanceService {
       ip: meta.ip,
       userAgent: meta.userAgent,
     });
-    const header = 'journal_number,posted_at_tehran,journal_type,causation_type,causation_id,account_owner,account_kind,unit,debit,credit';
-    const lines = rows.map((r) =>
-      [r.human_number, r.posted_at, r.type, r.causation_type ?? '', r.causation_id ?? '', r.owner_type, r.kind, r.unit, r.debit, r.credit].map(csvCell).join(','),
+    return toCsv(
+      ['journal_number', 'posted_at_tehran', 'journal_type', 'causation_type', 'causation_id', 'account_owner', 'account_kind', 'unit', 'debit', 'credit'],
+      rows.map((r) => [r.human_number, r.posted_at, r.type, r.causation_type ?? '', r.causation_id ?? '', r.owner_type, r.kind, r.unit, r.debit, r.credit]),
     );
-    return `${BOM}${[header, ...lines].join('\r\n')}\r\n`;
   }
 
   /** Latest journals, newest first (AdminFinance «آخرین اسناد»); names staff, never customers. */

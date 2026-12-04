@@ -1,12 +1,14 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { PgBoss } from 'pg-boss';
 import { resolveDatabaseUrl } from '../db/pool.js';
+import { ReportRunsService } from '../modules/control/accounting-reporting/application/report-runs.service.js';
 import { ReconciliationRunService } from '../modules/control/reconciliation/application/reconciliation-run.service.js';
 import { LedgerVerificationService } from '../modules/money-core/ledger/application/ledger-verification.service.js';
 import { SettingsService } from '../modules/platform/settings/settings.service.js';
 
 export const LEDGER_VERIFY_QUEUE = 'ledger-verify';
 export const RECONCILE_QUEUE = 'reconcile';
+export const REPORTS_QUEUE = 'reports';
 export const JOBS_TIMEZONE = 'Asia/Tehran';
 
 /**
@@ -25,6 +27,7 @@ export class WorkerJobsService implements OnApplicationBootstrap, OnModuleDestro
   constructor(
     @Inject(LedgerVerificationService) private readonly ledgerChecks: LedgerVerificationService,
     @Inject(ReconciliationRunService) private readonly reconciliation: ReconciliationRunService,
+    @Inject(ReportRunsService) private readonly reports: ReportRunsService,
     @Inject(SettingsService) private readonly settings: SettingsService,
   ) {}
 
@@ -63,6 +66,18 @@ export class WorkerJobsService implements OnApplicationBootstrap, OnModuleDestro
       }
     });
     this.logger.log(`pg-boss jobs: ${RECONCILE_QUEUE} scheduled at "${reconcileCron}" ${JOBS_TIMEZONE}`);
+
+    // P5-32: the nightly report files (today's trades, deposits and withdrawals, inventory; weekly and monthly ones on their last day)
+    const reportsCron = await this.cron('jobs.reports_cron');
+    if ((await boss.getQueue(REPORTS_QUEUE)) === null) await boss.createQueue(REPORTS_QUEUE);
+    await boss.schedule(REPORTS_QUEUE, reportsCron, null, { tz: JOBS_TIMEZONE });
+    await boss.work(REPORTS_QUEUE, async (jobs) => {
+      for (const _job of jobs) {
+        const result = await this.reports.runScheduled();
+        this.logger.log(`reports: made ${result.made.join(', ') || 'none'}; already made ${result.skipped.join(', ') || 'none'}`);
+      }
+    });
+    this.logger.log(`pg-boss jobs: ${REPORTS_QUEUE} scheduled at "${reportsCron}" ${JOBS_TIMEZONE}`);
   }
 
   async onModuleDestroy(): Promise<void> {
@@ -76,7 +91,7 @@ export class WorkerJobsService implements OnApplicationBootstrap, OnModuleDestro
     return this.boss;
   }
 
-  private async cron(key: 'jobs.ledger_verify_cron' | 'jobs.reconcile_cron'): Promise<string> {
+  private async cron(key: 'jobs.ledger_verify_cron' | 'jobs.reconcile_cron' | 'jobs.reports_cron'): Promise<string> {
     const setting = await this.settings.getEffective(key);
     const value = setting?.value;
     if (typeof value !== 'string' || value.trim().split(/\s+/).length !== 5) {

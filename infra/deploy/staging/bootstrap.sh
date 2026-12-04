@@ -35,7 +35,7 @@ if ! id sharghitrade >/dev/null 2>&1; then
   log "created user sharghitrade"
 fi
 install -d -m 0755 -o root -g root "$BASE" "$WWW" "$WWW/releases"
-install -d -m 0750 -o sharghitrade -g sharghitrade "$BASE/home" "$BASE/shared" "$BASE/shared/pnpm-store"
+install -d -m 0750 -o sharghitrade -g sharghitrade "$BASE/home" "$BASE/shared" "$BASE/shared/pnpm-store" "$BASE/shared/objects"
 install -d -m 0755 -o sharghitrade -g sharghitrade "$BASE/releases"
 install -d -m 0700 -o root -g root "$BASE/incoming"
 install -d -m 0750 -o root -g sharghitrade "$ETC"
@@ -105,6 +105,9 @@ fi
 # pg-boss runs `CREATE SCHEMA IF NOT EXISTS pgboss` on every start, and PostgreSQL checks the
 # database-level CREATE right before the existence test. Scoped to this database only.
 psql_su -c "GRANT CREATE ON DATABASE sharghi_trade TO sharghi_app"
+# P5-32: files (reports, uploads) live in one folder shared by the API and the worker. Added once,
+# so an existing env file gets it on the next bootstrap; nothing else in it changes.
+grep -q '^OBJECT_STORAGE_DIR=' "$ETC/env" || echo "OBJECT_STORAGE_DIR=$BASE/shared/objects" >>"$ETC/env"
 
 # --- nginx (new files only; validated before reload) -------------------------------------------
 if [ ! -f /etc/nginx/.htpasswd-sharghi-trade ]; then

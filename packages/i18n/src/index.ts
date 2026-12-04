@@ -1301,6 +1301,26 @@ export const messages = {
   'admin.reports.growth': 'رشد مشتریان',
   'admin.reports.growthHint': 'تعداد کل حساب‌ها',
   'admin.reports.customers': 'مشتریان',
+  // Ready reports (slice 6b, P5-32)
+  'admin.reports.ready': 'گزارش‌های آماده',
+  'admin.reports.download': 'دانلود',
+  'admin.reports.made': 'گزارش ساخته شد',
+  /** PROVISIONAL */
+  'admin.reports.lastMade': 'آخرین فایل:',
+  /** PROVISIONAL */
+  'admin.reports.phase6': 'از فاز ۶',
+  'admin.reports.file.DAILY_TRADES': 'گزارش روزانه معاملات',
+  'admin.reports.file.FEES': 'کارمزد و مالیات بر ارزش افزوده',
+  'admin.reports.file.INVENTORY_COVERAGE': 'موجودی و پوشش طلا',
+  'admin.reports.file.DEPOSITS_WITHDRAWALS': 'واریز و برداشت',
+  'admin.reports.file.PHYSICAL_DELIVERY': 'تحویل فیزیکی',
+  'admin.reports.file.STAFF_ACTIVITY': 'فعالیت کارکنان',
+  'admin.reports.schedule.DAILY_TRADES': 'هر شب ۲۳:۳۰ · اکسل',
+  'admin.reports.schedule.FEES': 'ماهانه · برای حسابدار',
+  'admin.reports.schedule.INVENTORY_COVERAGE': 'روزانه · پس از شمارش',
+  'admin.reports.schedule.DEPOSITS_WITHDRAWALS': 'روزانه · با کد پیگیری بانک',
+  'admin.reports.schedule.PHYSICAL_DELIVERY': 'ماهانه',
+  'admin.reports.schedule.STAFF_ACTIVITY': 'هفتگی',
 } as const;
 
 export function t(key: MessageKey): string {
