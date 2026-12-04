@@ -1,8 +1,10 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   ErrorCode,
+  reconciliationSourceOf,
   type BusinessDayDetail,
   type BusinessDayView,
+  type MatchCandidateView,
   type ReconciliationCaseView,
   type ReconciliationRunView,
 } from '@sharghi/contracts';
@@ -46,11 +48,13 @@ export interface DayRow {
   reconciled_at: Date | null;
   close_approval_request_id: string | null;
   closed_by: string | null;
+  closed_by_name: string | null;
   closed_at: Date | null;
 }
 
 const DAY_COLUMNS = sql`business_date::text AS business_date, cutoff_from, cutoff_to, state, version, reconciled_at,
-  close_approval_request_id, closed_by, closed_at`;
+  close_approval_request_id, closed_by, closed_at,
+  (SELECT s.display_name FROM staff_users s WHERE s.id = business_days.closed_by) AS closed_by_name`;
 
 interface SnapshotRow {
   account_id: string;
@@ -96,24 +100,25 @@ export class ReconciliationRunService {
   // -------------------------------------------------------------------------
 
   async list(from: string | undefined, to: string | undefined): Promise<BusinessDayView[]> {
-    const { rows } = await sql<DayRow & { open_cases: string }>`
+    const { rows } = await sql<DayRow & { live_kinds: ReconciliationCaseKind[] | null }>`
       SELECT d.business_date::text AS business_date, d.cutoff_from, d.cutoff_to, d.state, d.version, d.reconciled_at,
              d.close_approval_request_id, d.closed_by, d.closed_at,
-             (SELECT count(*) FROM reconciliation_cases c
-               WHERE c.business_date = d.business_date AND c.state IN ('OPEN', 'CARRIED_FORWARD'))::text AS open_cases
+             (SELECT s.display_name FROM staff_users s WHERE s.id = d.closed_by) AS closed_by_name,
+             (SELECT array_agg(c.kind) FROM reconciliation_cases c
+               WHERE c.business_date = d.business_date AND c.state IN ('OPEN', 'CARRIED_FORWARD')) AS live_kinds
         FROM business_days d
        WHERE d.business_date >= COALESCE(${from ?? null}::date, (now() AT TIME ZONE 'Asia/Tehran')::date - ${CATCH_UP_DAYS}::int)
          AND d.business_date <= COALESCE(${to ?? null}::date, (now() AT TIME ZONE 'Asia/Tehran')::date)
        ORDER BY d.business_date DESC
        LIMIT 400`.execute(this.db);
-    return rows.map((r) => dayView(r, Number(r.open_cases)));
+    return rows.map((r) => dayView(r, r.live_kinds ?? []));
   }
 
   async detail(date: string, trx?: Db): Promise<BusinessDayDetail | null> {
     const db = trx ?? this.db;
     const day = await this.day(db, date, false);
     if (!day) return null;
-    const [cases, runs, snapshot, blockers] = await Promise.all([
+    const [cases, runs, snapshot, blockers, vault] = await Promise.all([
       sql<CaseRow>`
         SELECT ${CASE_COLUMNS} FROM reconciliation_cases WHERE business_date = ${date}::date
          ORDER BY created_at, id`.execute(db),
@@ -127,8 +132,9 @@ export class ReconciliationRunService {
           JOIN ledger_accounts a ON a.id = b.account_id
          WHERE b.business_date = ${date}::date AND a.unit = 'IRR'`.execute(db),
       this.dayBlockers(db, date, day.cutoff_to),
+      this.vault(db, date),
     ]);
-    const live = cases.rows.filter((c) => c.state !== 'RESOLVED').length;
+    const live = cases.rows.filter((c) => c.state !== 'RESOLVED').map((c) => c.kind);
     const s = snapshot.rows[0];
     const cf = BigInt(s?.cf ?? '0');
     const liabilities = BigInt(s?.liabilities ?? '0');
@@ -160,7 +166,47 @@ export class ReconciliationRunService {
       openLedgerFindings: blockers.ledgerFindings,
       openInventoryItems: blockers.inventoryItems,
       blocking: { ...blockers, total: blockingTotal(blockers) },
+      vault,
     };
+  }
+
+  /** Vault figures for the day: ledger at the cutoff (snapshot) and the day's latest completed count. */
+  private async vault(db: Db, date: string): Promise<BusinessDayDetail['vault']> {
+    const { rows } = await sql<{ gold: string | null; coins: string | null }>`
+      SELECT SUM(b.balance) FILTER (WHERE a.kind = 'vault_gold')::text AS gold,
+             SUM(b.balance) FILTER (WHERE a.kind = 'vault_coin')::text AS coins
+        FROM ledger_daily_balances b
+        JOIN ledger_accounts a ON a.id = b.account_id
+       WHERE b.business_date = ${date}::date AND a.owner_type = 'company'`.execute(db);
+    const count = await db
+      .selectFrom('vault_counts')
+      .select(['completed_at', 'gold_mg_counted', 'gold_mg_ledger', 'coins_counted', 'coins_ledger'])
+      .where(sql<boolean>`scheduled_for = ${date}::date`)
+      .where('state', '=', 'COMPLETED')
+      .orderBy('completed_at', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    return {
+      goldLedgerMg: rows[0]?.gold ?? null,
+      coinsLedger: rows[0]?.coins ?? null,
+      count:
+        count && count.completed_at && count.gold_mg_counted !== null && count.gold_mg_ledger !== null && count.coins_counted !== null && count.coins_ledger !== null
+          ? {
+              completedAt: count.completed_at.toISOString(),
+              goldMgCounted: count.gold_mg_counted.toString(),
+              goldMgLedger: count.gold_mg_ledger.toString(),
+              coinsCounted: count.coins_counted.toString(),
+              coinsLedger: count.coins_ledger.toString(),
+            }
+          : null,
+    };
+  }
+
+  /** Manual-match picker for a live unmatched-line case; null when the case is not one. */
+  async matchCandidates(caseId: string): Promise<MatchCandidateView[] | null> {
+    const c = await this.caseById(this.db, caseId, false);
+    if (!c || c.kind !== 'BANK_UNMATCHED_LINE' || c.state === 'RESOLVED') return null;
+    return this.statements.matchCandidates(this.db, c.ref_key);
   }
 
   /** One case of any day, for the resolution actions. */
@@ -567,7 +613,12 @@ export class ReconciliationRunService {
 
 const CASE_COLUMNS = sql`id, business_date::text AS business_date, kind, ref_key, unit, amount, state, resolution, opened_run_id,
   resolved_run_id, resolved_at, created_at, resolved_by, resolved_ref_type, resolved_ref_id, carried_until::text AS carried_until, note,
-  (state = 'CARRIED_FORWARD' AND carried_until <= (now() AT TIME ZONE 'Asia/Tehran')::date) AS overdue, version`;
+  (state = 'CARRIED_FORWARD' AND carried_until <= (now() AT TIME ZONE 'Asia/Tehran')::date) AS overdue, version,
+  CASE WHEN kind = 'BANK_UNMATCHED_LINE' THEN (SELECT r.tracking_number FROM bank_statement_rows r WHERE r.id::text = ref_key) END AS subject_tracking,
+  CASE WHEN kind = 'BANK_UNMATCHED_LINE' THEN (SELECT r.company_iban FROM bank_statement_rows r WHERE r.id::text = ref_key)
+       WHEN kind = 'BANK_STATEMENT_MISSING' THEN ref_key END AS subject_iban,
+  CASE WHEN kind = 'BANK_UNMATCHED_JOURNAL' THEN (SELECT j.type FROM ledger_journals j WHERE j.id::text = split_part(ref_key, ':', 1)) END AS subject_journal_type,
+  CASE WHEN kind LIKE 'COUNTERPARTY_%' THEN (SELECT c.name FROM counterparties c WHERE c.id::text = split_part(ref_key, ':', 1)) END AS subject_counterparty`;
 
 export interface CaseRow {
   id: string;
@@ -589,6 +640,10 @@ export interface CaseRow {
   note: string | null;
   overdue: boolean;
   version: number;
+  subject_tracking: string | null;
+  subject_iban: string | null;
+  subject_journal_type: string | null;
+  subject_counterparty: string | null;
 }
 
 export function caseView(c: CaseRow): ReconciliationCaseView {
@@ -610,19 +665,24 @@ export function caseView(c: CaseRow): ReconciliationCaseView {
     carriedUntil: c.carried_until,
     note: c.note,
     overdue: c.overdue,
+    subject: { trackingNumber: c.subject_tracking, iban: c.subject_iban, journalType: c.subject_journal_type, counterpartyName: c.subject_counterparty },
   };
 }
 
-function dayView(d: DayRow, openCases: number): BusinessDayView {
+function dayView(d: DayRow, liveKinds: readonly ReconciliationCaseKind[]): BusinessDayView {
+  const openBySource = { bank: 0, vault: 0, counterparties: 0, ledger: 0 };
+  for (const k of liveKinds) openBySource[reconciliationSourceOf(k)] += 1;
   return {
     businessDate: d.business_date,
     cutoffFrom: d.cutoff_from.toISOString(),
     cutoffTo: d.cutoff_to.toISOString(),
     state: d.state,
     reconciledAt: d.reconciled_at?.toISOString() ?? null,
-    openCases,
+    openCases: liveKinds.length,
     closeApprovalRequestId: d.close_approval_request_id,
     closedBy: d.closed_by,
+    closedByName: d.closed_by_name,
     closedAt: d.closed_at?.toISOString() ?? null,
+    openBySource,
   };
 }

@@ -5,6 +5,7 @@ import {
   type BankStatementDetail,
   type BankStatementImport,
   type BankStatementView,
+  type MatchCandidateView,
   type StatementLineView,
   type StatementUnmatchedReason,
   type UnmatchedBankJournalView,
@@ -241,6 +242,61 @@ export class BankStatementService {
     return { matched: true, journalId: outcome.candidate.journalId!, ledgerKind: statement.ledger_kind, direction: row.direction };
   }
 
+  /**
+   * Movements a person may match an unmatched line to (ADR 0011): posted, on the line's account (or
+   * naming none), moving its ledger bank account by exactly the line's amount in its direction, with
+   * that side of the journal still free, recorded within a month of the line. Nearest first.
+   */
+  async matchCandidates(db: Db, lineId: string): Promise<MatchCandidateView[] | null> {
+    const line = await db
+      .selectFrom('bank_statement_rows as r')
+      .innerJoin('bank_statements as s', 's.id', 'r.statement_id')
+      .select(['r.id', 'r.company_iban', 'r.direction', 'r.amount_irr', 'r.occurred_at', 'r.matched_journal_id', 's.ledger_kind'])
+      .where('r.id', '=', lineId)
+      .executeTakeFirst();
+    if (!line) return null;
+    if (line.matched_journal_id !== null) return [];
+    const net = line.direction === 'CREDIT' ? line.amount_irr : -line.amount_irr;
+    const { rows } = await sql<{ kind: ManualMatchKind; id: string; journal_id: string; type: string; created_at: Date }>`
+      WITH m AS (
+        SELECT 'withdrawal'::text AS kind, w.id, w.settle_journal_id AS journal_id, NULL::text AS iban
+          FROM withdrawals w WHERE w.settle_journal_id IS NOT NULL
+        UNION ALL
+        SELECT 'treasury_transfer', t.id, t.journal_id,
+               CASE WHEN ${line.ledger_kind} = 'customer_funds_bank' THEN cf.iban ELSE op.iban END
+          FROM treasury_transfers t
+          JOIN company_receiving_accounts cf ON cf.id = t.customer_funds_account_id
+          JOIN company_operating_accounts op ON op.id = t.operating_account_id
+         WHERE t.journal_id IS NOT NULL
+        UNION ALL
+        SELECT 'expense', e.id, e.journal_id, op.iban
+          FROM expenses e JOIN company_operating_accounts op ON op.id = e.operating_account_id
+        UNION ALL
+        SELECT 'capital_movement', c.id, c.journal_id, op.iban
+          FROM capital_movements c JOIN company_operating_accounts op ON op.id = c.operating_account_id
+        UNION ALL
+        SELECT 'hedge_cash_leg', l.id, l.journal_id, op.iban
+          FROM hedge_cash_legs l LEFT JOIN company_operating_accounts op ON op.id = l.operating_account_id
+         WHERE l.journal_id IS NOT NULL),
+      moved AS (
+        SELECT m.kind, m.id, m.journal_id, m.iban, j.type, j.created_at,
+               SUM(CASE WHEN e.side = 'debit' THEN e.amount ELSE -e.amount END)::bigint AS net
+          FROM m
+          JOIN ledger_journals j ON j.id = m.journal_id
+          JOIN ledger_entries e ON e.journal_id = j.id
+          JOIN ledger_accounts a ON a.id = e.account_id
+         WHERE a.owner_type = 'company' AND a.kind = ${line.ledger_kind} AND a.unit = 'IRR'
+           AND j.created_at BETWEEN ${line.occurred_at}::timestamptz - interval '31 days' AND ${line.occurred_at}::timestamptz + interval '31 days'
+         GROUP BY m.kind, m.id, m.journal_id, m.iban, j.type, j.created_at)
+      SELECT kind, id, journal_id, type, created_at FROM moved
+       WHERE net = ${net} AND (iban IS NULL OR iban = ${line.company_iban})
+         AND NOT EXISTS (SELECT 1 FROM bank_statement_rows r WHERE r.matched_journal_id = moved.journal_id AND r.direction = ${line.direction})
+       ORDER BY abs(extract(epoch FROM created_at - ${line.occurred_at}::timestamptz)), id
+       LIMIT 20`.execute(db);
+    const amount = line.amount_irr.toString();
+    return rows.map((r) => ({ kind: r.kind, id: r.id, journalId: r.journal_id, journalType: r.type, amountIrr: amount, postedAt: r.created_at.toISOString() }));
+  }
+
   /** The bank ledger kind of an unmatched statement line, or null when it is not one (anymore). */
   async unmatchedLineKind(trx: Db, lineId: string): Promise<BankLedgerKind | null> {
     const row = await trx
@@ -392,7 +448,8 @@ export class BankStatementService {
       case 'hedge_cash_leg': {
         const l = await db
           .selectFrom('hedge_cash_legs as l')
-          .innerJoin('company_operating_accounts as op', 'op.id', 'l.operating_account_id')
+          // a leg settled without a tracking number has no account: any operating account fits (P5-20 c)
+          .leftJoin('company_operating_accounts as op', 'op.id', 'l.operating_account_id')
           .select(['l.journal_id', 'op.iban'])
           .where('l.id', '=', id)
           .executeTakeFirst();

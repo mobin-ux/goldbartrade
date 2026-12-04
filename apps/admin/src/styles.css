@@ -297,3 +297,59 @@ body {
   padding: 0;
   border: 0;
 }
+
+/* AdminReconcile (Phase 5 slice 4d) */
+.reconcile__day {
+  inline-size: 200px;
+}
+
+.reconcile__head-actions {
+  align-items: center;
+}
+
+.reconcile__status {
+  font-weight: 600;
+}
+
+.reconcile__status--ok {
+  color: var(--success-fg);
+}
+
+.reconcile__status--warn {
+  color: var(--warning-fg);
+}
+
+.reconcile__cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+}
+
+.reconcile__card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.reconcile__ok {
+  color: var(--success-fg);
+}
+
+.reconcile__bad {
+  color: var(--danger-fg);
+}
+
+.reconcile__num {
+  font-variant-numeric: tabular-nums;
+}
+
+.reconcile__case {
+  white-space: normal;
+  min-inline-size: 220px;
+}
+
+.reconcile__choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
