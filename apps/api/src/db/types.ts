@@ -395,11 +395,13 @@ export interface BankStatementRowsTable {
   matched_id: string | null;
   matched_journal_id: string | null;
   matched_at: NullableTimestamp;
+  /** Phase 5 slice 4b: who matched the line by hand; NULL = matched automatically. */
+  matched_by: string | null;
 }
 
 export type StatementDirection = 'CREDIT' | 'DEBIT';
 export type BankLedgerKind = 'customer_funds_bank' | 'operating_bank';
-export type StatementMatchKind = 'deposit' | 'withdrawal' | 'treasury_transfer' | 'expense' | 'capital_movement' | 'hedge_cash_leg';
+export type StatementMatchKind = 'deposit' | 'withdrawal' | 'treasury_transfer' | 'expense' | 'capital_movement' | 'hedge_cash_leg' | 'correcting_journal';
 
 export interface BankStatementsTable {
   id: Generated<string>;
@@ -1041,6 +1043,27 @@ export interface ReconciliationCasesTable {
   version: Generated<number>;
   created_at: Generated<Date>;
   updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+  resolved_ref_type: CaseResolvedRefType | null;
+  resolved_ref_id: string | null;
+  carry_approval_request_id: string | null;
+}
+
+// Phase 5 slice 4b (migration 021): resolutions and day close
+export type CaseResolvedRefType = 'bank_statement_row' | 'correcting_journal' | 'treasury_transfer';
+export type CorrectionTemplate = 'BANK_IN_TO_SUSPENSE' | 'BANK_OUT_TO_EXPENSES' | 'BANK_OUT_FROM_SUSPENSE';
+
+export interface CorrectingJournalsTable {
+  id: Generated<string>;
+  case_id: string;
+  template: CorrectionTemplate;
+  bank_kind: BankLedgerKind;
+  bank_net_irr: bigint;
+  note: string;
+  journal_id: string;
+  approval_request_id: string;
+  requested_by: string;
+  approved_by: string;
+  created_at: Generated<Date>;
 }
 
 export interface Database {
@@ -1083,6 +1106,7 @@ export interface Database {
   ledger_daily_balances: LedgerDailyBalancesTable;
   reconciliation_runs: ReconciliationRunsTable;
   reconciliation_cases: ReconciliationCasesTable;
+  correcting_journals: CorrectingJournalsTable;
   payout_batches: PayoutBatchesTable;
   withdrawals: WithdrawalsTable;
   customer_step_up_challenges: CustomerStepUpChallengesTable;

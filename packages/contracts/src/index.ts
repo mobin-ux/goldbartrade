@@ -67,6 +67,12 @@ export const ErrorCode = {
   FREE_LIQUIDITY_INSUFFICIENT: 'FREE_LIQUIDITY_INSUFFICIENT',
   STATEMENT_PERIOD_OVERLAP: 'STATEMENT_PERIOD_OVERLAP',
   RECONCILIATION_TOO_EARLY: 'RECONCILIATION_TOO_EARLY',
+  /** Something still blocks the business day (open case, overdue carried case, ledger finding, inventory item). */
+  RECONCILIATION_BLOCKED: 'RECONCILIATION_BLOCKED',
+  /** P5-23: an earlier business day is not closed yet. */
+  EARLIER_DAY_OPEN: 'EARLIER_DAY_OPEN',
+  /** The case cannot be resolved this way (kind, state or evidence does not fit). */
+  CASE_NOT_RESOLVABLE: 'CASE_NOT_RESOLVABLE',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -161,6 +167,10 @@ export const APPROVAL_TYPES = [
   'TREASURY_TRANSFER',
   'RECORD_EXPENSE',
   'CAPITAL_MOVEMENT',
+  // Phase 5 slice 4b (P5-7, P5-8, P5-22)
+  'CORRECTING_JOURNAL',
+  'CARRY_FORWARD_CASE',
+  'CLOSE_BUSINESS_DAY',
 ] as const;
 export type ApprovalType = (typeof APPROVAL_TYPES)[number];
 
@@ -1726,7 +1736,7 @@ export type BankStatementImport = z.infer<typeof bankStatementImportSchema>;
 export const bankStatementListQuerySchema = z.object({ companyIban: ibanSchema.optional() });
 
 export const BANK_LEDGER_KINDS = ['customer_funds_bank', 'operating_bank'] as const;
-export const STATEMENT_MATCH_KINDS = ['deposit', 'withdrawal', 'treasury_transfer', 'expense', 'capital_movement', 'hedge_cash_leg'] as const;
+export const STATEMENT_MATCH_KINDS = ['deposit', 'withdrawal', 'treasury_transfer', 'expense', 'capital_movement', 'hedge_cash_leg', 'correcting_journal'] as const;
 /** Why a statement line has no matching movement yet. */
 export const STATEMENT_UNMATCHED_REASONS = [
   'NO_MOVEMENT',
@@ -1825,6 +1835,13 @@ export const reconciliationCaseViewSchema = z.object({
   resolvedRunId: uuidSchema.nullable(),
   resolvedAt: z.string().nullable(),
   createdAt: z.string(),
+  /** Slice 4b: the person who resolved it, and the evidence (a statement line, correction or transfer). */
+  resolvedBy: uuidSchema.nullable(),
+  resolvedRef: z.object({ type: z.enum(['bank_statement_row', 'correcting_journal', 'treasury_transfer']), id: uuidSchema }).nullable(),
+  carriedUntil: businessDateSchema.nullable(),
+  note: z.string().nullable(),
+  /** A carried case whose expected date has come: it blocks the close again (P5-22). */
+  overdue: z.boolean(),
 });
 export type ReconciliationCaseView = z.infer<typeof reconciliationCaseViewSchema>;
 
@@ -1848,6 +1865,9 @@ export const businessDayViewSchema = z.object({
   state: z.enum(BUSINESS_DAY_STATES),
   reconciledAt: z.string().nullable(),
   openCases: z.number().int(),
+  closeApprovalRequestId: uuidSchema.nullable(),
+  closedBy: uuidSchema.nullable(),
+  closedAt: z.string().nullable(),
 });
 export type BusinessDayView = z.infer<typeof businessDayViewSchema>;
 
@@ -1867,5 +1887,47 @@ export const businessDayDetailSchema = z.object({
   /** Blocking items kept by other modules: open ledger findings and inventory differences before the cutoff. */
   openLedgerFindings: z.number().int(),
   openInventoryItems: z.number().int(),
+  /** Everything that blocks the close now (P5-6, P5-22): OPEN cases, overdue carried cases (any day up to this one), ledger findings and inventory items. */
+  blocking: z.object({
+    openCases: z.number().int(),
+    overdueCarried: z.number().int(),
+    ledgerFindings: z.number().int(),
+    inventoryItems: z.number().int(),
+    total: z.number().int(),
+  }),
 });
 export type BusinessDayDetail = z.infer<typeof businessDayDetailSchema>;
+
+// ---------------------------------------------------------------------------
+// Phase 5 slice 4b — resolving cases and closing a day (P5-7, P5-8, P5-22…P5-25, ADR 0011)
+// ---------------------------------------------------------------------------
+
+const caseNoteSchema = z.string().trim().min(1).max(1000);
+
+/** Manual match (P5-20 b, c): the line and the movement that caused it; amounts must agree. */
+export const MANUAL_MATCH_KINDS = ['withdrawal', 'treasury_transfer', 'expense', 'capital_movement', 'hedge_cash_leg'] as const;
+export const caseMatchSchema = z.object({
+  lineId: uuidSchema,
+  movement: z.object({ kind: z.enum(MANUAL_MATCH_KINDS), id: uuidSchema }),
+});
+export type CaseMatch = z.infer<typeof caseMatchSchema>;
+
+/** P5-25: what a bank correction is booked against. The amount always comes from the case. */
+export const CORRECTION_COUNTER_ACCOUNTS = ['suspense', 'expenses'] as const;
+export const caseCorrectSchema = z.object({ counterAccount: z.enum(CORRECTION_COUNTER_ACCOUNTS), note: caseNoteSchema });
+export type CaseCorrect = z.infer<typeof caseCorrectSchema>;
+export const correctingJournalPayloadSchema = z.object({ caseId: uuidSchema, counterAccount: z.enum(CORRECTION_COUNTER_ACCOUNTS), note: caseNoteSchema });
+export type CorrectingJournalPayload = z.infer<typeof correctingJournalPayloadSchema>;
+
+/** P5-22: a bank timing item, expected by a date within `reconciliation.carry_forward_max_days`. */
+export const caseCarryForwardSchema = z.object({ expectedBy: businessDateSchema, note: caseNoteSchema });
+export type CaseCarryForward = z.infer<typeof caseCarryForwardSchema>;
+export const carryForwardPayloadSchema = z.object({ caseId: uuidSchema, expectedBy: businessDateSchema, note: caseNoteSchema });
+export type CarryForwardPayload = z.infer<typeof carryForwardPayloadSchema>;
+
+/** P5-24: a segregation case settled by an executed treasury transfer after the day's cutoff. */
+export const caseTransferSchema = z.object({ transferId: uuidSchema });
+export type CaseTransfer = z.infer<typeof caseTransferSchema>;
+
+export const closeBusinessDayPayloadSchema = z.object({ businessDate: businessDateSchema });
+export type CloseBusinessDayPayload = z.infer<typeof closeBusinessDayPayloadSchema>;

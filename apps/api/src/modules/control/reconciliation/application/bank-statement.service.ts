@@ -21,6 +21,13 @@ import type { HandlerResult } from '../../../platform/idempotency/idempotency.se
 import { checkStatement } from '../domain/bank-statement.js';
 import { matchStatementLine, statementDirectionOf, type MatchCandidate } from '../domain/statement-matching.js';
 
+/** Movements a person may link to a line by hand (deposits are confirmed by their own line, Phase 2). */
+export type ManualMatchKind = Exclude<StatementMatchKind, 'deposit' | 'correcting_journal'>;
+
+export type ManualMatchOutcome =
+  | { matched: true; journalId: string; ledgerKind: BankLedgerKind; direction: 'CREDIT' | 'DEBIT' }
+  | { matched: false; reason: StatementUnmatchedReason | 'NOT_A_STATEMENT_LINE' };
+
 type StatementRow = Selectable<BankStatementsTable>;
 type LineRow = Selectable<BankStatementRowsTable>;
 
@@ -203,6 +210,62 @@ export class BankStatementService {
     return matched;
   }
 
+  /**
+   * Manual match (ADR 0011, P5-20 b, c): links a statement line to the movement a person names, when
+   * the bank did not report our tracking number. Every other matching rule still applies: the
+   * movement is posted, on the line's account, in its direction, for exactly its amount, and the
+   * journal's side is free. Records who matched it.
+   */
+  async matchManually(trx: Db, lineId: string, movement: { kind: ManualMatchKind; id: string }, staffId: string): Promise<ManualMatchOutcome> {
+    await MATCH_LOCK.execute(trx);
+    const row = await trx.selectFrom('bank_statement_rows').selectAll().where('id', '=', lineId).forUpdate().executeTakeFirst();
+    if (!row || row.statement_id === null) return { matched: false, reason: 'NOT_A_STATEMENT_LINE' };
+    if (row.matched_journal_id !== null) return { matched: false, reason: 'ALREADY_MATCHED' };
+    const statement = await trx.selectFrom('bank_statements').select('ledger_kind').where('id', '=', row.statement_id).executeTakeFirstOrThrow();
+    const found = await this.registered(trx, movement.kind, movement.id, statement.ledger_kind);
+    if (!found) return { matched: false, reason: 'NO_MOVEMENT' };
+    const candidate: MatchCandidate = {
+      ...found,
+      bankNetIrr: found.journalId === null ? null : await this.bankNet(trx, found.journalId, statement.ledger_kind),
+      sideTaken: found.journalId === null ? false : await this.sideTaken(trx, found.journalId, row),
+    };
+    const outcome = matchStatementLine({ companyIban: row.company_iban, direction: row.direction, amountIrr: row.amount_irr }, [candidate]);
+    if (!outcome.matched) return outcome;
+    const updated = await trx
+      .updateTable('bank_statement_rows')
+      .set({ matched_kind: movement.kind, matched_id: movement.id, matched_journal_id: outcome.candidate.journalId, matched_at: sql<Date>`now()`, matched_by: staffId })
+      .where('id', '=', row.id)
+      .where('matched_journal_id', 'is', null)
+      .executeTakeFirst();
+    if (updated.numUpdatedRows !== 1n) return { matched: false, reason: 'ALREADY_MATCHED' };
+    return { matched: true, journalId: outcome.candidate.journalId!, ledgerKind: statement.ledger_kind, direction: row.direction };
+  }
+
+  /** The bank ledger kind of an unmatched statement line, or null when it is not one (anymore). */
+  async unmatchedLineKind(trx: Db, lineId: string): Promise<BankLedgerKind | null> {
+    const row = await trx
+      .selectFrom('bank_statement_rows as r')
+      .innerJoin('bank_statements as s', 's.id', 'r.statement_id')
+      .select('s.ledger_kind')
+      .where('r.id', '=', lineId)
+      .where('r.matched_journal_id', 'is', null)
+      .forUpdate()
+      .executeTakeFirst();
+    return row?.ledger_kind ?? null;
+  }
+
+  /** A corrected line is matched to the correcting journal that explains it (ADR 0011). */
+  async matchToCorrection(trx: Db, lineId: string, correction: { id: string; journalId: string }, staffId: string): Promise<void> {
+    await MATCH_LOCK.execute(trx);
+    const updated = await trx
+      .updateTable('bank_statement_rows')
+      .set({ matched_kind: 'correcting_journal', matched_id: correction.id, matched_journal_id: correction.journalId, matched_at: sql<Date>`now()`, matched_by: staffId })
+      .where('id', '=', lineId)
+      .where('matched_journal_id', 'is', null)
+      .executeTakeFirst();
+    if (updated.numUpdatedRows !== 1n) throw new ApiException(409, ErrorCode.CASE_NOT_RESOLVABLE, 'The statement line was matched in the meantime');
+  }
+
   /** Matches every unmatched line of the statement that has exactly one fitting movement; returns how many. */
   private async matchLines(trx: Db, statement: StatementRow): Promise<number> {
     await MATCH_LOCK.execute(trx);
@@ -378,6 +441,7 @@ export class BankStatementService {
           JOIN ledger_accounts a ON a.id = e.account_id
          WHERE a.owner_type = 'company' AND a.kind = ${s.ledger_kind} AND a.unit = 'IRR'
            AND j.created_at >= ${s.period_from} AND j.created_at < ${s.period_to}
+           AND j.type <> 'CORRECTING_JOURNAL'
          GROUP BY j.id, j.type, j.created_at
       )
       SELECT m.id, m.type, m.created_at, m.net::text AS net
