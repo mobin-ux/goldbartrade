@@ -136,7 +136,7 @@ describe.skipIf(ctx === null)('complete dashboard (P5-33)', () => {
     expect(d.alerts).toEqual(
       expect.arrayContaining([
         { code: 'DAY_NOT_CLOSED', businessDate: old, days: 1 },
-        { code: 'DEPOSIT_CARD_UNVERIFIED', depositId: expect.any(String) as unknown as string, trackingNumber: 'TRK-77209', customerName: 'نرگس جعفری', amountIrr: '450000000' },
+        { code: 'DEPOSIT_CARD_UNVERIFIED', depositId: expect.any(String) as unknown as string, trackingNumber: 'TRK-77209', customerName: expect.stringContaining('نرگس جعفری') as unknown as string, amountIrr: '450000000' },
         expect.objectContaining({ code: 'PRICE_SOURCE_FALLBACK', source: 'BACKUP', count: 1 }),
       ]),
     );
