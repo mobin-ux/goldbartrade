@@ -1821,6 +1821,16 @@ export const RECONCILIATION_CASE_KINDS = [
 export type ReconciliationCaseKind = (typeof RECONCILIATION_CASE_KINDS)[number];
 export const RECONCILIATION_CASE_STATES = ['OPEN', 'CARRIED_FORWARD', 'RESOLVED'] as const;
 
+/** The four sources the day is proven against (AdminReconcile cards), plus the ledger's own self-check. */
+export const RECONCILIATION_SOURCES = ['bank', 'vault', 'counterparties', 'ledger'] as const;
+export type ReconciliationSource = (typeof RECONCILIATION_SOURCES)[number];
+export function reconciliationSourceOf(kind: ReconciliationCaseKind): ReconciliationSource {
+  if (kind.startsWith('BANK_') || kind.startsWith('SEGREGATION_')) return 'bank';
+  if (kind === 'VAULT_COUNT_MISSING') return 'vault';
+  if (kind.startsWith('COUNTERPARTY_')) return 'counterparties';
+  return 'ledger';
+}
+
 export const businessDayListQuerySchema = z.object({ from: businessDateSchema.optional(), to: businessDateSchema.optional() });
 
 export const reconciliationCaseViewSchema = z.object({
@@ -1843,6 +1853,13 @@ export const reconciliationCaseViewSchema = z.object({
   note: z.string().nullable(),
   /** A carried case whose expected date has come: it blocks the close again (P5-22). */
   overdue: z.boolean(),
+  /** Slice 4d: what the case is about, for people (its statement line, journal or counterparty). */
+  subject: z.object({
+    trackingNumber: z.string().nullable(),
+    iban: z.string().nullable(),
+    journalType: z.string().nullable(),
+    counterpartyName: z.string().nullable(),
+  }),
 });
 export type ReconciliationCaseView = z.infer<typeof reconciliationCaseViewSchema>;
 
@@ -1868,7 +1885,10 @@ export const businessDayViewSchema = z.object({
   openCases: z.number().int(),
   closeApprovalRequestId: uuidSchema.nullable(),
   closedBy: uuidSchema.nullable(),
+  closedByName: z.string().nullable(),
   closedAt: z.string().nullable(),
+  /** Live cases per source (AdminReconcile past days). */
+  openBySource: z.object({ bank: z.number().int(), vault: z.number().int(), counterparties: z.number().int(), ledger: z.number().int() }),
 });
 export type BusinessDayView = z.infer<typeof businessDayViewSchema>;
 
@@ -1896,6 +1916,20 @@ export const businessDayDetailSchema = z.object({
     inventoryItems: z.number().int(),
     total: z.number().int(),
   }),
+  /** Vault at the cutoff, and the day's completed count with the ledger figure it was taken against. */
+  vault: z.object({
+    goldLedgerMg: integerStringSchema.nullable(),
+    coinsLedger: integerStringSchema.nullable(),
+    count: z
+      .object({
+        completedAt: z.string(),
+        goldMgCounted: integerStringSchema,
+        goldMgLedger: integerStringSchema,
+        coinsCounted: integerStringSchema,
+        coinsLedger: integerStringSchema,
+      })
+      .nullable(),
+  }),
 });
 export type BusinessDayDetail = z.infer<typeof businessDayDetailSchema>;
 
@@ -1912,6 +1946,17 @@ export const caseMatchSchema = z.object({
   movement: z.object({ kind: z.enum(MANUAL_MATCH_KINDS), id: uuidSchema }),
 });
 export type CaseMatch = z.infer<typeof caseMatchSchema>;
+
+/** A movement that fits an unmatched line on every rule but the tracking number (manual match picker). */
+export const matchCandidateViewSchema = z.object({
+  kind: z.enum(MANUAL_MATCH_KINDS),
+  id: uuidSchema,
+  journalId: uuidSchema,
+  journalType: z.string(),
+  amountIrr: integerStringSchema,
+  postedAt: z.string(),
+});
+export type MatchCandidateView = z.infer<typeof matchCandidateViewSchema>;
 
 /** P5-25: what a bank correction is booked against. The amount always comes from the case. */
 export const CORRECTION_COUNTER_ACCOUNTS = ['suspense', 'expenses'] as const;

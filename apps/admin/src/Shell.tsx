@@ -18,6 +18,7 @@ export const NAV_GROUPS = [
   { id: 'treasury', to: '/treasury', label: t('admin.treasury'), icon: <Icons.Wallet /> },
   { id: 'deposits', to: '/deposits', label: t('admin.deposits'), icon: <Icons.ArrowDown /> },
   { id: 'withdrawals', to: '/withdrawals', label: t('admin.withdrawals'), icon: <Icons.ArrowUp /> },
+  { id: 'reconciliation', to: '/reconciliation', label: t('admin.reconcile'), icon: <Icons.Check /> },
   { id: 'customers', to: '/customers', label: t('admin.customers'), icon: <Icons.User /> },
   { id: 'kyc', to: '/kyc', label: t('admin.kyc'), icon: <Icons.Check /> },
   { id: 'settings', to: '/settings', label: t('admin.settings'), icon: <Icons.Bell /> },

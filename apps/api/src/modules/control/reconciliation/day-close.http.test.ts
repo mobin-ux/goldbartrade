@@ -35,6 +35,7 @@ type Case = {
   resolvedBy: string | null;
   resolvedRef: { type: string; id: string } | null;
   carriedUntil: string | null;
+  subject: { trackingNumber: string | null };
 };
 type Detail = {
   day: { businessDate: string; state: string; closedBy: string | null; closeApprovalRequestId: string | null };
@@ -293,6 +294,11 @@ describe.skipIf(ctx === null)('resolving cases and closing business days (ADR 00
     const d = await run(D4);
     expect(live(d).map((c) => c.kind).sort()).toEqual(['BANK_UNMATCHED_JOURNAL', 'BANK_UNMATCHED_LINE']);
     const lineCase = live(d).find((c) => c.kind === 'BANK_UNMATCHED_LINE')!;
+    expect(lineCase.subject.trackingNumber).toBe('BANKREF-9');
+    // the picker offers only the movement that fits on every rule but the tracking number
+    const cands = await t.request('GET', `/v1/staff/reconciliation/cases/${lineCase.id}/match-candidates`, { cookie: desk.cookie });
+    expect(cands.status, JSON.stringify(cands.json)).toBe(200);
+    expect((cands.json['candidates'] as Array<{ kind: string; id: string }>).map((c) => [c.kind, c.id])).toEqual([['expense', exp4.id]]);
 
     const wrongMovement = await post(fin.cookie, `/v1/staff/reconciliation/cases/${lineCase.id}/match`, { lineId: lineCase.refKey, movement: { kind: 'expense', id: exp2.id } });
     expect(wrongMovement.status).toBe(409);
@@ -319,7 +325,7 @@ describe.skipIf(ctx === null)('resolving cases and closing business days (ADR 00
     await expect(sql`DELETE FROM correcting_journals`.execute(ctx!.db)).rejects.toThrow();
     await close(D4);
     expect((await t.request('GET', `/v1/staff/reconciliation/days?from=${D1}&to=${D4}`, { cookie: desk.cookie })).json['days']).toEqual(
-      expect.arrayContaining([D1, D2, D3, D4].map((businessDate) => expect.objectContaining({ businessDate, state: 'CLOSED' }))),
+      expect.arrayContaining([D1, D2, D3, D4].map((businessDate) => expect.objectContaining({ businessDate, state: 'CLOSED', closedByName: 'dc.gm' }))),
     );
   });
 });

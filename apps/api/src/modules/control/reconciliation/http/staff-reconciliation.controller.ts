@@ -81,6 +81,15 @@ export class StaffReconciliationController {
     );
   }
 
+  /** Movements that fit an unmatched line on every rule but the tracking number (manual-match picker). */
+  @Get('cases/:id/match-candidates')
+  @RequirePermission('view_dashboard_reports')
+  async matchCandidates(@Param('id') rawId: string): Promise<JsonValue> {
+    const candidates = await this.runs.matchCandidates(parseBody(uuidSchema, rawId));
+    if (!candidates) throw notFound('Unmatched statement line case');
+    return { candidates } as unknown as JsonValue;
+  }
+
   /** Manual match of a statement line to its movement (ADR 0011); resolves the line's and the journal's cases. */
   @Post('cases/:id/match')
   @RequirePermission('second_approval_money_price')

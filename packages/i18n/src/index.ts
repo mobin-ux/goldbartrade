@@ -901,6 +901,204 @@ export const messages = {
   'admin.hedge.netReason': 'دلیل معامله خالص بالای آستانه',
   /** PROVISIONAL */
   'admin.hedge.ineligible': 'خارج از رتبه‌بندی',
+  // Phase 5 slice 4d — AdminReconcile
+  'admin.reconcile': 'تطبیق روزانه',
+  'admin.reconcile.intro': 'هر شب دفتر کل با بانک، گاوصندوق و همکاران مقایسه می‌شود. هر اختلاف فقط با سند اصلاحی و تأیید دوم بسته می‌شود.',
+  'admin.reconcile.reconciledOf': 'از ۴ تطبیق‌شده',
+  'admin.reconcile.day': 'روز تطبیق',
+  'admin.reconcile.yesterday': 'دیروز',
+  'admin.reconcile.closeDay': 'بستن روز',
+  'admin.reconcile.closeDayBlocked': 'تا مغایرت باز هست، روز بسته نمی‌شود',
+  'admin.reconcile.matched': 'تطبیق شد',
+  'admin.reconcile.mismatch': 'مغایرت',
+  'admin.reconcile.difference': 'اختلاف',
+  'admin.reconcile.card.bank': 'وجوه مشتریان ↔ بانک',
+  'admin.reconcile.card.gold': 'طلای دفتر کل ↔ شمارش گاوصندوق',
+  'admin.reconcile.card.coins': 'سکه دفتر کل ↔ شمارش',
+  'admin.reconcile.card.counterparties': 'طلب و بدهی همکاران',
+  'admin.reconcile.liabilities': 'تعهد ریالی به مشتریان',
+  'admin.reconcile.customerFundsBank': 'مانده حساب وجوه مشتریان',
+  'admin.reconcile.perLedger': 'طبق دفتر کل',
+  'admin.reconcile.counted': 'شمارش',
+  'admin.reconcile.counterpartyStatement': 'صورت‌حساب همکاران',
+  'admin.reconcile.openCases': 'مغایرت‌های باز',
+  'admin.reconcile.col.item': 'مورد',
+  'admin.reconcile.col.source': 'منبع',
+  'admin.reconcile.col.amount': 'مقدار',
+  'admin.reconcile.col.action': 'اقدام',
+  'admin.reconcile.source.bank': 'بانک',
+  'admin.reconcile.source.vault': 'گاوصندوق',
+  'admin.reconcile.source.counterparties': 'همکاران',
+  'admin.reconcile.action.correct': 'سند اصلاحی',
+  'admin.reconcile.action.match': 'تطبیق دستی',
+  'admin.reconcile.pastDays': 'روزهای گذشته',
+  'admin.reconcile.col.day': 'روز',
+  'admin.reconcile.col.checker': 'تأییدکننده',
+  'admin.reconcile.cellOk': 'تطبیق',
+  'admin.reconcile.closedSuffix': 'بسته شد',
+  'admin.reconcile.statements': 'صورت‌حساب بانک',
+  'admin.reconcile.lastUpload': 'آخرین بارگذاری',
+  'admin.reconcile.matchedRows': 'ردیف‌های تطبیق‌خورده',
+  'admin.reconcile.unmatchedRows': 'بدون ردیف متناظر',
+  'admin.reconcile.rowsUnit': 'ردیف',
+  'admin.reconcile.upload': 'بارگذاری صورت‌حساب',
+  'admin.reconcile.unit.IRR': 'تومان',
+  'admin.reconcile.unit.XAU750_MG': 'گرم',
+  'admin.reconcile.unit.EMAMI_PC': 'عدد',
+  /** PROVISIONAL */
+  'admin.reconcile.source.ledger': 'دفتر کل',
+  /** PROVISIONAL */
+  'admin.reconcile.closeDayHint': 'بستن روز با تأیید دوم یک همکار دیگر انجام می‌شود.',
+  /** PROVISIONAL */
+  'admin.reconcile.sentForApproval': 'برای تأیید دوم ارسال شد.',
+  /** PROVISIONAL */
+  'admin.reconcile.run': 'اجرای دوباره تطبیق',
+  /** PROVISIONAL */
+  'admin.reconcile.empty': 'هنوز روزی تطبیق نشده است. تطبیق هر شب ساعت ۰۰:۳۰ اجرا می‌شود.',
+  /** PROVISIONAL */
+  'admin.reconcile.state.OPEN': 'باز',
+  /** PROVISIONAL */
+  'admin.reconcile.state.RECONCILED': 'تطبیق‌شده، آماده بستن',
+  /** PROVISIONAL */
+  'admin.reconcile.state.CLOSE_REQUESTED': 'در انتظار تأیید بستن',
+  /** PROVISIONAL */
+  'admin.reconcile.state.CLOSED': 'بسته شد',
+  /** PROVISIONAL */
+  'admin.reconcile.notDue': 'شمارش لازم نبود',
+  /** PROVISIONAL */
+  'admin.reconcile.noCount': 'شمارش ثبت نشده',
+  /** PROVISIONAL */
+  'admin.reconcile.noSnapshot': 'مانده‌ها هنوز ثبت نشده‌اند',
+  /** PROVISIONAL */
+  'admin.reconcile.noCounterparties': 'طلب یا بدهی بازی با همکاران نیست.',
+  /** PROVISIONAL */
+  'admin.reconcile.notStated': 'ثبت نشده',
+  /** PROVISIONAL */
+  'admin.reconcile.enterStatement': 'ثبت صورت‌حساب همکار',
+  /** PROVISIONAL */
+  'admin.reconcile.statedNet': 'مانده اعلامی همکار (مثبت: طلب ما، منفی: بدهی ما)',
+  /** PROVISIONAL */
+  'admin.reconcile.counterparty': 'همکار',
+  /** PROVISIONAL */
+  'admin.reconcile.unitLabel': 'واحد',
+  /** PROVISIONAL */
+  'admin.reconcile.owedToUs': 'طلب',
+  /** PROVISIONAL */
+  'admin.reconcile.weOwe': 'بدهی',
+  /** PROVISIONAL */
+  'admin.reconcile.noOpenCases': 'مغایرت بازی برای این روز نیست.',
+  /** PROVISIONAL */
+  'admin.reconcile.carriedUntil': 'منتقل به بعد تا',
+  /** PROVISIONAL */
+  'admin.reconcile.overdue': 'سررسید گذشته؛ بستن روز را متوقف می‌کند',
+  /** PROVISIONAL */
+  'admin.reconcile.otherBlockers': 'موارد باز دیگر که بستن را متوقف می‌کنند',
+  /** PROVISIONAL */
+  'admin.reconcile.blocker.overdueCarried': 'مورد منتقل‌شده با سررسید گذشته',
+  /** PROVISIONAL */
+  'admin.reconcile.blocker.ledgerFindings': 'یافته باز بررسی دفتر کل',
+  /** PROVISIONAL */
+  'admin.reconcile.blocker.inventoryItems': 'مغایرت باز موجودی',
+  /** PROVISIONAL */
+  'admin.reconcile.action.carry': 'انتقال به روز بعد',
+  /** PROVISIONAL */
+  'admin.reconcile.action.transfer': 'تسویه با انتقال',
+  /** PROVISIONAL */
+  'admin.reconcile.counter': 'طرف سند',
+  /** PROVISIONAL */
+  'admin.reconcile.counter.suspense': 'حساب معلق (تا روشن شدن مبدأ)',
+  /** PROVISIONAL */
+  'admin.reconcile.counter.expenses': 'هزینه (کارمزد و هزینه بانکی)',
+  /** PROVISIONAL */
+  'admin.reconcile.correctHint': 'مبلغ سند از خود مغایرت برداشته می‌شود و پس از تأیید دوم ثبت می‌شود.',
+  /** PROVISIONAL */
+  'admin.reconcile.note': 'توضیح',
+  /** PROVISIONAL */
+  'admin.reconcile.expectedBy': 'تا روز',
+  /** PROVISIONAL */
+  'admin.reconcile.noCandidates': 'حرکتی با همین مبلغ و جهت در این حساب پیدا نشد.',
+  /** PROVISIONAL */
+  'admin.reconcile.transferPick': 'انتقال اجراشده پس از این روز',
+  /** PROVISIONAL */
+  'admin.reconcile.noTransfers': 'انتقال اجراشده مناسبی پس از این روز نیست.',
+  /** PROVISIONAL */
+  'admin.reconcile.hint.BANK_STATEMENT_MISSING': 'صورت‌حساب را بارگذاری کنید',
+  /** PROVISIONAL */
+  'admin.reconcile.hint.VAULT_COUNT_MISSING': 'شمارش را در خزانه ثبت کنید',
+  /** PROVISIONAL */
+  'admin.reconcile.hint.COUNTERPARTY_STATEMENT_MISSING': 'صورت‌حساب همکار را ثبت کنید',
+  /** PROVISIONAL */
+  'admin.reconcile.hint.LEDGER_SNAPSHOT_DIFF': 'به تیم فنی اطلاع دهید',
+  /** PROVISIONAL */
+  'admin.reconcile.hint.BANK_UNMATCHED_JOURNAL': 'منتظر ردیف صورت‌حساب بعدی',
+  /** PROVISIONAL */
+  'admin.reconcile.hint.unattributed': 'سندی بدون معامله پوشش؛ به تیم فنی اطلاع دهید',
+  /** PROVISIONAL */
+  'admin.reconcile.kind.BANK_UNMATCHED_LINE': 'ردیف صورت‌حساب بدون سند',
+  /** PROVISIONAL */
+  'admin.reconcile.kind.BANK_UNMATCHED_JOURNAL': 'در صورت‌حساب نیست',
+  /** PROVISIONAL */
+  'admin.reconcile.kind.BANK_BALANCE_DIFF': 'اختلاف مانده بانک با دفتر کل',
+  /** PROVISIONAL */
+  'admin.reconcile.kind.BANK_STATEMENT_MISSING': 'صورت‌حساب این روز نیست',
+  /** PROVISIONAL */
+  'admin.reconcile.kind.SEGREGATION_SHORTFALL': 'کسری حساب وجوه مشتریان',
+  /** PROVISIONAL */
+  'admin.reconcile.kind.SEGREGATION_EXCESS': 'مازاد حساب وجوه مشتریان',
+  /** PROVISIONAL */
+  'admin.reconcile.kind.VAULT_COUNT_MISSING': 'شمارش گاوصندوق انجام نشده',
+  /** PROVISIONAL */
+  'admin.reconcile.kind.LEDGER_SNAPSHOT_DIFF': 'اختلاف در مانده‌های دفتر کل',
+  /** PROVISIONAL */
+  'admin.reconcile.kind.COUNTERPARTY_DIFF': 'اختلاف با صورت‌حساب همکار',
+  /** PROVISIONAL */
+  'admin.reconcile.kind.COUNTERPARTY_STATEMENT_MISSING': 'صورت‌حساب همکار ثبت نشده',
+  /** PROVISIONAL */
+  'admin.reconcile.journal.DEPOSIT': 'واریز مشتری',
+  /** PROVISIONAL */
+  'admin.reconcile.journal.WITHDRAWAL_PAID': 'پرداخت برداشت',
+  /** PROVISIONAL */
+  'admin.reconcile.journal.EXPENSE': 'هزینه',
+  /** PROVISIONAL */
+  'admin.reconcile.journal.TREASURY_TRANSFER': 'انتقال بین حساب‌ها',
+  /** PROVISIONAL */
+  'admin.reconcile.journal.CAPITAL_INJECTION': 'افزایش سرمایه',
+  /** PROVISIONAL */
+  'admin.reconcile.journal.CAPITAL_WITHDRAWAL': 'برداشت سرمایه',
+  /** PROVISIONAL */
+  'admin.reconcile.journal.HEDGE_CASH_PAY': 'پرداخت به همکار',
+  /** PROVISIONAL */
+  'admin.reconcile.journal.HEDGE_CASH_RECEIVE': 'دریافت از همکار',
+  /** PROVISIONAL */
+  'admin.reconcile.movement.withdrawal': 'برداشت مشتری',
+  /** PROVISIONAL */
+  'admin.reconcile.movement.treasury_transfer': 'انتقال بین حساب‌ها',
+  /** PROVISIONAL */
+  'admin.reconcile.movement.expense': 'هزینه',
+  /** PROVISIONAL */
+  'admin.reconcile.movement.capital_movement': 'جابه‌جایی سرمایه',
+  /** PROVISIONAL */
+  'admin.reconcile.movement.hedge_cash_leg': 'پرداخت یا دریافت همکار',
+  /** PROVISIONAL */
+  'admin.reconcile.upload.account': 'حساب',
+  /** PROVISIONAL */
+  'admin.reconcile.upload.from': 'از روز',
+  /** PROVISIONAL */
+  'admin.reconcile.upload.to': 'تا پایان روز',
+  /** PROVISIONAL */
+  'admin.reconcile.upload.opening': 'مانده ابتدای دوره (ریال)',
+  /** PROVISIONAL */
+  'admin.reconcile.upload.closing': 'مانده پایان دوره (ریال)',
+  /** PROVISIONAL */
+  'admin.reconcile.upload.file': 'فایل CSV صورت‌حساب',
+  /** PROVISIONAL */
+  'admin.reconcile.noStatement': 'هنوز بارگذاری نشده',
+  /** PROVISIONAL */
+  'admin.reconcile.inputUnit.IRR': 'تومان',
+  /** PROVISIONAL */
+  'admin.reconcile.inputUnit.XAU750_MG': 'میلی‌گرم',
+  /** PROVISIONAL */
+  'admin.reconcile.inputUnit.EMAMI_PC': 'عدد',
 } as const;
 
 export function t(key: MessageKey): string {
