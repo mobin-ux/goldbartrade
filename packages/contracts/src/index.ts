@@ -2148,3 +2148,65 @@ export const journalViewSchema = z.object({
   debits: z.array(z.object({ unit: z.enum(['IRR', 'XAU750_MG', 'EMAMI_PC']), amount: integerStringSchema })),
 });
 export type JournalView = z.infer<typeof journalViewSchema>;
+
+// ---------------------------------------------------------------------------
+// Reports (Phase 5 slice 6a, P5-31): read-only analytics over whole Tehran days
+// ---------------------------------------------------------------------------
+
+/** Longest report range: a Jalali year to date fits. */
+export const REPORT_MAX_DAYS = 400;
+
+export const reportQuerySchema = z
+  .object({ from: businessDateSchema, to: businessDateSchema })
+  .refine((q) => q.from <= q.to, { message: 'from must not be after to', path: ['from'] })
+  .refine((q) => (Date.parse(`${q.to}T00:00:00Z`) - Date.parse(`${q.from}T00:00:00Z`)) / 86_400_000 < REPORT_MAX_DAYS, {
+    message: `a report covers at most ${REPORT_MAX_DAYS} days`,
+    path: ['to'],
+  });
+export type ReportQuery = z.infer<typeof reportQuerySchema>;
+
+const reportPeriodSchema = z.object({ from: businessDateSchema, to: businessDateSchema });
+
+/** Customer gold volume per Tehran day: completed GOLD_750 orders by the time their journal posted. */
+export const reportVolumeViewSchema = z.object({
+  period: reportPeriodSchema,
+  days: z.array(z.object({ date: businessDateSchema, buyMg: integerStringSchema, sellMg: integerStringSchema })),
+});
+export type ReportVolumeView = z.infer<typeof reportVolumeViewSchema>;
+
+/** Desk rejection reasons, plus orders that expired without a decision. */
+export const REPORT_REJECTION_REASONS = [...ORDER_REJECT_REASONS, 'EXPIRED'] as const;
+export type ReportRejectionReason = (typeof REPORT_REJECTION_REASONS)[number];
+
+/** Orders placed in the period that were rejected or expired, by reason and customer side. */
+export const reportRejectionsViewSchema = z.object({
+  period: reportPeriodSchema,
+  rows: z.array(z.object({ reason: z.enum(REPORT_REJECTION_REASONS), buy: z.number().int().nonnegative(), sell: z.number().int().nonnegative() })),
+  /** Every order placed in the period, whatever its state. */
+  ordersPlaced: z.number().int().nonnegative(),
+});
+export type ReportRejectionsView = z.infer<typeof reportRejectionsViewSchema>;
+
+export const REPORT_TOP_CUSTOMERS_LIMIT = 10;
+
+/** Customers by completed volume (notional, both sides, gold and coins) in the period. */
+export const reportTopCustomersViewSchema = z.object({
+  period: reportPeriodSchema,
+  customers: z.array(
+    z.object({
+      customerId: uuidSchema,
+      name: z.string().nullable(),
+      level: z.enum(KYC_LEVELS),
+      volumeIrr: integerStringSchema,
+      trades: z.number().int().positive(),
+    }),
+  ),
+});
+export type ReportTopCustomersView = z.infer<typeof reportTopCustomersViewSchema>;
+
+/** Registered customer accounts at the end of each Tehran day. */
+export const reportCustomerGrowthViewSchema = z.object({
+  period: reportPeriodSchema,
+  days: z.array(z.object({ date: businessDateSchema, total: z.number().int().nonnegative() })),
+});
+export type ReportCustomerGrowthView = z.infer<typeof reportCustomerGrowthViewSchema>;

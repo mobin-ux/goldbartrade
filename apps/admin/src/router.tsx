@@ -19,6 +19,7 @@ import { OrderDetailPage, OrdersPage } from './pages/orders.js';
 import { PricingPage } from './pages/pricing.js';
 import { FinancePage } from './pages/finance.js';
 import { ReconcilePage } from './pages/reconcile.js';
+import { ReportsPage } from './pages/reports.js';
 import { StagingSmsPage } from './pages/staging-sms.js';
 import { TreasuryPage } from './pages/treasury.js';
 import { WithdrawalsPage } from './pages/withdrawals.js';
@@ -49,6 +50,7 @@ const routeTree = rootRoute.addChildren([
   page('/counterparties', CounterpartiesPage),
   page('/reconciliation', ReconcilePage),
   page('/finance', FinancePage),
+  page('/reports', ReportsPage),
   page('/settings', () => <Placeholder titleKey="admin.settings" />),
   page('/login', StaffLoginPage),
   page('/deposits', DepositsPage),

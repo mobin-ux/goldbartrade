@@ -1254,6 +1254,53 @@ export const messages = {
   'admin.finance.segregation.liabilities': 'تعهد ریالی به مشتریان',
   'admin.finance.segregation.operating': 'حساب عملیاتی شرکت',
   'admin.finance.segregation.blocked': 'خرید طلای شرکت از حساب وجوه مشتریان مسدود است.',
+  // AdminReports (Phase 5 slice 6a, P5-31)
+  'admin.reports': 'گزارش‌ها',
+  'admin.reports.intro': 'روند معاملات، مشتریان و تصمیم‌های میز؛ همراه با گزارش‌های آماده برای حسابدار و مدیریت.',
+  'admin.reports.range': 'بازه گزارش',
+  'admin.reports.range.d14': '۱۴ روز اخیر',
+  'admin.reports.range.d30': '۳۰ روز اخیر',
+  'admin.reports.range.ytd': 'از ابتدای سال',
+  'admin.reports.volume': 'حجم معاملات طلا',
+  'admin.reports.bucket': 'فیلتر',
+  'admin.reports.bucket.day': 'روزانه',
+  'admin.reports.bucket.week': 'هفتگی',
+  'admin.reports.bucket.month': 'ماهانه',
+  'admin.reports.customerBuy': 'خرید مشتریان',
+  'admin.reports.customerSell': 'فروش مشتریان',
+  'admin.reports.grams': 'گرم',
+  'admin.reports.until': 'تا',
+  /** PROVISIONAL */
+  'admin.reports.volumeEmpty': 'در این بازه معامله طلایی تکمیل نشده است.',
+  'admin.reports.rejections': 'نرخ رد میز به تفکیک دلیل و جهت',
+  'admin.reports.rejectionsHint': 'اگر رد فقط وقتی رخ دهد که به نفع مشتری است، اینجا دیده می‌شود.',
+  'admin.reports.col.reason': 'دلیل',
+  'admin.reports.col.buy': 'خرید مشتری',
+  'admin.reports.col.sell': 'فروش مشتری',
+  'admin.reports.col.share': 'سهم',
+  'admin.reports.reason.PRICE_MOVE': 'جابه‌جایی قیمت بیش از حد مجاز',
+  'admin.reports.reason.CAPACITY_OR_LIQUIDITY': 'ظرفیت یا نقدینگی کافی نیست',
+  'admin.reports.reason.ACCOUNT_RESTRICTION': 'محدودیت حساب یا مغایرت',
+  'admin.reports.reason.SUSPECTED_FRAUD': 'مشکوک به تقلب',
+  /** PROVISIONAL */
+  'admin.reports.reason.OTHER': 'سایر',
+  'admin.reports.reason.EXPIRED': 'منقضی (پایان مهلت)',
+  'admin.reports.total': 'جمع',
+  'admin.reports.ofOrders': 'سفارش‌ها',
+  'admin.reports.topCustomers': 'مشتریان پرحجم این ماه',
+  'admin.reports.topCustomersShort': 'مشتریان پرحجم',
+  'admin.reports.topCustomersHint': 'برای گزارش‌دهی و پایش ضدپول‌شویی',
+  'admin.reports.col.customer': 'مشتری',
+  /** PROVISIONAL: whole Toman instead of the design's millions (P5-31) */
+  'admin.reports.col.volume': 'حجم (تومان)',
+  'admin.reports.col.trades': 'معاملات',
+  /** PROVISIONAL */
+  'admin.reports.unnamed': 'بدون نام',
+  /** PROVISIONAL */
+  'admin.reports.topEmpty': 'این ماه معامله‌ای تکمیل نشده است.',
+  'admin.reports.growth': 'رشد مشتریان',
+  'admin.reports.growthHint': 'تعداد کل حساب‌ها',
+  'admin.reports.customers': 'مشتریان',
 } as const;
 
 export function t(key: MessageKey): string {
