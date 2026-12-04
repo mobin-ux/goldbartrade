@@ -383,3 +383,189 @@ body {
   padding-block-start: var(--space-3);
   border-block-start: 1px solid var(--border-subtle);
 }
+
+/* AdminReports (Phase 5 slice 6a) */
+.reports__range {
+  inline-size: auto;
+  min-inline-size: 160px;
+}
+
+.reports__split {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .reports__split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.reports__column {
+  gap: var(--space-4);
+}
+
+.reports__chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.reports__legend {
+  display: flex;
+  gap: var(--space-3);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.reports__key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.reports__key::before {
+  content: '';
+  inline-size: 10px;
+  block-size: 10px;
+  border-radius: 3px;
+}
+
+.reports__key--buy::before,
+.reports__bar--buy {
+  background: var(--gold-500);
+}
+
+.reports__key--sell::before,
+.reports__bar--sell {
+  background: var(--info-icon);
+}
+
+.reports__plot {
+  display: flex;
+  gap: var(--space-2);
+  block-size: 220px;
+}
+
+.reports__yaxis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-block-end: 20px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.reports__bars {
+  flex: 1;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.reports__bucket {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  border-radius: var(--radius-sm);
+  outline-offset: 2px;
+}
+
+.reports__bucket:hover,
+.reports__bucket:focus-visible {
+  background: var(--bg-subtle, var(--gold-50));
+}
+
+.reports__pair {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+.reports__bar {
+  display: block;
+  inline-size: min(14px, 38%);
+  border-radius: 4px 4px 0 0;
+}
+
+.reports__xlabel {
+  block-size: 20px;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+  color: var(--text-secondary);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.reports__total td {
+  font-weight: 600;
+}
+
+.reports__customer {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.reports__line {
+  position: relative;
+  flex: 1;
+  min-inline-size: 0;
+  padding-block-end: 20px;
+}
+
+.reports__svg,
+.reports__points {
+  position: absolute;
+  inset: 0 0 20px 0;
+  inline-size: 100%;
+  block-size: calc(100% - 20px);
+  overflow: visible;
+}
+
+.reports__polyline {
+  stroke: var(--text-primary);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.reports__point {
+  position: absolute;
+  inline-size: 8px;
+  block-size: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  box-shadow: inset 0 0 0 2px var(--text-primary);
+  opacity: 0;
+}
+
+.reports__point:hover,
+.reports__point:focus-visible {
+  opacity: 1;
+}
+
+.reports__xaxis {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: 20px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.reports__xaxis span {
+  position: absolute;
+  transform: translateX(-50%);
+}

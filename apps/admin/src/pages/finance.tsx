@@ -4,6 +4,7 @@ import { Alert, Button, Dialog, SummaryRow, TextField } from '@sharghi/ui';
 import { useState, type ReactNode } from 'react';
 import { staffText, useStaffAction, useStaffQuery } from '../api.js';
 import { AdminPage, Badge, LoadError, TableSkeleton } from './common.js';
+import { addDays, jalali, jalaliMonthStart, tehranToday } from './jalali.js';
 
 /** Every finance query sits under this prefix, so a policy change refreshes the whole screen. */
 const KEY = ['staff-finance'] as const;
@@ -15,18 +16,8 @@ type MetalUnit = 'XAU750_MG' | 'EMAMI_PC';
 // Periods: whole Jalali months in Tehran (P5-28 c)
 // ---------------------------------------------------------------------------
 
-const tehranToday = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran' }).format(new Date());
-const addDays = (date: string, n: number): string => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-const atNoon = (date: string): Date => new Date(`${date}T12:00:00+03:30`);
-const jalaliDayOfMonth = (date: string): number => Number(normaliseDigits(formatTehranJalali(atNoon(date), 'd')));
-const monthName = (date: string): string => formatTehranJalali(atNoon(date), 'MMMM yyyy');
-
-/** The first day of the Jalali month that holds `date`. */
-export function jalaliMonthStart(date: string): string {
-  let d = date;
-  for (let i = 0; i < 31 && jalaliDayOfMonth(d) !== 1; i += 1) d = addDays(d, -1);
-  return d;
-}
+const monthName = (date: string): string => jalali(date, 'MMMM yyyy');
+export { jalaliMonthStart };
 
 export interface Period {
   id: 'current' | 'previous' | 'quarter';
