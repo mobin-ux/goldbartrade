@@ -4,7 +4,9 @@ import { sql } from 'kysely';
 import type { Db } from '../../../../db/kysely.js';
 import { KYSELY } from '../../../../db/tokens.js';
 import type { LedgerUnit } from '../../../../db/types.js';
-import { financeTotals, type CompletedOrder, type HedgeTrade } from '../domain/finance.js';
+import { averageCostToman, valueAtMidRial } from '@sharghi/money';
+import { financeTotals, quoteUnitOf, type CompletedOrder, type HedgeTrade } from '../domain/finance.js';
+import { replayWac, type MetalUnit, type WacEvent } from '../domain/wac.js';
 
 type ExpenseGroup = (typeof FINANCE_EXPENSE_GROUPS)[number];
 
@@ -24,7 +26,7 @@ export class FinanceService {
              (${to}::date + 1)::timestamp AT TIME ZONE 'Asia/Tehran' AS ends`.execute(db);
     const { starts, ends } = bounds[0]!;
 
-    const [orders, hedges, commission, expenses, mid, acquired, goldStart, goldEnd] = await Promise.all([
+    const [orders, hedges, commission, expenses, mid, acquired, goldStart, goldEnd, wac] = await Promise.all([
       // completed orders whose completing journal posted in the period and was not reversed
       sql<{ side: 'BUY' | 'SELL'; unit: LedgerUnit; quantity: bigint; notional_irr: bigint; reference_mid_toman: bigint }>`
         SELECT o.side, i.unit, o.quantity, o.notional_irr, o.reference_mid_toman
@@ -64,6 +66,7 @@ export class FinanceService {
            AND g.delivered_at >= ${starts} AND g.delivered_at < ${ends}`.execute(db),
       this.companyGold(db, starts),
       this.companyGold(db, ends),
+      this.wac(db, starts, ends),
     ]);
 
     const byGroup = FINANCE_EXPENSE_GROUPS.map((group) => ({ group, amount: expenses.rows.find((r) => r.grp === group)?.amount ?? 0n }));
@@ -96,6 +99,7 @@ export class FinanceService {
           : null,
       goldAcquiredMg: (acquired.rows[0]?.mg ?? 0n).toString(),
       companyGoldMg: { start: goldStart.toString(), end: goldEnd.toString() },
+      wac,
     };
   }
 
@@ -145,6 +149,122 @@ export class FinanceService {
        WHERE a.owner_type = 'company' AND a.kind = ${kind} AND a.unit = 'IRR'
          AND e.created_at >= ${starts} AND e.created_at < ${ends}`.execute(db);
     return rows[0]?.net ?? 0n;
+  }
+
+  /**
+   * WAC replay up to `ends` (P5-12, P5-29). Every journal posted before the period end that moves a
+   * company trading position, owners' metal (`capital` in a metal unit) or `trading_result` becomes
+   * replay events, in journal order. A reversed journal and its reversal are both left out.
+   */
+  private async wac(db: Db, starts: Date, ends: Date): Promise<FinanceView['wac']> {
+    const [moves, mids] = await Promise.all([
+      sql<{
+        journal_id: string;
+        human_number: bigint;
+        created_at: Date;
+        kind: string;
+        unit: LedgerUnit;
+        net_credit: bigint;
+        mid_toman: bigint | null;
+        result_unit: LedgerUnit | null;
+      }>`
+        WITH moves AS (
+          SELECT j.id AS journal_id, j.human_number, j.created_at, j.causation_type, j.causation_id, a.kind, e.unit,
+                 SUM(CASE WHEN e.side = 'credit' THEN e.amount ELSE -e.amount END)::bigint AS net_credit
+            FROM ledger_journals j
+            JOIN ledger_entries e ON e.journal_id = j.id
+            JOIN ledger_accounts a ON a.id = e.account_id
+           WHERE a.owner_type = 'company'
+             AND (a.kind IN ('trading_position_xau', 'trading_position_emami', 'trading_position_irr', 'trading_result')
+                  OR (a.kind = 'capital' AND a.unit <> 'IRR'))
+             AND j.created_at < ${ends}
+             AND j.reverses_journal_id IS NULL
+             AND NOT EXISTS (SELECT 1 FROM ledger_journals r WHERE r.reverses_journal_id = j.id)
+           GROUP BY j.id, j.human_number, j.created_at, j.causation_type, j.causation_id, a.kind, e.unit
+        )
+        SELECT m.journal_id, m.human_number, m.created_at, m.kind, m.unit, m.net_credit,
+               CASE WHEN m.kind = 'capital' THEN (
+                 SELECT p.mid_toman FROM published_prices p JOIN instruments i ON i.code = p.instrument_code
+                  WHERE i.unit = m.unit AND p.published_at <= m.created_at
+                  ORDER BY p.published_at DESC LIMIT 1) END AS mid_toman,
+               CASE WHEN m.kind = 'trading_result' AND m.causation_type = 'hedge_trade' THEN (
+                 SELECT t.unit FROM hedge_trades t WHERE t.id::text = m.causation_id) END AS result_unit
+          FROM moves m
+         WHERE m.net_credit <> 0
+         ORDER BY m.human_number, m.kind, m.unit`.execute(db),
+      sql<{ unit: LedgerUnit; mid_toman: bigint }>`
+        SELECT DISTINCT ON (i.unit) i.unit, p.mid_toman
+          FROM published_prices p JOIN instruments i ON i.code = p.instrument_code
+         WHERE p.published_at < ${ends}
+         ORDER BY i.unit, p.published_at DESC`.execute(db),
+    ]);
+
+    const UNITS: readonly MetalUnit[] = ['XAU750_MG', 'EMAMI_PC'];
+    const isMetal = (u: LedgerUnit | null): u is MetalUnit => u === 'XAU750_MG' || u === 'EMAMI_PC';
+    const events: WacEvent[] = [];
+    const capitalWithoutMid: Record<MetalUnit, number> = { XAU750_MG: 0, EMAMI_PC: 0 };
+    let unattributed = 0;
+
+    // rows arrive grouped by journal (ordered by its number)
+    const journals = new Map<string, typeof moves.rows>();
+    for (const r of moves.rows) journals.set(r.journal_id, [...(journals.get(r.journal_id) ?? []), r]);
+    for (const rows of journals.values()) {
+      const { human_number: number, created_at: at } = rows[0]!;
+      const traded = new Map<MetalUnit, bigint>();
+      let irr = 0n;
+      for (const r of rows) {
+        if (r.kind === 'capital' && isMetal(r.unit)) {
+          // credit to capital = owners' metal coming in, valued at the mid of that moment
+          const quantity = r.net_credit;
+          let valueIrr = 0n;
+          if (quantity > 0n) {
+            if (r.mid_toman === null) capitalWithoutMid[r.unit] += 1;
+            else valueIrr = valueAtMidRial(quantity, r.mid_toman, quoteUnitOf(r.unit));
+          }
+          events.push({ number, at, unit: r.unit, kind: 'CAPITAL', quantity, valueIrr });
+        } else if (r.kind === 'trading_position_irr') {
+          irr -= r.net_credit; // a debit = Rial the company gave for metal
+        } else if (r.kind === 'trading_result') {
+          // an assay settlement (P4-9): Rial against the trade's metal, no quantity
+          if (isMetal(r.result_unit)) events.push({ number, at, unit: r.result_unit, kind: 'TRADE', quantity: 0n, valueIrr: -r.net_credit });
+          else unattributed += 1;
+        } else if (isMetal(r.unit)) {
+          traded.set(r.unit, (traded.get(r.unit) ?? 0n) + r.net_credit);
+        }
+      }
+      const metals = [...traded.entries()].filter(([, q]) => q !== 0n);
+      if (metals.length === 1) {
+        const [unit, quantity] = metals[0]!;
+        events.push({ number, at, unit, kind: irr === 0n ? 'WEIGHT' : 'TRADE', quantity, valueIrr: irr });
+      } else {
+        for (const [unit, quantity] of metals) events.push({ number, at, unit, kind: 'WEIGHT', quantity, valueIrr: 0n });
+        if (irr !== 0n) unattributed += 1;
+      }
+    }
+
+    const replay = replayWac(events, starts, ends);
+    return {
+      units: UNITS.map((unit) => {
+        const r = replay[unit];
+        const q = quoteUnitOf(unit);
+        const midToman = mids.rows.find((m) => m.unit === unit)?.mid_toman ?? null;
+        const markIrr = midToman === null ? null : valueAtMidRial(r.quantity, midToman, q);
+        return {
+          unit,
+          quantity: r.quantity.toString(),
+          basisIrr: r.basisIrr.toString(),
+          averageCostToman: averageCostToman(r.basisIrr, r.quantity, q)?.toString() ?? null,
+          realisedIrr: r.realisedIrr.toString(),
+          realisedToDateIrr: r.realisedToDateIrr.toString(),
+          markIrr: markIrr?.toString() ?? null,
+          unrealisedIrr: markIrr === null ? null : (markIrr - r.basisIrr).toString(),
+          midToman: midToman?.toString() ?? null,
+          events: r.events,
+          capitalWithoutMid: capitalWithoutMid[unit],
+        };
+      }),
+      unattributedJournals: unattributed,
+    };
   }
 
   /** Company-owned gold at a moment: vault gold less customer gold liabilities (P5-28 g). */

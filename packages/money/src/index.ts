@@ -386,3 +386,34 @@ export function rialToGoldEquivalentMg(rial: bigint, midTomanPerGram: bigint): b
   const mg = (abs * 1000n) / (midTomanPerGram * 10n);
   return rial < 0n ? -mg : mg;
 }
+
+// ---------------------------------------------------------------------------
+// Weighted average cost replay (Phase 5 slice 5b, P5-12, P5-29)
+// ---------------------------------------------------------------------------
+
+/** `amount × part ÷ whole`, half away from zero: the share of a cost basis released with part of a position. */
+export function proRataRial(amount: bigint, part: bigint, whole: bigint): bigint {
+  if (part < 0n || whole <= 0n || part > whole) {
+    throw new Error('Part must be between 0 and a positive whole');
+  }
+  return divRoundHalfAway(amount * part, whole);
+}
+
+/** Value of a signed quantity at a Toman mid, in Rial, half away from zero (measurement only). */
+export function valueAtMidRial(quantity: bigint, midTomanPerUnit: bigint, unit: QuoteUnit): bigint {
+  if (midTomanPerUnit <= 0n) {
+    throw new Error('Mid price must be positive');
+  }
+  const scaled = quantity * midTomanPerUnit * 10n;
+  return unit === 'COIN' ? scaled : divRoundHalfAway(scaled, 1000n);
+}
+
+/** Average cost of a position, Toman per gram (gold) or per coin, half away from zero; null when flat. */
+export function averageCostToman(basisIrr: bigint, quantity: bigint, unit: QuoteUnit): bigint | null {
+  if (quantity === 0n) {
+    return null;
+  }
+  const basis = basisIrr < 0n ? -basisIrr : basisIrr;
+  const qty = quantity < 0n ? -quantity : quantity;
+  return unit === 'COIN' ? divRoundHalfAway(basis, qty * 10n) : divRoundHalfAway(basis * 100n, qty);
+}

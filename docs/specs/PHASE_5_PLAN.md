@@ -11,6 +11,8 @@ Progress: **slice 1 merged** (PR #3, CI green with the database suites) (migrati
 
 Reports move to migration 024.
 
+**Slice 5b built** (no migration): the weighted average cost replay (P5-12, P5-29) in `GET /v1/staff/finance` as `wac`. Every journal before the period end that moves a company trading position, owners' metal or `trading_result` is replayed in journal order per unit (pure `control/accounting-reporting/domain/wac.ts`; rounding in `@sharghi/money`: `proRataRial`, `valueAtMidRial`, `averageCostToman`). It reports the position, basis, average cost, realised in the period and to date, and unrealised at the period-end mid. The replay runs on each request; snapshots come with reports if it gets slow.
+
 **Slice 4d built**: AdminReconcile (`/reconciliation`).
 - The screen has a day picker, the "n of 4 reconciled" header, close-day and re-run buttons, the four source cards (customer funds ↔ bank, gold and coins ↔ count, counterparties, with counterparty statement entry), the open cases with their actions (correcting journal, manual match, carry-forward, settle by transfer), past days with the checker, and bank statements per account with upload.
 - API additions: the closer's name and live cases per source on each day; vault figures at the cutoff with the day's count; a subject (tracking number, journal type, counterparty) on each case; `GET cases/:id/match-candidates` for the manual-match picker.

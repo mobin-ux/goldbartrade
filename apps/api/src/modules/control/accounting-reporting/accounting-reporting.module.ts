@@ -3,7 +3,7 @@ import { IdentityModule } from '../../platform/identity-access/identity.module.j
 import { FinanceService } from './application/finance.service.js';
 import { StaffFinanceController } from './http/staff-finance.controller.js';
 
-/** Layer 6 control: the finance read model (slice 5a); WAC replay and reports follow. */
+/** Layer 6 control: the finance read model (slice 5a) with the WAC replay (slice 5b); reports follow. */
 @Module({
   imports: [IdentityModule],
   controllers: [StaffFinanceController],
