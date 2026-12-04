@@ -52,7 +52,7 @@ describe('bank correction templates (P5-25)', () => {
 });
 
 describe('carry-forward of timing items (P5-22)', () => {
-  const item = { kind: 'BANK_UNMATCHED_JOURNAL' as const, state: 'OPEN' as const, businessDate: '2025-01-30' };
+  const item = { kind: 'BANK_UNMATCHED_JOURNAL' as const, state: 'OPEN' as const, businessDate: '2025-01-30', refKey: 'j:operating_bank' };
 
   it('accepts a date after the day within the limit, across a month end', () => {
     expect(daysBetween('2025-01-30', '2025-02-02')).toBe(3);
@@ -65,6 +65,12 @@ describe('carry-forward of timing items (P5-22)', () => {
     expect(carryForwardCheck(item, '2025-02-03', 3)).toHaveProperty('refused');
     expect(carryForwardCheck({ ...item, state: 'RESOLVED' }, '2025-01-31', 3)).toHaveProperty('refused');
     expect(carryForwardCheck({ ...item, kind: 'BANK_BALANCE_DIFF' }, '2025-01-31', 3)).toHaveProperty('refused');
+  });
+
+  it('carries a counterparty difference, never an unattributed one (P5-26)', () => {
+    expect(carryForwardCheck({ ...item, kind: 'COUNTERPARTY_DIFF', refKey: 'cp:XAU750_MG' }, '2025-01-31', 3)).toBeNull();
+    expect(carryForwardCheck({ ...item, kind: 'COUNTERPARTY_DIFF', refKey: 'unattributed:IRR' }, '2025-01-31', 3)).toHaveProperty('refused');
+    expect(carryForwardCheck({ ...item, kind: 'COUNTERPARTY_STATEMENT_MISSING', refKey: 'cp:IRR' }, '2025-01-31', 3)).toHaveProperty('refused');
   });
 
   it('is overdue from its expected date on', () => {

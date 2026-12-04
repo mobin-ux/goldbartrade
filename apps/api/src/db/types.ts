@@ -988,7 +988,8 @@ export type ReconciliationCaseKind =
   | 'SEGREGATION_EXCESS'
   | 'VAULT_COUNT_MISSING'
   | 'LEDGER_SNAPSHOT_DIFF'
-  | 'COUNTERPARTY_DIFF';
+  | 'COUNTERPARTY_DIFF'
+  | 'COUNTERPARTY_STATEMENT_MISSING';
 export type ReconciliationCaseState = 'OPEN' | 'CARRIED_FORWARD' | 'RESOLVED';
 
 export interface BusinessDaysTable {
@@ -1052,6 +1053,19 @@ export interface ReconciliationCasesTable {
 export type CaseResolvedRefType = 'bank_statement_row' | 'correcting_journal' | 'treasury_transfer';
 export type CorrectionTemplate = 'BANK_IN_TO_SUSPENSE' | 'BANK_OUT_TO_EXPENSES' | 'BANK_OUT_FROM_SUSPENSE';
 
+// Phase 5 slice 4c (migration 022): counterparty statements
+export interface CounterpartyStatementsTable {
+  id: Generated<string>;
+  counterparty_id: string;
+  business_date: string;
+  unit: LedgerUnit;
+  revision: number;
+  stated_net: bigint;
+  note: string | null;
+  entered_by: string;
+  created_at: Generated<Date>;
+}
+
 export interface CorrectingJournalsTable {
   id: Generated<string>;
   case_id: string;
@@ -1107,6 +1121,7 @@ export interface Database {
   reconciliation_runs: ReconciliationRunsTable;
   reconciliation_cases: ReconciliationCasesTable;
   correcting_journals: CorrectingJournalsTable;
+  counterparty_statements: CounterpartyStatementsTable;
   payout_batches: PayoutBatchesTable;
   withdrawals: WithdrawalsTable;
   customer_step_up_challenges: CustomerStepUpChallengesTable;

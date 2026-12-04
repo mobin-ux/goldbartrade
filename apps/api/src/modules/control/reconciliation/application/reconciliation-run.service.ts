@@ -17,6 +17,10 @@ import { AuditService } from '../../../platform/audit/audit.service.js';
 import type { HandlerResult } from '../../../platform/idempotency/idempotency.service.js';
 import { SettingsService } from '../../../platform/settings/settings.service.js';
 import { blockingTotal, type DayBlockers } from '../domain/case-resolution.js';
+import { counterpartyFindings as counterpartyFindingsOf, unattributedFindings, type CounterpartyPosition } from '../domain/counterparty-reconciliation.js';
+
+/** Company accounts that hold what counterparties owe us and what we owe them (011_hedging.sql). */
+const COUNTERPARTY_KINDS = ['counterparty_cash_receivable', 'counterparty_cash_payable', 'counterparty_gold_receivable', 'counterparty_gold_payable'] as const;
 import {
   bankUnexplained,
   dayStateAfterRun,
@@ -263,17 +267,37 @@ export class ReconciliationRunService {
     const findings: Finding[] = [...snapshot.findings, ...(await this.bankFindings(trx, day, snapshot.rows))];
     findings.push(...segregationFindings(snapshot.customerFundsBank - snapshot.customerLiabilities, await this.maxExcessIrr(trx)));
     findings.push(...(await this.vaultFindings(trx, date)));
+    findings.push(...(await this.counterpartyFindings(trx, date, day.cutoff_to, snapshot.rows)));
 
-    const live = (await sql<LiveCase & { ref_key: string }>`
-      SELECT id, kind, ref_key, state FROM reconciliation_cases
+    // A counterparty difference carried from an earlier day clears once this day finds that
+    // counterparty and unit in agreement (P5-26).
+    const counterpartyRefs = findings.filter((f) => f.kind === 'COUNTERPARTY_DIFF' || f.kind === 'COUNTERPARTY_STATEMENT_MISSING').map((f) => f.refKey);
+    const agreed = await sql`
+      UPDATE reconciliation_cases
+         SET state = 'RESOLVED', resolution = 'NO_LONGER_FOUND', resolved_run_id = ${run.id}, resolved_at = now(),
+             carried_until = NULL, version = version + 1, updated_at = now()
+       WHERE state = 'CARRIED_FORWARD' AND kind = 'COUNTERPARTY_DIFF' AND business_date < ${date}::date
+         AND NOT (ref_key = ANY (${counterpartyRefs}::text[]))`.execute(trx);
+    const carriedAgreed = Number(agreed.numAffectedRows ?? 0n);
+
+    const live = (await sql<{ id: string; kind: ReconciliationCaseKind; ref_key: string; state: LiveCase['state']; amount: bigint }>`
+      SELECT id, kind, ref_key, state, amount FROM reconciliation_cases
        WHERE business_date = ${date}::date AND state IN ('OPEN', 'CARRIED_FORWARD')
-       FOR UPDATE`.execute(trx)).rows.map((c) => ({ id: c.id, kind: c.kind, refKey: c.ref_key, state: c.state }));
+       FOR UPDATE`.execute(trx)).rows.map((c): LiveCase => ({ id: c.id, kind: c.kind, refKey: c.ref_key, state: c.state, amount: c.amount }));
     const settled = (await sql<{ kind: ReconciliationCaseKind; ref_key: string; amount: bigint }>`
       SELECT kind, ref_key, amount FROM reconciliation_cases
        WHERE business_date = ${date}::date AND state = 'RESOLVED' AND resolved_by IS NOT NULL`.execute(trx)).rows.map(
       (c): SettledCase => ({ kind: c.kind, refKey: c.ref_key, amount: c.amount }),
     );
     const plan = planCaseChanges(findings, live, settled);
+    // Resolve first: a case whose figure changed is replaced under the same reference.
+    for (const c of plan.resolve) {
+      await sql`
+        UPDATE reconciliation_cases
+           SET state = 'RESOLVED', resolution = 'NO_LONGER_FOUND', resolved_run_id = ${run.id}, resolved_at = now(),
+               carried_until = NULL, version = version + 1, updated_at = now()
+         WHERE id = ${c.id} AND state IN ('OPEN', 'CARRIED_FORWARD')`.execute(trx);
+    }
     let opened = 0;
     for (const f of plan.open) {
       const row = await trx
@@ -284,14 +308,7 @@ export class ReconciliationRunService {
         .executeTakeFirst();
       if (row) opened += 1;
     }
-    for (const c of plan.resolve) {
-      await sql`
-        UPDATE reconciliation_cases
-           SET state = 'RESOLVED', resolution = 'NO_LONGER_FOUND', resolved_run_id = ${run.id}, resolved_at = now(),
-               carried_until = NULL, version = version + 1, updated_at = now()
-         WHERE id = ${c.id} AND state IN ('OPEN', 'CARRIED_FORWARD')`.execute(trx);
-    }
-    const resolved = plan.resolve.length + carriedResolved;
+    const resolved = plan.resolve.length + carriedResolved + carriedAgreed;
 
     const blocking = blockingTotal(await this.dayBlockers(trx, date, day.cutoff_to));
     const state = dayStateAfterRun(day.state as Exclude<BusinessDayState, 'CLOSED'>, blocking);
@@ -476,6 +493,59 @@ export class ReconciliationRunService {
   }
 
   /** A completed vault count is due every business day that is not a market holiday (P5-21). */
+  /**
+   * Each counterparty's balance per unit at the cutoff (P5-26), derived from the journals caused by
+   * its hedge trades on the company counterparty accounts (positive: it owes us), next to the latest
+   * revision of what it stated for the day.
+   */
+  async counterpartyPositions(db: Db, date: string, cutoffTo: Date): Promise<Array<CounterpartyPosition & { counterpartyName: string; revision: number | null }>> {
+    const { rows } = await sql<{ counterparty_id: string; name: string; unit: LedgerUnit; derived: bigint; stated: bigint | null; revision: number | null }>`
+      WITH derived AS (
+        SELECT t.counterparty_id, a.unit,
+               SUM(CASE WHEN e.side = 'debit' THEN e.amount ELSE -e.amount END)::bigint AS net
+          FROM ledger_journals j
+          JOIN hedge_trades t ON j.causation_type = 'hedge_trade' AND j.causation_id = t.id::text
+          JOIN ledger_entries e ON e.journal_id = j.id
+          JOIN ledger_accounts a ON a.id = e.account_id
+         WHERE a.owner_type = 'company'
+           AND a.kind IN (${sql.join(COUNTERPARTY_KINDS.map((k) => sql`${k}`))})
+           AND e.created_at < ${cutoffTo}
+         GROUP BY t.counterparty_id, a.unit),
+      stated AS (
+        SELECT DISTINCT ON (counterparty_id, unit) counterparty_id, unit, stated_net, revision
+          FROM counterparty_statements
+         WHERE business_date = ${date}::date
+         ORDER BY counterparty_id, unit, revision DESC)
+      SELECT c.id AS counterparty_id, c.name, COALESCE(d.unit, s.unit) AS unit,
+             COALESCE(d.net, 0)::bigint AS derived, s.stated_net AS stated, s.revision
+        FROM derived d
+        FULL JOIN stated s ON s.counterparty_id = d.counterparty_id AND s.unit = d.unit
+        JOIN counterparties c ON c.id = COALESCE(d.counterparty_id, s.counterparty_id)
+       ORDER BY c.name, c.id, 3`.execute(db);
+    return rows.map((r) => ({
+      counterpartyId: r.counterparty_id,
+      counterpartyName: r.name,
+      unit: r.unit,
+      derivedNet: r.derived,
+      statedNet: r.stated,
+      revision: r.revision,
+    }));
+  }
+
+  private async counterpartyFindings(trx: Db, date: string, cutoffTo: Date, snapshot: readonly SnapshotRow[]): Promise<Finding[]> {
+    const positions = await this.counterpartyPositions(trx, date, cutoffTo);
+    const units: LedgerUnit[] = ['IRR', 'XAU750_MG', 'EMAMI_PC'];
+    const perUnit = units.map((unit) => {
+      const ledgerNet = snapshot
+        .filter((r) => r.owner_type === 'company' && r.unit === unit && (COUNTERPARTY_KINDS as readonly string[]).includes(r.kind))
+        // receivables are debit-normal (owed to us), payables credit-normal (we owe)
+        .reduce((s, r) => (r.kind.endsWith('_receivable') ? s + r.at_cutoff : s - r.at_cutoff), 0n);
+      const attributedNet = positions.filter((p) => p.unit === unit).reduce((s, p) => s + p.derivedNet, 0n);
+      return { unit, ledgerNet, attributedNet };
+    });
+    return [...counterpartyFindingsOf(positions), ...unattributedFindings(perUnit)];
+  }
+
   private async vaultFindings(trx: Db, date: string): Promise<Finding[]> {
     const { rows } = await sql<{ holiday: boolean; counted: boolean }>`
       SELECT EXISTS (SELECT 1 FROM market_special_days WHERE day = ${date}::date AND kind = 'HOLIDAY') AS holiday,

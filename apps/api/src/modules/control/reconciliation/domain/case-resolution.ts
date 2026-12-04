@@ -11,8 +11,8 @@ export type Refused = { refused: string };
 
 /** Case kinds a bank correcting journal may fix (P5-25). */
 export const BANK_CORRECTABLE_KINDS: readonly ReconciliationCaseKind[] = ['BANK_UNMATCHED_LINE', 'BANK_BALANCE_DIFF'];
-/** Bank timing items that may be carried forward (P5-22). */
-export const CARRY_FORWARD_KINDS: readonly ReconciliationCaseKind[] = ['BANK_UNMATCHED_LINE', 'BANK_UNMATCHED_JOURNAL'];
+/** Timing items that may be carried forward: bank lines and journals (P5-22), counterparty differences (P5-26). */
+export const CARRY_FORWARD_KINDS: readonly ReconciliationCaseKind[] = ['BANK_UNMATCHED_LINE', 'BANK_UNMATCHED_JOURNAL', 'COUNTERPARTY_DIFF'];
 
 const isLive = (state: ReconciliationCaseState): boolean => state === 'OPEN' || state === 'CARRIED_FORWARD';
 
@@ -63,15 +63,16 @@ export function daysBetween(from: string, to: string): number {
 }
 
 /**
- * P5-22: a live bank timing item may be carried to a date after its business day, at most
- * `maxDays` past it. Carrying it again only moves the expected date within the same limit.
+ * P5-22: a live timing item may be carried to a date after its business day, at most `maxDays`
+ * past it. Carrying it again only moves the expected date within the same limit. Company
+ * counterparty balances no hedge trade explains are never a timing item (P5-26).
  */
 export function carryForwardCheck(
-  c: { kind: ReconciliationCaseKind; state: ReconciliationCaseState; businessDate: string },
+  c: { kind: ReconciliationCaseKind; state: ReconciliationCaseState; businessDate: string; refKey: string },
   expectedBy: string,
   maxDays: number,
 ): Refused | null {
-  if (!CARRY_FORWARD_KINDS.includes(c.kind)) return { refused: `A ${c.kind} case is not a timing item` };
+  if (!CARRY_FORWARD_KINDS.includes(c.kind) || c.refKey.startsWith('unattributed:')) return { refused: `A ${c.kind} case is not a timing item` };
   if (!isLive(c.state)) return { refused: 'The case is already resolved' };
   const days = daysBetween(c.businessDate, expectedBy);
   if (days < 1) return { refused: 'The expected date must be after the business day' };

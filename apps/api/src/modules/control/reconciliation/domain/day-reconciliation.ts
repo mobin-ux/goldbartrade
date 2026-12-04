@@ -18,6 +18,7 @@ export interface LiveCase {
   kind: ReconciliationCaseKind;
   refKey: string;
   state: 'OPEN' | 'CARRIED_FORWARD';
+  amount: bigint;
 }
 
 export const findingKey = (f: Pick<Finding, 'kind' | 'refKey'>): string => `${f.kind}|${f.refKey}`;
@@ -32,25 +33,28 @@ export interface SettledCase {
 /**
  * What a run changes (ADR 0011): findings without a live case are opened, unless a person already
  * settled that very problem with the same figure; live cases (OPEN or carried forward) the run no
- * longer finds are resolved. A finding that already has a live case is not repeated.
+ * longer finds are resolved. A finding that already has a live case with the same figure is not
+ * repeated; one whose figure changed (a revised counterparty statement, a new balance difference)
+ * replaces it, so a case never shows a stale amount. Resolutions are applied before openings.
  */
 export function planCaseChanges(
   findings: readonly Finding[],
   live: readonly LiveCase[],
   settled: readonly SettledCase[] = [],
 ): { open: Finding[]; resolve: LiveCase[] } {
-  const liveKeys = new Set(live.map(findingKey));
-  const settledKeys = new Set(settled.map((c) => `${findingKey(c)}|${c.amount.toString()}`));
-  const found = new Set(findings.map(findingKey));
+  const withFigure = (c: Pick<Finding, 'kind' | 'refKey' | 'amount'>): string => `${findingKey(c)}|${c.amount.toString()}`;
+  const liveFigures = new Set(live.map(withFigure));
+  const settledFigures = new Set(settled.map(withFigure));
+  const foundFigures = new Set(findings.map(withFigure));
   const open: Finding[] = [];
   const seen = new Set<string>();
   for (const f of findings) {
     const key = findingKey(f);
-    if (liveKeys.has(key) || seen.has(key) || settledKeys.has(`${key}|${f.amount.toString()}`)) continue;
+    if (liveFigures.has(withFigure(f)) || seen.has(key) || settledFigures.has(withFigure(f))) continue;
     seen.add(key);
     open.push(f);
   }
-  return { open, resolve: live.filter((c) => !found.has(findingKey(c))) };
+  return { open, resolve: live.filter((c) => !foundFigures.has(withFigure(c))) };
 }
 
 /**
