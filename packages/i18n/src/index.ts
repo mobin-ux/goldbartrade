@@ -1099,6 +1099,161 @@ export const messages = {
   'admin.reconcile.inputUnit.XAU750_MG': 'میلی‌گرم',
   /** PROVISIONAL */
   'admin.reconcile.inputUnit.EMAMI_PC': 'عدد',
+  'admin.finance': 'مالی و حسابداری',
+  'admin.finance.intro': 'درآمد به تومان و سرمایه به گرم. «معادل طلایی» فقط اندازه‌گیری است؛ رشد واقعی گرم‌ها با خرید و تحویل طلا رخ می‌دهد.',
+  /** PROVISIONAL */
+  'admin.finance.toToday': 'تا امروز',
+  'admin.finance.lastThreeMonths': 'سه ماه اخیر',
+  'admin.finance.export': 'خروجی برای حسابدار',
+  /** PROVISIONAL */
+  'admin.finance.toman': 'تومان',
+  'admin.finance.grams': 'گرم',
+  'admin.finance.kpi.spread': 'درآمد اسپرد',
+  'admin.finance.kpi.commission': 'درآمد کارمزد',
+  'admin.finance.kpi.commissionHint': 'جدا به مشتری نمایش داده می‌شود',
+  'admin.finance.kpi.expenses': 'هزینه‌های عملیاتی',
+  'admin.finance.kpi.expensesHint': 'حقوق، اجاره، بیمه، پیامک',
+  'admin.finance.kpi.net': 'نتیجه خالص پیش از مالیات',
+  'admin.finance.kpi.taxReserve': 'ذخیره مالیات:',
+  /** PROVISIONAL */
+  'admin.finance.kpi.taxAwaiting': 'در انتظار نرخ مالیات',
+  'admin.finance.kpi.goldEquivalent': 'معادل طلایی نتیجه خالص',
+  'admin.finance.kpi.goldEquivalentHint': 'اندازه‌گیری است، نه طلای واقعی',
+  /** PROVISIONAL */
+  'admin.finance.kpi.noMid': 'قیمتی منتشر نشده است',
+  'admin.finance.kpi.goldAcquired': 'طلای واقعاً خریداری‌شده',
+  'admin.finance.kpi.goldAcquiredHint': 'تحویل‌گرفته و ثبت‌شده در گاوصندوق',
+  'admin.finance.kpi.companyGold': 'طلای متعلق به شرکت',
+  /** PROVISIONAL */
+  'admin.finance.kpi.companyGoldStart': 'شروع دوره:',
+  /** PROVISIONAL */
+  'admin.finance.kpi.ofIncome': 'درآمد',
+  'admin.finance.sources': 'منابع درآمد',
+  'admin.finance.source.spread': 'اسپرد معاملات مشتری',
+  'admin.finance.source.commission': 'کارمزد معاملات',
+  'admin.finance.source.improvement': 'بهبود قیمت در معامله با همکاران',
+  'admin.finance.source.delivery': 'کارمزد تحویل فیزیکی',
+  /** PROVISIONAL */
+  'admin.finance.source.deliveryAwaiting': 'در انتظار تعرفه تحویل',
+  /** PROVISIONAL */
+  'admin.finance.source.counterpartyFees': 'کارمزد پرداختی به همکاران (جدا از نتیجه)',
+  /** PROVISIONAL */
+  'admin.finance.source.hedgesWithoutMid': 'معامله پوشش بدون قیمت مرجع',
+  /** PROVISIONAL */
+  'admin.finance.wac': 'میانگین موزون بهای موجودی',
+  /** PROVISIONAL */
+  'admin.finance.wac.position': 'موجودی شرکت',
+  /** PROVISIONAL */
+  'admin.finance.wac.basis': 'بهای تمام‌شده',
+  /** PROVISIONAL */
+  'admin.finance.wac.average.XAU750_MG': 'میانگین هر گرم',
+  /** PROVISIONAL */
+  'admin.finance.wac.average.EMAMI_PC': 'میانگین هر سکه',
+  /** PROVISIONAL */
+  'admin.finance.wac.realised': 'سود تحقق‌یافته در دوره',
+  /** PROVISIONAL */
+  'admin.finance.wac.unrealised': 'سود تحقق‌نیافته به قیمت پایان دوره',
+  /** PROVISIONAL */
+  'admin.finance.wac.unpriced': 'آورده سهامداران بدون قیمت منتشرشده (با بهای صفر)',
+  /** PROVISIONAL */
+  'admin.finance.wac.readOnly': 'فقط گزارش است و در دفتر کل ثبت نمی‌شود.',
+  /** PROVISIONAL */
+  'admin.finance.wac.unit.XAU750_MG': 'طلای ۱۸ عیار',
+  /** PROVISIONAL */
+  'admin.finance.wac.unit.EMAMI_PC': 'سکه امامی',
+  'admin.finance.journals': 'آخرین اسناد',
+  'admin.finance.ledger': 'دفتر کل',
+  'admin.finance.col.number': 'سند',
+  'admin.finance.col.time': 'زمان',
+  'admin.finance.col.description': 'شرح',
+  'admin.finance.col.amount': 'مبلغ',
+  'admin.finance.col.actor': 'ثبت',
+  'admin.finance.actor.system': 'سیستم',
+  /** PROVISIONAL */
+  'admin.finance.actor.customer': 'مشتری',
+  /** PROVISIONAL */
+  'admin.finance.older': 'اسناد قدیمی‌تر',
+  /** PROVISIONAL */
+  'admin.finance.noJournals': 'هنوز سندی ثبت نشده است.',
+  /** PROVISIONAL */
+  'admin.finance.reversal': 'برگشت:',
+  /** PROVISIONAL */
+  'admin.finance.journal.ORDER_BUY_COMPLETED': 'خرید مشتری',
+  /** PROVISIONAL */
+  'admin.finance.journal.ORDER_SELL_COMPLETED': 'فروش مشتری',
+  /** PROVISIONAL */
+  'admin.finance.journal.DEPOSIT': 'تأیید واریز',
+  /** PROVISIONAL */
+  'admin.finance.journal.WITHDRAWAL_PAID': 'پرداخت برداشت',
+  /** PROVISIONAL */
+  'admin.finance.journal.TREASURY_TRANSFER': 'انتقال بین حساب‌های شرکت',
+  /** PROVISIONAL */
+  'admin.finance.journal.EXPENSE': 'پرداخت هزینه',
+  /** PROVISIONAL */
+  'admin.finance.journal.CAPITAL_INJECTION': 'افزایش سرمایه',
+  /** PROVISIONAL */
+  'admin.finance.journal.CAPITAL_WITHDRAWAL': 'برداشت سرمایه',
+  /** PROVISIONAL */
+  'admin.finance.journal.CORRECTING_JOURNAL': 'سند اصلاحی',
+  /** PROVISIONAL */
+  'admin.finance.journal.HEDGE_TRADE_OPEN': 'معامله پوشش',
+  /** PROVISIONAL */
+  'admin.finance.journal.HEDGE_CASH_PAY': 'پرداخت به همکار',
+  /** PROVISIONAL */
+  'admin.finance.journal.HEDGE_CASH_RECEIVE': 'دریافت از همکار',
+  /** PROVISIONAL */
+  'admin.finance.journal.HEDGE_GOLD_RECEIVE': 'تحویل طلا از همکار',
+  /** PROVISIONAL */
+  'admin.finance.journal.HEDGE_GOLD_DELIVER': 'تحویل طلا به همکار',
+  /** PROVISIONAL */
+  'admin.finance.journal.HEDGE_DISCREPANCY_SETTLE': 'تسویه اختلاف عیار',
+  /** PROVISIONAL */
+  'admin.finance.journal.INVENTORY_INTAKE': 'ورود به گاوصندوق',
+  'admin.finance.profitToGold': 'تبدیل درآمد به طلا',
+  'admin.finance.profitToGold.rule': 'قاعده',
+  'admin.finance.profitToGold.ruleText': 'نتیجه خالص پس از ذخیره مالیات',
+  'admin.finance.profitToGold.period': 'دوره',
+  'admin.finance.profitToGold.monthly': 'ماهانه',
+  'admin.finance.profitToGold.amount': 'مبلغ قابل تبدیل',
+  /** PROVISIONAL */
+  'admin.finance.profitToGold.amountAwaiting': 'پس از تعیین نرخ مالیات',
+  'admin.finance.profitToGold.proposal': 'پیشنهاد',
+  'admin.finance.profitToGold.note': 'گرم‌ها فقط وقتی به سرمایه اضافه می‌شوند که طلا تحویل، عیارسنجی و در گاوصندوق ثبت شود.',
+  'admin.finance.profitToGold.create': 'ساخت پیشنهاد خرید',
+  /** PROVISIONAL */
+  'admin.finance.profitToGold.disabled': 'تا تعیین نرخ مالیات غیرفعال است.',
+  'admin.finance.policies': 'سیاست‌های خزانه',
+  'admin.finance.policies.edit': 'ویرایش',
+  'admin.finance.policies.minGold': 'حداقل طلای شرکت',
+  'admin.finance.policies.target': 'هدف و محدوده',
+  'admin.finance.policies.freeLiquidity': 'حداقل نقدینگی آزاد',
+  'admin.finance.policies.surplus': 'طلای مازاد',
+  'admin.finance.policies.surplusRule': 'پیشنهاد فروش به تصمیم مدیر',
+  /** PROVISIONAL */
+  'admin.finance.policies.profitShare': 'سهم تبدیل درآمد به طلا',
+  /** PROVISIONAL */
+  'admin.finance.policies.pending': 'در انتظار تأیید دوم',
+  /** PROVISIONAL */
+  'admin.finance.policies.sent': 'تغییر برای تأیید دوم ارسال شد.',
+  /** PROVISIONAL */
+  'admin.finance.policies.submit': 'ارسال برای تأیید دوم',
+  /** PROVISIONAL */
+  'admin.finance.policies.editHint': 'هر تغییر پس از تأیید شخص دیگری اعمال می‌شود.',
+  /** PROVISIONAL */
+  'admin.finance.policies.field.minCompanyGoldMg': 'حداقل طلای شرکت (میلی‌گرم)',
+  /** PROVISIONAL */
+  'admin.finance.policies.field.freeLiquidityToman': 'حداقل نقدینگی آزاد (تومان)',
+  /** PROVISIONAL */
+  'admin.finance.policies.field.profitToGoldPpm': 'سهم تبدیل به طلا (ppm، ۱٬۰۰۰٬۰۰۰ = ۱۰۰٪)',
+  /** PROVISIONAL */
+  'admin.finance.policies.field.targetMg': 'هدف طلای شرکت (میلی‌گرم)',
+  /** PROVISIONAL */
+  'admin.finance.policies.field.bandMg': 'محدوده مجاز (میلی‌گرم)',
+  'admin.finance.segregation': 'تفکیک وجوه',
+  'admin.finance.segregation.customerFunds': 'حساب وجوه مشتریان',
+  'admin.finance.segregation.liabilities': 'تعهد ریالی به مشتریان',
+  'admin.finance.segregation.operating': 'حساب عملیاتی شرکت',
+  'admin.finance.segregation.blocked': 'خرید طلای شرکت از حساب وجوه مشتریان مسدود است.',
 } as const;
 
 export function t(key: MessageKey): string {

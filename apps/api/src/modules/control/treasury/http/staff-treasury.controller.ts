@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Inject, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import {
+  treasuryPoliciesRequestSchema,
   treasuryTransferCancelSchema,
   treasuryTransferExecuteSchema,
   treasuryTransferListQuerySchema,
@@ -12,6 +13,7 @@ import { idempotent, parseId } from '../../../platform/idempotency/http-helpers.
 import { IdempotencyService } from '../../../platform/idempotency/idempotency.service.js';
 import type { AuthedRequest, StaffPrincipal } from '../../../platform/identity-access/domain/principal.js';
 import { CurrentStaff, RequirePermission, StaffGuard } from '../../../platform/identity-access/http/auth.guards.js';
+import { TreasuryPolicyService } from '../application/treasury-policy.service.js';
 import { TreasuryService } from '../application/treasury.service.js';
 
 /**
@@ -25,7 +27,25 @@ export class StaffTreasuryController {
   constructor(
     @Inject(TreasuryService) private readonly treasury: TreasuryService,
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
+    @Inject(TreasuryPolicyService) private readonly policies: TreasuryPolicyService,
   ) {}
+
+  /** Treasury policies (P5-30): read for dashboard viewers; a change needs a second approval. */
+  @Get('policies')
+  @RequirePermission('view_dashboard_reports')
+  async policyView(): Promise<JsonValue> {
+    return { policies: await this.policies.view() } as unknown as JsonValue;
+  }
+
+  @Post('policies')
+  @RequirePermission('settings_staff')
+  async policyChange(@Req() req: AuthedRequest, @Res({ passthrough: true }) reply: FastifyReply, @CurrentStaff() staff: StaffPrincipal, @Body() raw: unknown): Promise<JsonValue> {
+    const body = parseBody(treasuryPoliciesRequestSchema, raw);
+    const meta = getRequestMeta(req);
+    return idempotent({ idempotency: this.idempotency, req, reply, actor: { type: 'staff', id: staff.id }, endpoint: 'POST /v1/staff/treasury/policies', request: { ...body } }, (trx) =>
+      this.policies.request(trx, staff, body, meta),
+    );
+  }
 
   @Get('segregation')
   @RequirePermission('view_dashboard_reports')

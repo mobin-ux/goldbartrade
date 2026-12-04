@@ -1,14 +1,22 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { FINANCE_EXPENSE_GROUPS, type FinanceView, type JournalView } from '@sharghi/contracts';
+import { averageCostToman, valueAtMidRial } from '@sharghi/money';
 import { sql } from 'kysely';
+import type { RequestMeta } from '../../../../common/http.js';
 import type { Db } from '../../../../db/kysely.js';
 import { KYSELY } from '../../../../db/tokens.js';
 import type { LedgerUnit } from '../../../../db/types.js';
-import { averageCostToman, valueAtMidRial } from '@sharghi/money';
+import { AuditService } from '../../../platform/audit/audit.service.js';
 import { financeTotals, quoteUnitOf, type CompletedOrder, type HedgeTrade } from '../domain/finance.js';
 import { replayWac, type MetalUnit, type WacEvent } from '../domain/wac.js';
 
 type ExpenseGroup = (typeof FINANCE_EXPENSE_GROUPS)[number];
+
+/** Byte order mark: Excel reads the CSV as UTF-8 (Persian) only with it. */
+const BOM = String.fromCharCode(0xfeff);
+
+/** One CSV cell: quoted when it holds a comma, quote or line break. */
+const csvCell = (v: string): string => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
 /**
  * Finance read model (P5-11, P5-28): income, expenses and gold figures of a period, read from the
@@ -17,7 +25,10 @@ type ExpenseGroup = (typeof FINANCE_EXPENSE_GROUPS)[number];
  */
 @Injectable()
 export class FinanceService {
-  constructor(@Inject(KYSELY) private readonly db: Db) {}
+  constructor(
+    @Inject(KYSELY) private readonly db: Db,
+    @Inject(AuditService) private readonly audit: AuditService,
+  ) {}
 
   async finance(from: string, to: string): Promise<FinanceView> {
     const db = this.db;
@@ -101,6 +112,57 @@ export class FinanceService {
       companyGoldMg: { start: goldStart.toString(), end: goldEnd.toString() },
       wac,
     };
+  }
+
+  /**
+   * Accountant export (P5-15, P5-30): every ledger line posted in the period, as CSV in UTF-8 with a
+   * BOM. Customer lines of one journal are summed per account kind and unit, so no customer is named
+   * or identifiable. Each download is audited.
+   */
+  async exportCsv(from: string, to: string, staffId: string, meta: RequestMeta): Promise<string> {
+    const { rows } = await sql<{
+      human_number: string;
+      posted_at: string;
+      type: string;
+      causation_type: string | null;
+      causation_id: string | null;
+      owner_type: string;
+      kind: string;
+      unit: LedgerUnit;
+      debit: string;
+      credit: string;
+    }>`
+      WITH bounds AS (
+        SELECT (${from}::date)::timestamp AT TIME ZONE 'Asia/Tehran' AS starts,
+               (${to}::date + 1)::timestamp AT TIME ZONE 'Asia/Tehran' AS ends
+      )
+      SELECT j.human_number::text AS human_number,
+             to_char(j.created_at AT TIME ZONE 'Asia/Tehran', 'YYYY-MM-DD HH24:MI:SS') AS posted_at,
+             j.type, j.causation_type, j.causation_id, a.owner_type, a.kind, e.unit,
+             SUM(CASE WHEN e.side = 'debit' THEN e.amount ELSE 0 END)::text AS debit,
+             SUM(CASE WHEN e.side = 'credit' THEN e.amount ELSE 0 END)::text AS credit
+        FROM ledger_journals j
+        JOIN ledger_entries e ON e.journal_id = j.id
+        JOIN ledger_accounts a ON a.id = e.account_id
+        CROSS JOIN bounds b
+       WHERE j.created_at >= b.starts AND j.created_at < b.ends
+       GROUP BY j.human_number, j.created_at, j.type, j.causation_type, j.causation_id, a.owner_type, a.kind, e.unit
+       ORDER BY j.human_number, a.owner_type, a.kind, e.unit`.execute(this.db);
+    await this.audit.append({
+      actorType: 'staff',
+      actorId: staffId,
+      action: 'finance.exported',
+      entityType: 'finance_export',
+      entityId: null,
+      after: { from, to, lines: rows.length },
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+    });
+    const header = 'journal_number,posted_at_tehran,journal_type,causation_type,causation_id,account_owner,account_kind,unit,debit,credit';
+    const lines = rows.map((r) =>
+      [r.human_number, r.posted_at, r.type, r.causation_type ?? '', r.causation_id ?? '', r.owner_type, r.kind, r.unit, r.debit, r.credit].map(csvCell).join(','),
+    );
+    return `${BOM}${[header, ...lines].join('\r\n')}\r\n`;
   }
 
   /** Latest journals, newest first (AdminFinance «آخرین اسناد»); names staff, never customers. */

@@ -2096,6 +2096,38 @@ export const financeViewSchema = z.object({
 });
 export type FinanceView = z.infer<typeof financeViewSchema>;
 
+/** Settings keys the treasury policy card edits (P5-30). */
+export const TREASURY_POLICY_KEYS = ['treasury.floors', 'hedging.policy'] as const;
+
+const nonNegativeIntegerSchema = z.string().regex(/^(0|[1-9][0-9]{0,14})$/, 'must be a non-negative integer');
+
+/** Treasury policies (brief §12): floors from `treasury.floors`, target and band from `hedging.policy`. */
+export const treasuryPoliciesViewSchema = z.object({
+  minCompanyGoldMg: integerStringSchema,
+  freeLiquidityToman: integerStringSchema,
+  /** Share of the net result after the tax reserve that is converted to gold. */
+  profitToGoldPpm: integerStringSchema,
+  targetMg: integerStringSchema,
+  bandMg: integerStringSchema,
+  /** No tax rate is set until brief Q5 is answered (P5-13); the profit-to-gold proposal stays disabled. */
+  taxRatePpm: integerStringSchema.nullable(),
+  /** Policy changes waiting for their second approval. */
+  pending: z.array(z.object({ approvalId: uuidSchema, key: z.enum(TREASURY_POLICY_KEYS), createdAt: z.string() })),
+});
+export type TreasuryPoliciesView = z.infer<typeof treasuryPoliciesViewSchema>;
+
+/** A policy change: the full set of values; only keys whose values change are submitted. */
+export const treasuryPoliciesRequestSchema = z
+  .object({
+    minCompanyGoldMg: nonNegativeIntegerSchema,
+    freeLiquidityToman: nonNegativeIntegerSchema,
+    profitToGoldPpm: z.string().regex(/^(0|[1-9][0-9]{0,5}|1000000)$/, 'must be an integer ppm up to 1,000,000'),
+    targetMg: nonNegativeIntegerSchema,
+    bandMg: nonNegativeIntegerSchema,
+  })
+  .strict();
+export type TreasuryPoliciesRequest = z.infer<typeof treasuryPoliciesRequestSchema>;
+
 export const journalListQuerySchema = z.object({
   /** Journals with a lower number than this (paging back). */
   before: z.string().regex(/^[1-9][0-9]{0,18}$/).optional(),
