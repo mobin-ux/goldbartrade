@@ -2067,6 +2067,32 @@ export const financeViewSchema = z.object({
   goldAcquiredMg: integerStringSchema,
   /** Vault gold − customer gold liabilities at the start and end of the period (P5-28 g). */
   companyGoldMg: z.object({ start: integerStringSchema, end: integerStringSchema }),
+  /** Weighted average cost replay up to the period end (P5-12, P5-29); read model, never posted. */
+  wac: z.object({
+    units: z.array(
+      z.object({
+        unit: z.enum(['XAU750_MG', 'EMAMI_PC']),
+        /** Company position at the period end (trading position plus owners' metal), signed. */
+        quantity: integerStringSchema,
+        /** Cost of that position; negative for a short position (what it was paid). */
+        basisIrr: integerStringSchema,
+        /** Toman per gram or per coin; null when flat. */
+        averageCostToman: integerStringSchema.nullable(),
+        /** Realised against the average in the period, including assay settlements. */
+        realisedIrr: integerStringSchema,
+        realisedToDateIrr: integerStringSchema,
+        /** Position at the period-end mid, and that value less the basis; null without a mid. */
+        markIrr: integerStringSchema.nullable(),
+        unrealisedIrr: integerStringSchema.nullable(),
+        midToman: integerStringSchema.nullable(),
+        events: z.number().int(),
+        /** Owners' metal brought in before any mid was published: valued at 0 (P5-29 b). */
+        capitalWithoutMid: z.number().int(),
+      }),
+    ),
+    /** Journals whose Rial could not be tied to one metal; left out of the replay and shown. */
+    unattributedJournals: z.number().int(),
+  }),
 });
 export type FinanceView = z.infer<typeof financeViewSchema>;
 
