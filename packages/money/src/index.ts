@@ -345,3 +345,44 @@ export function weightToleranceMg(quantityMg: Milligram, tolerancePer100gMg: big
   }
   return asMilligram((quantityMg * tolerancePer100gMg) / 100_000n);
 }
+
+// ---------------------------------------------------------------------------
+// Finance read model (Phase 5 slice 5a, P5-11, P5-28)
+// ---------------------------------------------------------------------------
+
+/** Gross notional of `quantity` at a price, rounded the way a trade on that side is (BUY up, SELL down). */
+export function grossAtPrice(side: HedgeSide, quantity: bigint, priceTomanPerUnit: bigint, unit: QuoteUnit): Rial {
+  if (quantity <= 0n || priceTomanPerUnit <= 0n) {
+    throw new Error('Quantity and price must be positive');
+  }
+  return notionalRial(quantity, priceTomanPerUnit, unit, side === 'BUY' ? 'up' : 'down');
+}
+
+/**
+ * Customer spread earned by the company (P5-28 a), signed: a customer BUY pays its notional for metal
+ * worth the notional at the reference mid; a customer SELL is paid its notional for metal worth more.
+ * Negative when the fill was worse than the mid for the company.
+ */
+export function customerSpreadRial(side: HedgeSide, notionalIrr: bigint, quantity: bigint, midTomanPerUnit: bigint, unit: QuoteUnit): bigint {
+  const atMid = grossAtPrice(side, quantity, midTomanPerUnit, unit);
+  return side === 'BUY' ? notionalIrr - atMid : atMid - notionalIrr;
+}
+
+/**
+ * Counterparty price improvement (P5-11, P5-28 a), signed: the company buying below the mid, or
+ * selling above it, on a hedge trade. `side` is the company's side of the hedge.
+ */
+export function hedgeImprovementRial(side: HedgeSide, notionalIrr: bigint, quantity: bigint, midTomanPerUnit: bigint, unit: QuoteUnit): bigint {
+  const atMid = grossAtPrice(side, quantity, midTomanPerUnit, unit);
+  return side === 'BUY' ? atMid - notionalIrr : notionalIrr - atMid;
+}
+
+/** Gold equivalent of a Rial amount at a Toman-per-gram mid, in mg, truncated toward zero (measurement only). */
+export function rialToGoldEquivalentMg(rial: bigint, midTomanPerGram: bigint): bigint {
+  if (midTomanPerGram <= 0n) {
+    throw new Error('Mid price must be positive');
+  }
+  const abs = rial < 0n ? -rial : rial;
+  const mg = (abs * 1000n) / (midTomanPerGram * 10n);
+  return rial < 0n ? -mg : mg;
+}

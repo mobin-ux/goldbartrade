@@ -334,6 +334,8 @@ export class HedgeService {
           notional_irr: amounts.grossIrr,
           fee_irr: amounts.feeIrr,
           total_irr: amounts.totalIrr,
+          // P5-11: the mid the trade is measured against (counterparty price improvement)
+          reference_mid_toman: sql<bigint | null>`(SELECT mid_toman FROM published_prices WHERE instrument_code = ${input.instrument} ORDER BY published_at DESC LIMIT 1)`,
           purpose_code: input.purposeCode ?? null,
           settlement_due_at: sql<Date>`now() + make_interval(days => ${terms.settlementDays})`,
           note: input.note ?? null,

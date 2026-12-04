@@ -4,6 +4,13 @@ Status: **approved** (2026-12-02); building slice by slice on `feat/phase5`. Dec
 
 Progress: **slice 1 merged** (PR #3, CI green with the database suites) (migration 016, `control/treasury`, payout guard, new free liquidity); its database tests run in CI only. Changed during build: (a) free liquidity needs no port: it is computed from ledger balances by `LedgerService.cashPosition()` and the pure `money-core/ledger/domain/cash-position.ts`, which the OMS already depends on; (b) a transfer's REQUESTED state is the PENDING `TREASURY_TRANSFER` approval, so the `treasury_transfers` row starts at APPROVED and a rejected request leaves no row.
 
+**Slice 5 is split:**
+- **5a:** migration 023 (`hedge_trades.reference_mid_toman`, set from the latest published mid when a hedge opens) and the finance read model `GET /v1/staff/finance?from&to`. It reports spread, commission, counterparty improvement and counterparty fees, expenses by category plus bank charges, net before tax, the gold equivalent at the period-end mid, gold acquired, and company-owned gold at both ends. It also adds the latest journals `GET /v1/staff/ledger/journals`. P5-28 records the details.
+- **5b:** the WAC replay (P5-12).
+- **5c:** AdminFinance, the profit-to-gold card (disabled, P5-13), treasury policies, and the accountant export.
+
+Reports move to migration 024.
+
 **Slice 4d built**: AdminReconcile (`/reconciliation`).
 - The screen has a day picker, the "n of 4 reconciled" header, close-day and re-run buttons, the four source cards (customer funds ↔ bank, gold and coins ↔ count, counterparties, with counterparty statement entry), the open cases with their actions (correcting journal, manual match, carry-forward, settle by transfer), past days with the checker, and bank statements per account with upload.
 - API additions: the closer's name and live cases per source on each day; vault figures at the cutoff with the day's count; a subject (tracking number, journal type, counterparty) on each case; `GET cases/:id/match-candidates` for the manual-match picker.
