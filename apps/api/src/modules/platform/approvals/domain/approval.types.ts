@@ -54,6 +54,10 @@ export const SUBMIT_PERMISSION: Readonly<Record<ApprovalType, string>> = {
   // P5-10: expenses and capital movements, always maker-checker.
   RECORD_EXPENSE: 'second_approval_money_price',
   CAPITAL_MOVEMENT: 'second_approval_money_price',
+  // P5-7, P5-8, P5-22: finance (or the general manager) asks; a different second approver decides.
+  CORRECTING_JOURNAL: 'second_approval_money_price',
+  CARRY_FORWARD_CASE: 'second_approval_money_price',
+  CLOSE_BUSINESS_DAY: 'second_approval_money_price',
 };
 
 /** Permission a checker needs to approve or reject any request. */

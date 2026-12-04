@@ -11,11 +11,12 @@ import { sql } from 'kysely';
 import type { RequestMeta } from '../../../../common/http.js';
 import { withTransaction, type Db } from '../../../../db/kysely.js';
 import { KYSELY } from '../../../../db/tokens.js';
-import type { BankLedgerKind, BusinessDayState, JsonValue, LedgerUnit, ReconciliationCaseKind, StatementDirection } from '../../../../db/types.js';
+import type { BankLedgerKind, BusinessDayState, CaseResolvedRefType, JsonValue, LedgerUnit, ReconciliationCaseKind, StatementDirection } from '../../../../db/types.js';
 import { okResult, refusal } from '../../../customer-access/common/results.js';
 import { AuditService } from '../../../platform/audit/audit.service.js';
 import type { HandlerResult } from '../../../platform/idempotency/idempotency.service.js';
 import { SettingsService } from '../../../platform/settings/settings.service.js';
+import { blockingTotal, type DayBlockers } from '../domain/case-resolution.js';
 import {
   bankUnexplained,
   dayStateAfterRun,
@@ -24,6 +25,7 @@ import {
   uncoveredMs,
   type Finding,
   type LiveCase,
+  type SettledCase,
 } from '../domain/day-reconciliation.js';
 import { BankStatementService } from './bank-statement.service.js';
 
@@ -31,14 +33,20 @@ const BANK_KINDS: readonly BankLedgerKind[] = ['customer_funds_bank', 'operating
 /** The scheduled run catches up earlier days still OPEN, this far back (ADR 0010). */
 const CATCH_UP_DAYS = 31;
 
-interface DayRow {
+export interface DayRow {
   business_date: string;
   cutoff_from: Date;
   cutoff_to: Date;
   state: BusinessDayState;
   version: number;
   reconciled_at: Date | null;
+  close_approval_request_id: string | null;
+  closed_by: string | null;
+  closed_at: Date | null;
 }
+
+const DAY_COLUMNS = sql`business_date::text AS business_date, cutoff_from, cutoff_to, state, version, reconciled_at,
+  close_approval_request_id, closed_by, closed_at`;
 
 interface SnapshotRow {
   account_id: string;
@@ -86,6 +94,7 @@ export class ReconciliationRunService {
   async list(from: string | undefined, to: string | undefined): Promise<BusinessDayView[]> {
     const { rows } = await sql<DayRow & { open_cases: string }>`
       SELECT d.business_date::text AS business_date, d.cutoff_from, d.cutoff_to, d.state, d.version, d.reconciled_at,
+             d.close_approval_request_id, d.closed_by, d.closed_at,
              (SELECT count(*) FROM reconciliation_cases c
                WHERE c.business_date = d.business_date AND c.state IN ('OPEN', 'CARRIED_FORWARD'))::text AS open_cases
         FROM business_days d
@@ -102,9 +111,7 @@ export class ReconciliationRunService {
     if (!day) return null;
     const [cases, runs, snapshot, blockers] = await Promise.all([
       sql<CaseRow>`
-        SELECT id, business_date::text AS business_date, kind, ref_key, unit, amount, state, resolution, opened_run_id,
-               resolved_run_id, resolved_at, created_at
-          FROM reconciliation_cases WHERE business_date = ${date}::date
+        SELECT ${CASE_COLUMNS} FROM reconciliation_cases WHERE business_date = ${date}::date
          ORDER BY created_at, id`.execute(db),
       db.selectFrom('reconciliation_runs').selectAll().where(sql<boolean>`business_date = ${date}::date`).orderBy('started_at', 'desc').limit(20).execute(),
       sql<{ cf: string | null; op: string | null; liabilities: string | null; n: string }>`
@@ -115,7 +122,7 @@ export class ReconciliationRunService {
           FROM ledger_daily_balances b
           JOIN ledger_accounts a ON a.id = b.account_id
          WHERE b.business_date = ${date}::date AND a.unit = 'IRR'`.execute(db),
-      this.externalBlockers(db, day.cutoff_to),
+      this.dayBlockers(db, date, day.cutoff_to),
     ]);
     const live = cases.rows.filter((c) => c.state !== 'RESOLVED').length;
     const s = snapshot.rows[0];
@@ -146,8 +153,36 @@ export class ReconciliationRunService {
           blocking: r.blocking,
         }),
       ),
-      openLedgerFindings: blockers.ledger,
-      openInventoryItems: blockers.inventory,
+      openLedgerFindings: blockers.ledgerFindings,
+      openInventoryItems: blockers.inventoryItems,
+      blocking: { ...blockers, total: blockingTotal(blockers) },
+    };
+  }
+
+  /** One case of any day, for the resolution actions. */
+  async caseById(db: Db, id: string, lock: boolean): Promise<CaseRow | null> {
+    const { rows } = await sql<CaseRow>`
+      SELECT ${CASE_COLUMNS} FROM reconciliation_cases WHERE id = ${id} ${lock ? sql`FOR UPDATE` : sql``}`.execute(db);
+    return rows[0] ?? null;
+  }
+
+  /**
+   * What blocks closing the day now (P5-6, P5-22): its OPEN cases, carried cases of any day up to it
+   * whose expected date has come, and the ledger findings and inventory differences before its cutoff.
+   */
+  async dayBlockers(db: Db, date: string, cutoffTo: Date): Promise<DayBlockers> {
+    const { rows } = await sql<{ open: string; overdue: string; ledger: string; inventory: string }>`
+      SELECT (SELECT count(*) FROM reconciliation_cases WHERE business_date = ${date}::date AND state = 'OPEN')::text AS open,
+             (SELECT count(*) FROM reconciliation_cases
+               WHERE state = 'CARRIED_FORWARD' AND business_date <= ${date}::date AND carried_until <= ${date}::date)::text AS overdue,
+             (SELECT count(*) FROM ledger_check_findings WHERE state = 'OPEN' AND created_at < ${cutoffTo})::text AS ledger,
+             (SELECT count(*) FROM reconciliation_items WHERE state = 'OPEN' AND created_at < ${cutoffTo})::text AS inventory`.execute(db);
+    const r = rows[0];
+    return {
+      openCases: Number(r?.open ?? '0'),
+      overdueCarried: Number(r?.overdue ?? '0'),
+      ledgerFindings: Number(r?.ledger ?? '0'),
+      inventoryItems: Number(r?.inventory ?? '0'),
     };
   }
 
@@ -210,6 +245,19 @@ export class ReconciliationRunService {
 
     const run = await trx.insertInto('reconciliation_runs').values({ business_date: date, trigger, requested_by: requestedBy }).returning('id').executeTakeFirstOrThrow();
     await this.statements.rematchOpen(trx);
+    // Timing items carried from earlier days (even closed ones) resolve once their line or journal is matched.
+    const arrived = await sql`
+      UPDATE reconciliation_cases c
+         SET state = 'RESOLVED', resolution = 'NO_LONGER_FOUND', resolved_run_id = ${run.id}, resolved_at = now(),
+             carried_until = NULL, version = version + 1, updated_at = now()
+       WHERE c.state = 'CARRIED_FORWARD' AND c.business_date < ${date}::date
+         AND ((c.kind = 'BANK_UNMATCHED_LINE'
+               AND EXISTS (SELECT 1 FROM bank_statement_rows r WHERE r.id::text = c.ref_key AND r.matched_journal_id IS NOT NULL))
+           OR (c.kind = 'BANK_UNMATCHED_JOURNAL'
+               AND EXISTS (SELECT 1 FROM bank_statement_rows r
+                            WHERE r.statement_id IS NOT NULL AND r.matched_journal_id::text = split_part(c.ref_key, ':', 1)
+                              AND r.direction = CASE WHEN c.amount > 0 THEN 'CREDIT' ELSE 'DEBIT' END)))`.execute(trx);
+    const carriedResolved = Number(arrived.numAffectedRows ?? 0n);
 
     const snapshot = await this.snapshot(trx, day);
     const findings: Finding[] = [...snapshot.findings, ...(await this.bankFindings(trx, day, snapshot.rows))];
@@ -220,7 +268,12 @@ export class ReconciliationRunService {
       SELECT id, kind, ref_key, state FROM reconciliation_cases
        WHERE business_date = ${date}::date AND state IN ('OPEN', 'CARRIED_FORWARD')
        FOR UPDATE`.execute(trx)).rows.map((c) => ({ id: c.id, kind: c.kind, refKey: c.ref_key, state: c.state }));
-    const plan = planCaseChanges(findings, live);
+    const settled = (await sql<{ kind: ReconciliationCaseKind; ref_key: string; amount: bigint }>`
+      SELECT kind, ref_key, amount FROM reconciliation_cases
+       WHERE business_date = ${date}::date AND state = 'RESOLVED' AND resolved_by IS NOT NULL`.execute(trx)).rows.map(
+      (c): SettledCase => ({ kind: c.kind, refKey: c.ref_key, amount: c.amount }),
+    );
+    const plan = planCaseChanges(findings, live, settled);
     let opened = 0;
     for (const f of plan.open) {
       const row = await trx
@@ -235,15 +288,12 @@ export class ReconciliationRunService {
       await sql`
         UPDATE reconciliation_cases
            SET state = 'RESOLVED', resolution = 'NO_LONGER_FOUND', resolved_run_id = ${run.id}, resolved_at = now(),
-               version = version + 1, updated_at = now()
-         WHERE id = ${c.id} AND state = 'OPEN'`.execute(trx);
+               carried_until = NULL, version = version + 1, updated_at = now()
+         WHERE id = ${c.id} AND state IN ('OPEN', 'CARRIED_FORWARD')`.execute(trx);
     }
+    const resolved = plan.resolve.length + carriedResolved;
 
-    const { rows: liveRows } = await sql<{ n: string }>`
-      SELECT count(*)::text AS n FROM reconciliation_cases
-       WHERE business_date = ${date}::date AND state IN ('OPEN', 'CARRIED_FORWARD')`.execute(trx);
-    const external = await this.externalBlockers(trx, day.cutoff_to);
-    const blocking = Number(liveRows[0]?.n ?? '0') + external.ledger + external.inventory;
+    const blocking = blockingTotal(await this.dayBlockers(trx, date, day.cutoff_to));
     const state = dayStateAfterRun(day.state as Exclude<BusinessDayState, 'CLOSED'>, blocking);
     if (state !== day.state) {
       await sql`
@@ -254,7 +304,7 @@ export class ReconciliationRunService {
     }
     await trx
       .updateTable('reconciliation_runs')
-      .set({ finished_at: sql<Date>`now()`, outcome: blocking === 0 ? 'RECONCILED' : 'OPEN', cases_opened: opened, cases_resolved: plan.resolve.length, blocking })
+      .set({ finished_at: sql<Date>`now()`, outcome: blocking === 0 ? 'RECONCILED' : 'OPEN', cases_opened: opened, cases_resolved: resolved, blocking })
       .where('id', '=', run.id)
       .execute();
     await this.audit.append(
@@ -265,14 +315,14 @@ export class ReconciliationRunService {
         entityType: 'business_day',
         entityId: date,
         before: { state: day.state },
-        after: { state, runId: run.id, opened, resolved: plan.resolve.length, blocking },
+        after: { state, runId: run.id, opened, resolved, blocking },
         ip: meta?.ip ?? null,
         userAgent: meta?.userAgent ?? null,
       },
       trx,
     );
     if (opened > 0) this.logger.error(`reconciliation of ${date}: ${opened} new case(s), ${blocking} blocking`);
-    return { runId: run.id, businessDate: date, state, opened, resolved: plan.resolve.length, blocking };
+    return { runId: run.id, businessDate: date, state, opened, resolved, blocking };
   }
 
   // -------------------------------------------------------------------------
@@ -373,6 +423,7 @@ export class ReconciliationRunService {
               JOIN ledger_accounts a ON a.id = e.account_id
              WHERE a.owner_type = 'company' AND a.kind = ${kind} AND a.unit = 'IRR'
                AND j.created_at >= ${from} AND j.created_at < ${day.cutoff_to}
+               AND j.type <> 'CORRECTING_JOURNAL'
              GROUP BY j.id)
           SELECT m.id, m.net FROM moved m
            WHERE m.net <> 0
@@ -410,6 +461,7 @@ export class ReconciliationRunService {
                JOIN ledger_accounts a ON a.id = e.account_id
               WHERE a.owner_type = 'company' AND a.kind = ${kind} AND a.unit = 'IRR'
                 AND j.created_at >= ${s0} AND j.created_at < ${day.cutoff_to}
+                AND j.type <> 'CORRECTING_JOURNAL'
               GROUP BY j.id) m
             WHERE m.net <> 0
               AND NOT EXISTS (
@@ -436,23 +488,18 @@ export class ReconciliationRunService {
     return tomanToRial(await this.settings.getBigInt('treasury.segregation_max_excess_toman', trx));
   }
 
-  /** Blocking items kept by other modules (P5-6): open ledger findings and inventory differences before the cutoff. */
-  private async externalBlockers(db: Db, cutoffTo: Date): Promise<{ ledger: number; inventory: number }> {
-    const { rows } = await sql<{ ledger: string; inventory: string }>`
-      SELECT (SELECT count(*) FROM ledger_check_findings WHERE state = 'OPEN' AND created_at < ${cutoffTo})::text AS ledger,
-             (SELECT count(*) FROM reconciliation_items WHERE state = 'OPEN' AND created_at < ${cutoffTo})::text AS inventory`.execute(db);
-    return { ledger: Number(rows[0]?.ledger ?? '0'), inventory: Number(rows[0]?.inventory ?? '0') };
-  }
-
-  private async day(db: Db, date: string, lock: boolean): Promise<DayRow | null> {
+  async day(db: Db, date: string, lock: boolean): Promise<DayRow | null> {
     const { rows } = await sql<DayRow>`
-      SELECT business_date::text AS business_date, cutoff_from, cutoff_to, state, version, reconciled_at
-        FROM business_days WHERE business_date = ${date}::date ${lock ? sql`FOR UPDATE` : sql``}`.execute(db);
+      SELECT ${DAY_COLUMNS} FROM business_days WHERE business_date = ${date}::date ${lock ? sql`FOR UPDATE` : sql``}`.execute(db);
     return rows[0] ?? null;
   }
 }
 
-interface CaseRow {
+const CASE_COLUMNS = sql`id, business_date::text AS business_date, kind, ref_key, unit, amount, state, resolution, opened_run_id,
+  resolved_run_id, resolved_at, created_at, resolved_by, resolved_ref_type, resolved_ref_id, carried_until::text AS carried_until, note,
+  (state = 'CARRIED_FORWARD' AND carried_until <= (now() AT TIME ZONE 'Asia/Tehran')::date) AS overdue, version`;
+
+export interface CaseRow {
   id: string;
   business_date: string;
   kind: ReconciliationCaseKind;
@@ -465,9 +512,16 @@ interface CaseRow {
   resolved_run_id: string | null;
   resolved_at: Date | null;
   created_at: Date;
+  resolved_by: string | null;
+  resolved_ref_type: CaseResolvedRefType | null;
+  resolved_ref_id: string | null;
+  carried_until: string | null;
+  note: string | null;
+  overdue: boolean;
+  version: number;
 }
 
-function caseView(c: CaseRow): ReconciliationCaseView {
+export function caseView(c: CaseRow): ReconciliationCaseView {
   return {
     id: c.id,
     businessDate: c.business_date,
@@ -481,6 +535,11 @@ function caseView(c: CaseRow): ReconciliationCaseView {
     resolvedRunId: c.resolved_run_id,
     resolvedAt: c.resolved_at?.toISOString() ?? null,
     createdAt: c.created_at.toISOString(),
+    resolvedBy: c.resolved_by,
+    resolvedRef: c.resolved_ref_type !== null && c.resolved_ref_id !== null ? { type: c.resolved_ref_type, id: c.resolved_ref_id } : null,
+    carriedUntil: c.carried_until,
+    note: c.note,
+    overdue: c.overdue,
   };
 }
 
@@ -492,5 +551,8 @@ function dayView(d: DayRow, openCases: number): BusinessDayView {
     state: d.state,
     reconciledAt: d.reconciled_at?.toISOString() ?? null,
     openCases,
+    closeApprovalRequestId: d.close_approval_request_id,
+    closedBy: d.closed_by,
+    closedAt: d.closed_at?.toISOString() ?? null,
   };
 }

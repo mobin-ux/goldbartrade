@@ -22,23 +22,35 @@ export interface LiveCase {
 
 export const findingKey = (f: Pick<Finding, 'kind' | 'refKey'>): string => `${f.kind}|${f.refKey}`;
 
+/** A case a person resolved with evidence (ADR 0011): the same figure found again stays settled. */
+export interface SettledCase {
+  kind: ReconciliationCaseKind;
+  refKey: string;
+  amount: bigint;
+}
+
 /**
- * What a run changes: findings without a live case are opened; OPEN cases the run no longer finds
- * are resolved. A carried-forward case is never touched here (its expiry belongs to slice 4b), and a
- * finding that already has a live case is not repeated.
+ * What a run changes (ADR 0011): findings without a live case are opened, unless a person already
+ * settled that very problem with the same figure; live cases (OPEN or carried forward) the run no
+ * longer finds are resolved. A finding that already has a live case is not repeated.
  */
-export function planCaseChanges(findings: readonly Finding[], live: readonly LiveCase[]): { open: Finding[]; resolve: LiveCase[] } {
+export function planCaseChanges(
+  findings: readonly Finding[],
+  live: readonly LiveCase[],
+  settled: readonly SettledCase[] = [],
+): { open: Finding[]; resolve: LiveCase[] } {
   const liveKeys = new Set(live.map(findingKey));
+  const settledKeys = new Set(settled.map((c) => `${findingKey(c)}|${c.amount.toString()}`));
   const found = new Set(findings.map(findingKey));
   const open: Finding[] = [];
   const seen = new Set<string>();
   for (const f of findings) {
     const key = findingKey(f);
-    if (liveKeys.has(key) || seen.has(key)) continue;
+    if (liveKeys.has(key) || seen.has(key) || settledKeys.has(`${key}|${f.amount.toString()}`)) continue;
     seen.add(key);
     open.push(f);
   }
-  return { open, resolve: live.filter((c) => c.state === 'OPEN' && !found.has(findingKey(c))) };
+  return { open, resolve: live.filter((c) => !found.has(findingKey(c))) };
 }
 
 /**

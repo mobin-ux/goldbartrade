@@ -11,9 +11,17 @@ describe('reconciliation case changes', () => {
     expect(plan.resolve.map((c) => c.id)).toEqual(['2']);
   });
 
-  it('never resolves a carried-forward case and never repeats it', () => {
+  it('keeps a carried-forward case still found, and resolves one whose item has arrived (ADR 0011)', () => {
     const plan = planCaseChanges([line('c')], [live('3', 'c', 'CARRIED_FORWARD'), live('4', 'd', 'CARRIED_FORWARD')]);
-    expect(plan).toEqual({ open: [], resolve: [] });
+    expect(plan.open).toEqual([]);
+    expect(plan.resolve.map((c) => c.id)).toEqual(['4']);
+  });
+
+  it('never reopens what a person settled with the same figure, but a new figure is a new problem', () => {
+    const settled = [{ kind: 'BANK_BALANCE_DIFF' as const, refKey: 'operating_bank', amount: -1_000n }];
+    const same: Finding = { kind: 'BANK_BALANCE_DIFF', refKey: 'operating_bank', unit: 'IRR', amount: -1_000n };
+    expect(planCaseChanges([same], [], settled).open).toEqual([]);
+    expect(planCaseChanges([{ ...same, amount: -1_001n }], [], settled).open).toHaveLength(1);
   });
 
   it('tells kinds apart for the same reference', () => {
