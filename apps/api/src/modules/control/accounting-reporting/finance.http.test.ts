@@ -157,4 +157,26 @@ describe.skipIf(ctx === null)('finance read model (P5-11, P5-28)', () => {
     const all = (await t.request('GET', '/v1/staff/ledger/journals?limit=100', { cookie: desk.cookie })).json['journals'] as Array<{ actorType: string; actorName: string | null }>;
     expect(all.filter((j) => j.actorType === 'customer').every((j) => j.actorName === null)).toBe(true);
   });
+
+  it('exports every ledger line of the period as CSV with a BOM, customers summed and unnamed, and audits it', async () => {
+    const res = await t.app.inject({ method: 'GET', url: `/v1/staff/finance/export?from=${today}&to=${today}`, headers: { cookie: desk.cookie } });
+    expect(res.statusCode).toBe(200);
+    expect(String(res.headers['content-type'])).toContain('text/csv');
+    const body = res.body;
+    expect(body.charCodeAt(0)).toBe(0xfeff);
+    const lines = body.slice(1).trimEnd().split('\r\n');
+    expect(lines[0]).toBe('journal_number,posted_at_tehran,journal_type,causation_type,causation_id,account_owner,account_kind,unit,debit,credit');
+    const rows = lines.slice(1).map((l) => l.split(','));
+    // debits equal credits per unit, as in the ledger
+    for (const unit of ['IRR', 'XAU750_MG']) {
+      const mine = rows.filter((r) => r[7] === unit);
+      expect(mine.reduce((s, r) => s + BigInt(r[8]!), 0n)).toBe(mine.reduce((s, r) => s + BigInt(r[9]!), 0n));
+    }
+    expect(rows.some((r) => r[2] === 'HEDGE_TRADE_OPEN')).toBe(true);
+    expect(body).not.toContain(trader.id);
+    const audited = await ctx!.db.selectFrom('audit_events').select(['actor_id', 'after_json']).where('action', '=', 'finance.exported').execute();
+    expect(audited).toHaveLength(1);
+    expect(audited[0]!.actor_id).toBe(desk.id);
+    expect((await t.request('GET', `/v1/staff/finance/export?from=${today}&to=${today}`, { cookie: trader.cookie })).status).toBe(401);
+  });
 });

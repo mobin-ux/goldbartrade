@@ -353,3 +353,33 @@ body {
   align-items: center;
   gap: var(--space-2);
 }
+
+/* AdminFinance (Phase 5 slice 5c) */
+.finance__head-actions {
+  align-items: center;
+}
+
+.finance__periods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.finance__kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: var(--space-4);
+}
+
+.finance__kpi {
+  gap: var(--space-1);
+}
+
+.finance__num {
+  font-variant-numeric: tabular-nums;
+}
+
+.finance__wac + .finance__wac {
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--border-subtle);
+}

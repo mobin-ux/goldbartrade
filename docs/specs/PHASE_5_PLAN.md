@@ -11,6 +11,8 @@ Progress: **slice 1 merged** (PR #3, CI green with the database suites) (migrati
 
 Reports move to migration 024.
 
+**Slice 5c built** (no migration): AdminFinance (`/finance`). It has the period switch (whole Jalali months), income and gold figures, income sources, the WAC card, the latest journals, the profit-to-gold card (disabled, P5-13), treasury policies, segregation and the accountant export. API: `GET/POST /v1/staff/treasury/policies` (a change becomes `UPDATE_SETTING_MONEY` approvals, P5-30) and `GET /v1/staff/finance/export?from&to` (CSV, audited). Changed during build: the profit-to-gold proposal endpoint is not built while it would always refuse; it comes with a tax rate.
+
 **Slice 5b built** (no migration): the weighted average cost replay (P5-12, P5-29) in `GET /v1/staff/finance` as `wac`. Every journal before the period end that moves a company trading position, owners' metal or `trading_result` is replayed in journal order per unit (pure `control/accounting-reporting/domain/wac.ts`; rounding in `@sharghi/money`: `proRataRial`, `valueAtMidRial`, `averageCostToman`). It reports the position, basis, average cost, realised in the period and to date, and unrealised at the period-end mid. The replay runs on each request; snapshots come with reports if it gets slow.
 
 **Slice 4d built**: AdminReconcile (`/reconciliation`).
