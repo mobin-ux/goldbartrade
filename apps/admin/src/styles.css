@@ -569,3 +569,32 @@ body {
   position: absolute;
   transform: translateX(-50%);
 }
+
+/* Ready reports (Phase 5 slice 6b) */
+.reports__files {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reports__file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+.reports__file:last-child {
+  border-block-end: 0;
+}
+
+.reports__file-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}

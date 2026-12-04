@@ -1068,6 +1068,21 @@ export interface CounterpartyStatementsTable {
   created_at: Generated<Date>;
 }
 
+export interface ReportRunsTable {
+  id: string;
+  kind: 'DAILY_TRADES' | 'FEES' | 'INVENTORY_COVERAGE' | 'DEPOSITS_WITHDRAWALS' | 'STAFF_ACTIVITY';
+  period_from: string;
+  period_to: string;
+  trigger: 'SCHEDULE' | 'STAFF';
+  requested_by: string | null;
+  object_key: string;
+  content_type: string;
+  size_bytes: number;
+  sha256: string;
+  row_count: number;
+  created_at: Generated<Date>;
+}
+
 export interface CorrectingJournalsTable {
   id: Generated<string>;
   case_id: string;
@@ -1124,6 +1139,7 @@ export interface Database {
   reconciliation_cases: ReconciliationCasesTable;
   correcting_journals: CorrectingJournalsTable;
   counterparty_statements: CounterpartyStatementsTable;
+  report_runs: ReportRunsTable;
   payout_batches: PayoutBatchesTable;
   withdrawals: WithdrawalsTable;
   customer_step_up_challenges: CustomerStepUpChallengesTable;

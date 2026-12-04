@@ -2210,3 +2210,30 @@ export const reportCustomerGrowthViewSchema = z.object({
   days: z.array(z.object({ date: businessDateSchema, total: z.number().int().nonnegative() })),
 });
 export type ReportCustomerGrowthView = z.infer<typeof reportCustomerGrowthViewSchema>;
+
+// ---------------------------------------------------------------------------
+// Report files (Phase 5 slice 6b, P5-15, P5-32): CSV in UTF-8 with BOM, kept in object storage
+// ---------------------------------------------------------------------------
+
+/** The design's ready reports; physical delivery follows in Phase 6. */
+export const REPORT_KINDS = ['DAILY_TRADES', 'FEES', 'INVENTORY_COVERAGE', 'DEPOSITS_WITHDRAWALS', 'STAFF_ACTIVITY'] as const;
+export type ReportKind = (typeof REPORT_KINDS)[number];
+export const reportKindSchema = z.enum(REPORT_KINDS);
+
+export const reportRunViewSchema = z.object({
+  id: uuidSchema,
+  kind: reportKindSchema,
+  period: reportPeriodSchema,
+  trigger: z.enum(['SCHEDULE', 'STAFF']),
+  /** The staff member who asked for it; null for the nightly job. */
+  requestedByName: z.string().nullable(),
+  rowCount: z.number().int().nonnegative(),
+  sizeBytes: z.number().int().nonnegative(),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  createdAt: z.string(),
+});
+export type ReportRunView = z.infer<typeof reportRunViewSchema>;
+
+/** The newest file of each kind, scheduled or asked for. */
+export const readyReportsViewSchema = z.array(z.object({ kind: reportKindSchema, latest: reportRunViewSchema.nullable() }));
+export type ReadyReportsView = z.infer<typeof readyReportsViewSchema>;

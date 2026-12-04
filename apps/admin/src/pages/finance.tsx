@@ -2,14 +2,13 @@ import type { FinanceView, JournalView, SegregationView, TreasuryPoliciesView } 
 import { formatGramsFromMg, formatPpmPercent, formatTehranJalali, formatToman, formatTomanFromRial, normaliseDigits, t, tDynamic, toPersianDigits } from '@sharghi/i18n';
 import { Alert, Button, Dialog, SummaryRow, TextField } from '@sharghi/ui';
 import { useState, type ReactNode } from 'react';
-import { staffText, useStaffAction, useStaffQuery } from '../api.js';
+import { useStaffAction, useStaffQuery } from '../api.js';
 import { AdminPage, Badge, LoadError, TableSkeleton } from './common.js';
+import { saveCsv } from './csv.js';
 import { addDays, jalali, jalaliMonthStart, tehranToday } from './jalali.js';
 
 /** Every finance query sits under this prefix, so a policy change refreshes the whole screen. */
 const KEY = ['staff-finance'] as const;
-const BOM = String.fromCharCode(0xfeff);
-const LEADING_BOM = new RegExp(`^${BOM}`);
 type MetalUnit = 'XAU750_MG' | 'EMAMI_PC';
 
 // ---------------------------------------------------------------------------
@@ -114,14 +113,7 @@ function ExportButton({ period }: { period: Period }) {
     setBusy(true);
     setFailed(false);
     try {
-      const csv = await staffText(`/v1/staff/finance/export?from=${period.from}&to=${period.to}`);
-      // the BOM keeps Persian readable in Excel; fetch drops it while decoding
-      const url = URL.createObjectURL(new Blob([BOM + csv.replace(LEADING_BOM, '')], { type: 'text/csv;charset=utf-8' }));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `ledger-${period.from}-${period.to}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
+      await saveCsv(`/v1/staff/finance/export?from=${period.from}&to=${period.to}`, `ledger-${period.from}-${period.to}.csv`);
     } catch {
       setFailed(true);
     } finally {
