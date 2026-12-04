@@ -135,7 +135,7 @@ function VolumeCard({ qs, range }: { qs: string; range: { from: string; to: stri
   );
 }
 
-function VolumeChart({ buckets, range }: { buckets: VolumeBucket[]; range: { from: string; to: string } }) {
+export function VolumeChart({ buckets, range }: { buckets: VolumeBucket[]; range: { from: string; to: string } }) {
   const maxMg = buckets.reduce((m, b) => (b.buyMg > m ? b.buyMg : b.sellMg > m ? b.sellMg : m), 0n);
   // the axis is in whole grams; heights are presentation only
   const top = axisTop(Math.ceil(Number(maxMg) / 1000));

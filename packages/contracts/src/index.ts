@@ -481,6 +481,7 @@ export type TradeSide = z.infer<typeof tradeSideSchema>;
 export const ppmStringSchema = z.string().regex(/^(0|[1-9][0-9]{0,5})$/, 'must be an integer ppm below 1,000,000');
 
 export const PRICE_SOURCE_CODES = ['PRIMARY', 'BACKUP', 'MANUAL'] as const;
+export type PriceSourceCode = (typeof PRICE_SOURCE_CODES)[number];
 
 /** One side-appropriate customer price (the customer UI shows a single price per side). */
 export const publishedPriceViewSchema = z.object({
@@ -953,15 +954,70 @@ export const EXPOSURE_BREACH_REASONS = [
 ] as const;
 export type ExposureBreachReason = (typeof EXPOSURE_BREACH_REASONS)[number];
 
+/** A company metal position on the dashboard (P5-33): what it owns, and its open position against the band. */
+const dashboardPositionSchema = z.object({
+  /** Vault less customer liabilities (as P5-28 g); mg for gold, pieces for coins. */
+  companyOwned: integerStringSchema,
+  /** economic net − target; null while no target is set. */
+  open: integerStringSchema.nullable(),
+  target: integerStringSchema.nullable(),
+  band: integerStringSchema.nullable(),
+  inBand: z.boolean().nullable(),
+});
+
+/** Dashboard alerts (P5-33); each is read live from existing records, nothing is stored. */
+export const DASHBOARD_ALERT_CODES = [
+  'SEGREGATION_SHORTFALL',
+  'LEDGER_FINDINGS_OPEN',
+  'COUNT_DIFF_OPEN',
+  'EXPOSURE_BREACHED',
+  'DAY_NOT_CLOSED',
+  'DEPOSIT_CARD_UNVERIFIED',
+  'PRICE_SOURCE_FALLBACK',
+  'VAULT_COUNT_PENDING',
+] as const;
+export type DashboardAlertCode = (typeof DASHBOARD_ALERT_CODES)[number];
+
+export const dashboardAlertSchema = z.discriminatedUnion('code', [
+  z.object({ code: z.literal('SEGREGATION_SHORTFALL'), shortfallIrr: integerStringSchema }),
+  z.object({ code: z.literal('LEDGER_FINDINGS_OPEN'), count: z.number().int() }),
+  z.object({ code: z.literal('COUNT_DIFF_OPEN'), count: z.number().int() }),
+  z.object({
+    code: z.literal('EXPOSURE_BREACHED'),
+    reasons: z.array(z.enum(EXPOSURE_BREACH_REASONS)),
+    goldOpenMg: integerStringSchema.nullable(),
+    goldBandMg: integerStringSchema.nullable(),
+  }),
+  /** P5-16: the oldest day still not closed after noon of the next day, and how many such days. */
+  z.object({ code: z.literal('DAY_NOT_CLOSED'), businessDate: z.string(), days: z.number().int() }),
+  z.object({
+    /** A pending deposit whose card owner could not be confirmed (a mismatch is rejected automatically, P2). */
+    code: z.literal('DEPOSIT_CARD_UNVERIFIED'),
+    depositId: uuidSchema,
+    trackingNumber: z.string(),
+    customerName: z.string().nullable(),
+    amountIrr: integerStringSchema,
+  }),
+  /** Gold prices published today from a source other than the primary feed, first and last time. */
+  z.object({ code: z.literal('PRICE_SOURCE_FALLBACK'), source: z.enum(PRICE_SOURCE_CODES), from: z.string(), to: z.string(), count: z.number().int() }),
+  z.object({ code: z.literal('VAULT_COUNT_PENDING') }),
+]);
+export type DashboardAlert = z.infer<typeof dashboardAlertSchema>;
+
 export const staffDashboardSchema = z.object({
   queues: z.object({
     deskOpen: z.number().int(),
     manualReview: z.number().int(),
     nearestDeadline: z.string().nullable(),
     depositsPending: z.number().int(),
+    /** Sum of the pending deposits (Rial). */
+    depositsPendingIrr: integerStringSchema,
     withdrawalsPending: z.number().int(),
+    withdrawalsPendingIrr: integerStringSchema,
     kycPending: z.number().int(),
+    kycOldestAt: z.string().nullable(),
     approvalsPending: z.number().int(),
+    approvalsOldestAt: z.string().nullable(),
   }),
   market: marketStatusSchema,
   kills: z.array(killSwitchViewSchema),
@@ -971,8 +1027,45 @@ export const staffDashboardSchema = z.object({
       coveragePpm: integerStringSchema.nullable(),
     }),
   ),
+  positions: z.object({ gold: dashboardPositionSchema, coins: dashboardPositionSchema }),
   freeLiquidityIrr: integerStringSchema,
-  today: z.object({ orders: z.number().int(), completed: z.number().int(), completedValueIrr: integerStringSchema }),
+  /**
+   * Today in Tehran (P5-33). Orders placed count by when they were placed; completed figures count by
+   * their journal, reversed journals excluded, as in the reports (P5-31) and finance (P5-11).
+   */
+  today: z.object({
+    date: z.string(),
+    orders: z.number().int(),
+    buys: z.number().int(),
+    sells: z.number().int(),
+    autoApproved: z.number().int(),
+    rejected: z.number().int(),
+    expired: z.number().int(),
+    completed: z.number().int(),
+    completedValueIrr: integerStringSchema,
+    customerBuyMg: integerStringSchema,
+    customerSellMg: integerStringSchema,
+    coinBuys: integerStringSchema,
+    coinSells: integerStringSchema,
+    spreadIrr: integerStringSchema,
+    commissionIrr: integerStringSchema,
+    /** Mean seconds from placing to a desk decision, over orders a person decided today; null if none. */
+    avgDeskDecisionSeconds: z.number().int().nullable(),
+  }),
+  /** The gold price today: the last published mid of each Tehran hour, and the price now. */
+  goldPrice: z.object({
+    hourly: z.array(z.object({ at: z.string(), midToman: integerStringSchema })),
+    latest: z
+      .object({
+        midToman: integerStringSchema,
+        customerBuyToman: integerStringSchema,
+        customerSellToman: integerStringSchema,
+        source: z.enum(PRICE_SOURCE_CODES),
+        publishedAt: z.string(),
+      })
+      .nullable(),
+  }),
+  alerts: z.array(dashboardAlertSchema),
   /** P4-7: exposure / hedge limits breached — desk header turns red. */
   exposureBreached: z.boolean(),
   exposureBreachReasons: z.array(z.enum(EXPOSURE_BREACH_REASONS)),

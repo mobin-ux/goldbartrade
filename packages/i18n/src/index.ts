@@ -593,6 +593,95 @@ export const messages = {
   /** PROVISIONAL */
   'admin.dashboardPage.coinCoverage': 'پوشش سکه',
 
+  // ---- Phase 5 slice 7a — the complete dashboard (P5-33); verbatim from the design unless marked PROVISIONAL
+  'admin.dashboardPage.updated': 'به‌روز',
+  'admin.dashboardPage.dayReport': 'خروجی گزارش روز',
+  /** PROVISIONAL */
+  'admin.dashboardPage.dayReportMade': 'گزارش روز ساخته شد',
+  'admin.dashboardPage.openTotal': 'مورد باز در کل صف‌ها',
+  'admin.dashboardPage.waiting': 'در انتظار',
+  'admin.dashboardPage.oldest': 'قدیمی‌ترین',
+  /** PROVISIONAL */
+  'admin.dashboardPage.minutesAgo': 'دقیقه پیش',
+  'admin.dashboardPage.hoursAgo': 'ساعت پیش',
+  /** PROVISIONAL */
+  'admin.dashboardPage.daysAgo': 'روز پیش',
+  'admin.dashboardPage.secondsAgo': 'ثانیه پیش',
+  'admin.dashboardPage.delivery': 'تحویل فیزیکی',
+  'admin.dashboardPage.support': 'تیکت پشتیبانی',
+  /** PROVISIONAL */
+  'admin.dashboardPage.coverageLow': 'زیر حداقل ۱۰۰٪',
+  'admin.dashboardPage.companyGold': 'طلای متعلق به شرکت',
+  'admin.dashboardPage.companyGoldHint': 'در گاوصندوق، تأییدشده',
+  'admin.dashboardPage.goldOpen': 'وضعیت باز طلا',
+  'admin.dashboardPage.inBand': 'در محدوده',
+  'admin.dashboardPage.outOfBand': 'بیرون از محدوده',
+  /** PROVISIONAL */
+  'admin.dashboardPage.noTarget': 'هدفی تعیین نشده',
+  'admin.dashboardPage.companyCoins': 'سکه متعلق به شرکت',
+  'admin.dashboardPage.coverageShort': 'پوشش',
+  'admin.dashboardPage.volume': 'حجم معاملات مشتریان',
+  'admin.dashboardPage.days14': '۱۴ روز',
+  'admin.dashboardPage.days30': '۳۰ روز',
+  'admin.dashboardPage.days90': '۹۰ روز',
+  'admin.dashboardPage.mid': 'قیمت میانگین طلا امروز',
+  'admin.dashboardPage.midHint': 'تومان برای هر گرم · وسط قیمت خرید و فروش',
+  /** PROVISIONAL */
+  'admin.dashboardPage.midEmpty': 'امروز قیمتی منتشر نشده است.',
+  'admin.dashboardPage.publishedBuy': 'قیمت خرید منتشرشده',
+  'admin.dashboardPage.publishedSell': 'قیمت فروش منتشرشده',
+  'admin.dashboardPage.source': 'منبع',
+  'admin.dashboardPage.today': 'امروز در یک نگاه',
+  'admin.dashboardPage.fullReport': 'گزارش کامل',
+  'admin.dashboardPage.orders': 'سفارش‌ها',
+  'admin.dashboardPage.buyAnd': 'خرید،',
+  'admin.dashboardPage.coinTrades': 'سکه امامی',
+  'admin.dashboardPage.value': 'ارزش معاملات',
+  'admin.dashboardPage.income': 'درآمد اسپرد و کارمزد',
+  'admin.dashboardPage.autoApproval': 'تأیید خودکار',
+  'admin.dashboardPage.of': 'از',
+  'admin.dashboardPage.rejectedExpired': 'ردشده / منقضی',
+  'admin.dashboardPage.deskTime': 'میانگین زمان تصمیم میز',
+  'admin.dashboardPage.seconds': 'ثانیه',
+  'admin.dashboardPage.alerts': 'هشدارها',
+  /** PROVISIONAL */
+  'admin.dashboardPage.noAlerts': 'هشداری نیست.',
+  'admin.dashboardPage.latestOrders': 'آخرین سفارش‌ها',
+  'admin.dashboardPage.allOrders': 'همه سفارش‌ها',
+  /** PROVISIONAL */
+  'admin.dashboardPage.alert.SEGREGATION_SHORTFALL': 'کسری حساب وجوه مشتریان',
+  /** PROVISIONAL */
+  'admin.dashboardPage.alert.SEGREGATION_SHORTFALL.detail': 'باید از حساب عملیاتی جبران شود',
+  /** PROVISIONAL */
+  'admin.dashboardPage.alert.LEDGER_FINDINGS_OPEN': 'مغایرت در بررسی شبانه دفتر کل',
+  /** PROVISIONAL */
+  'admin.dashboardPage.alert.COUNT_DIFF_OPEN': 'اختلاف شمارش گاوصندوق باز است',
+  /** PROVISIONAL */
+  'admin.dashboardPage.alert.openItems': 'مورد باز · تأیید خودکار متوقف است',
+  /** PROVISIONAL */
+  'admin.dashboardPage.alert.openFindings': 'مورد باز',
+  'admin.dashboardPage.alert.EXPOSURE_BREACHED': 'وضعیت باز طلا بیرون از محدوده هدف است',
+  'admin.dashboardPage.alert.againstTarget': 'در برابر هدف',
+  /** PROVISIONAL */
+  'admin.dashboardPage.alert.DAY_NOT_CLOSED': 'روز کاری بسته نشده است',
+  /** PROVISIONAL */
+  'admin.dashboardPage.alert.daysOpen': 'روز بسته نشده',
+  /** PROVISIONAL */
+  'admin.dashboardPage.alert.DEPOSIT_CARD_UNVERIFIED': 'مالکیت کارت واریزکننده تأیید نشد',
+  'admin.dashboardPage.alert.receipt': 'رسید',
+  /** PROVISIONAL */
+  'admin.dashboardPage.alert.PRICE_SOURCE_FALLBACK.BACKUP': 'قیمت از منبع پشتیبان منتشر شد',
+  /** PROVISIONAL */
+  'admin.dashboardPage.alert.PRICE_SOURCE_FALLBACK.MANUAL': 'قیمت دستی منتشر شد',
+  /** PROVISIONAL */
+  'admin.dashboardPage.alert.PRICE_SOURCE_FALLBACK.PRIMARY': 'قیمت از منبع اصلی منتشر شد',
+  'admin.dashboardPage.alert.until': 'تا',
+  /** PROVISIONAL */
+  'admin.dashboardPage.alert.times': 'بار',
+  /** PROVISIONAL */
+  'admin.dashboardPage.alert.VAULT_COUNT_PENDING': 'شمارش روزانه گاوصندوق امروز انجام نشده است',
+  'admin.dashboardPage.alert.VAULT_COUNT_PENDING.detail': 'دو نفر لازم است: خزانه‌دار و مدیر مالی',
+
   // ---- Phase 4 — treasury (AdminTreasury); verbatim from the design unless marked PROVISIONAL
   'admin.treasury': 'خزانه و موجودی',
   'admin.treasury.subtitle': 'طلای پشتوانه در گاوصندوق شرکت نگهداری می‌شود. فروش به مشتری فقط تا سقف طلای آزاد ممکن است.',

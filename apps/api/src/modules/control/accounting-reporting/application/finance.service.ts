@@ -26,22 +26,39 @@ export class FinanceService {
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
+  private async bounds(from: string, to: string): Promise<{ starts: Date; ends: Date }> {
+    const { rows } = await sql<{ starts: Date; ends: Date }>`
+      SELECT (${from}::date)::timestamp AT TIME ZONE 'Asia/Tehran' AS starts,
+             (${to}::date + 1)::timestamp AT TIME ZONE 'Asia/Tehran' AS ends`.execute(this.db);
+    return rows[0]!;
+  }
+
+  /** Completed orders whose completing journal posted in the period and was not reversed. */
+  private async completedOrders(db: Db, starts: Date, ends: Date): Promise<CompletedOrder[]> {
+    const { rows } = await sql<{ side: 'BUY' | 'SELL'; unit: LedgerUnit; quantity: bigint; notional_irr: bigint; reference_mid_toman: bigint }>`
+      SELECT o.side, i.unit, o.quantity, o.notional_irr, o.reference_mid_toman
+        FROM orders o
+        JOIN ledger_journals j ON j.id = o.journal_id
+        JOIN instruments i ON i.code = o.instrument_code
+       WHERE o.state = 'COMPLETED' AND j.created_at >= ${starts} AND j.created_at < ${ends}
+         AND NOT EXISTS (SELECT 1 FROM ledger_journals r WHERE r.reverses_journal_id = j.id)`.execute(db);
+    return rows.map((o) => ({ side: o.side, unit: o.unit, quantity: o.quantity, notionalIrr: o.notional_irr, referenceMidToman: o.reference_mid_toman }));
+  }
+
+  /** Trading income of a period (P5-11): spread on completed orders and commission, as `finance()` counts them. */
+  async income(from: string, to: string): Promise<{ spreadIrr: bigint; commissionIrr: bigint }> {
+    const { starts, ends } = await this.bounds(from, to);
+    const [orders, commissionIrr] = await Promise.all([this.completedOrders(this.db, starts, ends), this.companyNet(this.db, 'fee_revenue', 'credit', starts, ends)]);
+    const { spreadIrr } = financeTotals({ orders, hedges: [], commissionIrr, expensesIrr: 0n, goldMidToman: null });
+    return { spreadIrr, commissionIrr };
+  }
+
   async finance(from: string, to: string): Promise<FinanceView> {
     const db = this.db;
-    const { rows: bounds } = await sql<{ starts: Date; ends: Date }>`
-      SELECT (${from}::date)::timestamp AT TIME ZONE 'Asia/Tehran' AS starts,
-             (${to}::date + 1)::timestamp AT TIME ZONE 'Asia/Tehran' AS ends`.execute(db);
-    const { starts, ends } = bounds[0]!;
+    const { starts, ends } = await this.bounds(from, to);
 
     const [orders, hedges, commission, expenses, mid, acquired, goldStart, goldEnd, wac] = await Promise.all([
-      // completed orders whose completing journal posted in the period and was not reversed
-      sql<{ side: 'BUY' | 'SELL'; unit: LedgerUnit; quantity: bigint; notional_irr: bigint; reference_mid_toman: bigint }>`
-        SELECT o.side, i.unit, o.quantity, o.notional_irr, o.reference_mid_toman
-          FROM orders o
-          JOIN ledger_journals j ON j.id = o.journal_id
-          JOIN instruments i ON i.code = o.instrument_code
-         WHERE o.state = 'COMPLETED' AND j.created_at >= ${starts} AND j.created_at < ${ends}
-           AND NOT EXISTS (SELECT 1 FROM ledger_journals r WHERE r.reverses_journal_id = j.id)`.execute(db),
+      this.completedOrders(db, starts, ends),
       db
         .selectFrom('hedge_trades')
         .select(['side', 'unit', 'quantity', 'notional_irr', 'fee_irr', 'reference_mid_toman'])
@@ -80,7 +97,7 @@ export class FinanceService {
     const expensesIrr = expenses.rows.reduce((s, r) => s + r.amount, 0n);
     const goldMid = mid.rows[0] ?? null;
     const totals = financeTotals({
-      orders: orders.rows.map((o): CompletedOrder => ({ side: o.side, unit: o.unit, quantity: o.quantity, notionalIrr: o.notional_irr, referenceMidToman: o.reference_mid_toman })),
+      orders,
       hedges: hedges.map((h): HedgeTrade => ({ side: h.side, unit: h.unit, quantity: h.quantity, notionalIrr: h.notional_irr, feeIrr: h.fee_irr, referenceMidToman: h.reference_mid_toman })),
       commissionIrr: commission,
       expensesIrr,
@@ -93,7 +110,7 @@ export class FinanceService {
         spreadIrr: totals.spreadIrr.toString(),
         commissionIrr: commission.toString(),
         counterpartyImprovementIrr: totals.counterpartyImprovementIrr.toString(),
-        ordersCounted: orders.rows.length,
+        ordersCounted: orders.length,
         hedgesCounted: hedges.length,
         hedgesWithoutMid: totals.hedgesWithoutMid,
       },
