@@ -2026,3 +2026,67 @@ export const counterpartyPositionViewSchema = z.object({
   differenceNet: z.string().nullable(),
 });
 export type CounterpartyPositionView = z.infer<typeof counterpartyPositionViewSchema>;
+
+// ---------------------------------------------------------------------------
+// Phase 5 slice 5a — finance read model and latest journals (P5-11, P5-28)
+// ---------------------------------------------------------------------------
+
+/** A finance period of whole Tehran business days, `from` to `to` inclusive. */
+export const financeQuerySchema = z
+  .object({ from: businessDateSchema, to: businessDateSchema })
+  .refine((q) => q.from <= q.to, { message: 'from must not be after to', path: ['from'] });
+
+/** Expense rows by category, plus bank charges from correcting journals and other adjustments (reversals). */
+export const FINANCE_EXPENSE_GROUPS = [...EXPENSE_CATEGORIES, 'BANK_CHARGES', 'ADJUSTMENT'] as const;
+
+export const financeViewSchema = z.object({
+  period: z.object({ from: businessDateSchema, to: businessDateSchema, startsAt: z.string(), endsAt: z.string() }),
+  income: z.object({
+    /** Customer spread against the reference mid, signed (P5-28 a). */
+    spreadIrr: integerStringSchema,
+    /** `fee_revenue` credited in the period. */
+    commissionIrr: integerStringSchema,
+    /** Hedge prices against the mid at opening, signed. */
+    counterpartyImprovementIrr: integerStringSchema,
+    ordersCounted: z.number().int(),
+    hedgesCounted: z.number().int(),
+    /** Hedges opened before migration 023, without a reference mid (P5-28 e). */
+    hedgesWithoutMid: z.number().int(),
+  }),
+  /** Fees paid to counterparties on hedges; shown apart, not in the net (P5-28 b). */
+  counterpartyFeesIrr: integerStringSchema,
+  expenses: z.object({
+    totalIrr: integerStringSchema,
+    byGroup: z.array(z.object({ group: z.enum(FINANCE_EXPENSE_GROUPS), amountIrr: integerStringSchema })),
+  }),
+  /** spread + commission + improvement − expenses (P5-11). Tax is not computed (P5-13). */
+  netBeforeTaxIrr: integerStringSchema,
+  /** Net ÷ the period-end gold mid: measurement only (P5-11). */
+  goldEquivalent: z.object({ mg: integerStringSchema, midToman: integerStringSchema, publishedAt: z.string() }).nullable(),
+  /** Delivered gold legs of company-purpose hedge BUYs (P5-28 f). */
+  goldAcquiredMg: integerStringSchema,
+  /** Vault gold − customer gold liabilities at the start and end of the period (P5-28 g). */
+  companyGoldMg: z.object({ start: integerStringSchema, end: integerStringSchema }),
+});
+export type FinanceView = z.infer<typeof financeViewSchema>;
+
+export const journalListQuerySchema = z.object({
+  /** Journals with a lower number than this (paging back). */
+  before: z.string().regex(/^[1-9][0-9]{0,18}$/).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+});
+
+export const journalViewSchema = z.object({
+  id: uuidSchema,
+  number: z.string(),
+  type: z.string(),
+  createdAt: z.string(),
+  actorType: z.enum(['customer', 'staff', 'system']),
+  /** The staff member's name; never a customer's. */
+  actorName: z.string().nullable(),
+  causationType: z.string().nullable(),
+  causationId: z.string().nullable(),
+  /** Sum of the journal's debit lines per unit. */
+  debits: z.array(z.object({ unit: z.enum(['IRR', 'XAU750_MG', 'EMAMI_PC']), amount: integerStringSchema })),
+});
+export type JournalView = z.infer<typeof journalViewSchema>;

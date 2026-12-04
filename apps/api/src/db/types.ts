@@ -809,6 +809,8 @@ export interface HedgeTradesTable {
   unit: MetalUnit;
   quantity: bigint;
   price_toman: bigint;
+  /** Slice 5a (migration 023): latest published mid when the trade opened; null for older trades. */
+  reference_mid_toman: ColumnType<bigint | null, bigint | null | undefined, never>;
   fee_ppm: bigint;
   notional_irr: bigint;
   fee_irr: bigint;

@@ -4,6 +4,7 @@ import { CounterpartiesModule } from './modules/company/counterparties/counterpa
 import { HedgingModule } from './modules/company/hedging/hedging.module.js';
 import { InventoryModule } from './modules/company/inventory/inventory.module.js';
 import { CompanyRiskModule } from './modules/company/risk/company-risk.module.js';
+import { AccountingReportingModule } from './modules/control/accounting-reporting/accounting-reporting.module.js';
 import { ReconciliationModule } from './modules/control/reconciliation/reconciliation.module.js';
 import { TreasuryModule } from './modules/control/treasury/treasury.module.js';
 import { CustomerAccessModule } from './modules/customer-access/customer-access.module.js';
@@ -53,6 +54,7 @@ import { StaffApiModule } from './modules/platform/staff-api/staff-api.module.js
     CompanyRiskModule,
     TreasuryModule,
     ReconciliationModule,
+    AccountingReportingModule,
     StagingToolsModule,
   ],
 })
