@@ -29,5 +29,6 @@
 
 ## Residual
 - A finance insider who enters a false statement that agrees with the ledger is not caught here; the checker on the day close and the bank's own statement are the defence (P5-15: no bank API)
+- A general manager's waive clears the close as well as auto-approval (P5-34), so a general manager alone can lift the block of a count difference nobody explained; the waive needs a note and is audited, and the close itself still needs a second person
 - A count difference is waived, not corrected in the pieces (P5-18)
 - The simulated-month exit test marks its past dates as holidays because a vault count carries the real date it was taken; the missing-count rule is covered by the slice 4a suite
