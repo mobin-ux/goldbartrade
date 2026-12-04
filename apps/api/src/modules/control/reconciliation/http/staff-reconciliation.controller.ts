@@ -16,6 +16,7 @@ import { IdempotencyService } from '../../../platform/idempotency/idempotency.se
 import type { AuthedRequest, StaffPrincipal } from '../../../platform/identity-access/domain/principal.js';
 import { CurrentStaff, RequirePermission, StaffGuard } from '../../../platform/identity-access/http/auth.guards.js';
 import { CaseResolutionService } from '../application/case-resolution.service.js';
+import { CounterpartyStatementService } from '../application/counterparty-statement.service.js';
 import { ReconciliationRunService } from '../application/reconciliation-run.service.js';
 
 /**
@@ -29,6 +30,7 @@ export class StaffReconciliationController {
   constructor(
     @Inject(ReconciliationRunService) private readonly runs: ReconciliationRunService,
     @Inject(CaseResolutionService) private readonly cases: CaseResolutionService,
+    @Inject(CounterpartyStatementService) private readonly counterparties: CounterpartyStatementService,
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
   ) {}
 
@@ -45,6 +47,15 @@ export class StaffReconciliationController {
     const detail = await this.runs.detail(parseBody(businessDateSchema, rawDate));
     if (!detail) throw notFound('Business day');
     return detail as unknown as JsonValue;
+  }
+
+  /** P5-26: each counterparty and unit of the day, derived at the cutoff against what it stated. */
+  @Get('days/:date/counterparties')
+  @RequirePermission('view_dashboard_reports')
+  async counterpartyPositions(@Param('date') rawDate: string): Promise<JsonValue> {
+    const positions = await this.counterparties.positions(parseBody(businessDateSchema, rawDate));
+    if (!positions) throw notFound('Business day');
+    return { counterparties: positions } as unknown as JsonValue;
   }
 
   @Post('days/:date/run')

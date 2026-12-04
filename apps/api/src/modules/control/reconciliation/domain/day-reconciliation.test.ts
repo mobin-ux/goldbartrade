@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { bankUnexplained, dayStateAfterRun, planCaseChanges, segregationFindings, uncoveredMs, type Finding, type LiveCase } from './day-reconciliation.js';
 
 const line = (refKey: string, amount = -5n): Finding => ({ kind: 'BANK_UNMATCHED_LINE', refKey, unit: 'IRR', amount });
-const live = (id: string, refKey: string, state: LiveCase['state'] = 'OPEN'): LiveCase => ({ id, kind: 'BANK_UNMATCHED_LINE', refKey, state });
+const live = (id: string, refKey: string, state: LiveCase['state'] = 'OPEN', amount = -5n): LiveCase => ({ id, kind: 'BANK_UNMATCHED_LINE', refKey, state, amount });
 
 describe('reconciliation case changes', () => {
   it('opens new problems once and resolves open cases no longer found', () => {
@@ -22,6 +22,12 @@ describe('reconciliation case changes', () => {
     const same: Finding = { kind: 'BANK_BALANCE_DIFF', refKey: 'operating_bank', unit: 'IRR', amount: -1_000n };
     expect(planCaseChanges([same], [], settled).open).toEqual([]);
     expect(planCaseChanges([{ ...same, amount: -1_001n }], [], settled).open).toHaveLength(1);
+  });
+
+  it('replaces a live case whose figure changed', () => {
+    const plan = planCaseChanges([line('a', -7n)], [live('1', 'a')]);
+    expect(plan.resolve.map((c) => c.id)).toEqual(['1']);
+    expect(plan.open.map((f) => f.amount)).toEqual([-7n]);
   });
 
   it('tells kinds apart for the same reference', () => {

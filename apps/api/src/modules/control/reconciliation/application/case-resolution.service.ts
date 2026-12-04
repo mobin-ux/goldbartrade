@@ -256,7 +256,7 @@ export class CaseResolutionService {
   async requestCarryForward(trx: Db, staff: StaffActor, caseId: string, body: CaseCarryForward, meta: RequestMeta): Promise<HandlerResult> {
     const c = await this.runs.caseById(trx, caseId, false);
     if (!c) return refusal(404, ErrorCode.NOT_FOUND, 'Reconciliation case not found');
-    const refused = carryForwardCheck({ kind: c.kind, state: c.state, businessDate: c.business_date }, body.expectedBy, await this.maxCarryDays(trx));
+    const refused = carryForwardCheck({ kind: c.kind, state: c.state, businessDate: c.business_date, refKey: c.ref_key }, body.expectedBy, await this.maxCarryDays(trx));
     if (refused) return refusal(409, ErrorCode.CASE_NOT_RESOLVABLE, refused.refused);
     const payload: CarryForwardPayload = { caseId: c.id, expectedBy: body.expectedBy, note: body.note };
     return this.submit(trx, staff, 'CARRY_FORWARD_CASE', payload as unknown as JsonValue, meta);
@@ -265,7 +265,7 @@ export class CaseResolutionService {
   async applyCarryForward(trx: Db, ctx: ApprovalExecutionContext, p: CarryForwardPayload): Promise<string> {
     const c = await this.runs.caseById(trx, p.caseId, true);
     if (!c) throw new ApiException(404, ErrorCode.NOT_FOUND, 'Reconciliation case not found');
-    const refused = carryForwardCheck({ kind: c.kind, state: c.state, businessDate: c.business_date }, p.expectedBy, await this.maxCarryDays(trx));
+    const refused = carryForwardCheck({ kind: c.kind, state: c.state, businessDate: c.business_date, refKey: c.ref_key }, p.expectedBy, await this.maxCarryDays(trx));
     if (refused) throw notResolvable(refused.refused);
     await sql`
       UPDATE reconciliation_cases

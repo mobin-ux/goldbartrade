@@ -1816,6 +1816,7 @@ export const RECONCILIATION_CASE_KINDS = [
   'VAULT_COUNT_MISSING',
   'LEDGER_SNAPSHOT_DIFF',
   'COUNTERPARTY_DIFF',
+  'COUNTERPARTY_STATEMENT_MISSING',
 ] as const;
 export type ReconciliationCaseKind = (typeof RECONCILIATION_CASE_KINDS)[number];
 export const RECONCILIATION_CASE_STATES = ['OPEN', 'CARRIED_FORWARD', 'RESOLVED'] as const;
@@ -1931,3 +1932,52 @@ export type CaseTransfer = z.infer<typeof caseTransferSchema>;
 
 export const closeBusinessDayPayloadSchema = z.object({ businessDate: businessDateSchema });
 export type CloseBusinessDayPayload = z.infer<typeof closeBusinessDayPayloadSchema>;
+
+// ---------------------------------------------------------------------------
+// Phase 5 slice 4c — counterparty statements (P5-14, P5-26)
+// ---------------------------------------------------------------------------
+
+/**
+ * The balance a counterparty states for a business day in one unit, signed like ours: positive when
+ * the counterparty owes us, negative when we owe it. Rial or the counterparty's metal unit.
+ */
+export const counterpartyStatementEntrySchema = z.object({
+  counterpartyId: uuidSchema,
+  businessDate: businessDateSchema,
+  unit: z.enum(['IRR', 'XAU750_MG', 'EMAMI_PC']),
+  statedNet: z.string().regex(/^-?(0|[1-9][0-9]{0,18})$/, 'must be a signed integer'),
+  note: z.string().trim().min(1).max(1000).optional(),
+});
+export type CounterpartyStatementEntry = z.infer<typeof counterpartyStatementEntrySchema>;
+
+export const counterpartyStatementListQuerySchema = z.object({
+  counterpartyId: uuidSchema.optional(),
+  from: businessDateSchema.optional(),
+  to: businessDateSchema.optional(),
+});
+
+export const counterpartyStatementViewSchema = z.object({
+  id: uuidSchema,
+  counterpartyId: uuidSchema,
+  counterpartyName: z.string(),
+  businessDate: z.string(),
+  unit: z.enum(['IRR', 'XAU750_MG', 'EMAMI_PC']),
+  revision: z.number().int(),
+  statedNet: z.string(),
+  note: z.string().nullable(),
+  enteredBy: uuidSchema,
+  createdAt: z.string(),
+});
+export type CounterpartyStatementView = z.infer<typeof counterpartyStatementViewSchema>;
+
+/** One counterparty and unit on a business day: derived at the cutoff, and what it stated (latest revision). */
+export const counterpartyPositionViewSchema = z.object({
+  counterpartyId: uuidSchema,
+  counterpartyName: z.string(),
+  unit: z.enum(['IRR', 'XAU750_MG', 'EMAMI_PC']),
+  derivedNet: z.string(),
+  statedNet: z.string().nullable(),
+  revision: z.number().int().nullable(),
+  differenceNet: z.string().nullable(),
+});
+export type CounterpartyPositionView = z.infer<typeof counterpartyPositionViewSchema>;
