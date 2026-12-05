@@ -36,7 +36,7 @@ export function LoginPage() {
   }
 
   return (
-    <Page title={t('login.title')}>
+    <Page header="none" title={t('login.title')}>
       <p className="sg-t-body app__muted">{t('login.subtitle')}</p>
       <TextField label={t('login.mobile')} description={t('login.mobileHint')} value={mobile} onChange={setMobile} inputDir="ltr" inputMode="tel" autoComplete="tel" />
       <Checkbox isSelected={accepted} onChange={setAccepted}>

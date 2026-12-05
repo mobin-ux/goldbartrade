@@ -47,7 +47,7 @@ export function TradeSheetPage() {
   const navigate = useNavigate();
   const go = (side: 'buy' | 'sell', instrument: 'gold' | 'coin') => void navigate({ to: side === 'buy' ? '/buy/$instrument' : '/sell/$instrument', params: { instrument } });
   return (
-    <Page title={t('nav.trade')}>
+    <Page header="brand" title={t('nav.trade')}>
       <RowList>
         <ListRow title={t('trade.title.BUY.GOLD_750')} onPress={() => go('buy', 'gold')} />
         <ListRow title={t('trade.title.BUY.EMAMI_COIN')} onPress={() => go('buy', 'coin')} />

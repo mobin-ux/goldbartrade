@@ -8,13 +8,13 @@ import { Empty, ErrorState, Loading, Page, stateBadge } from './common.js';
 export function WalletPage() {
   const navigate = useNavigate();
   const wallet = useApiQuery(['wallet'], '/v1/wallet', walletResponseSchema);
-  if (wallet.isPending) return <Page title={t('wallet.title')}><Loading /></Page>;
-  if (wallet.isError) return <Page title={t('wallet.title')}><ErrorState onRetry={() => void wallet.refetch()} /></Page>;
+  if (wallet.isPending) return <Page header="large" title={t('wallet.title')}><Loading /></Page>;
+  if (wallet.isError) return <Page header="large" title={t('wallet.title')}><ErrorState onRetry={() => void wallet.refetch()} /></Page>;
   const w = wallet.data.wallet;
   const toman = (irr: string) => `${formatTomanFromRial(irr)} ${t('common.toman')}`;
 
   return (
-    <Page title={t('wallet.title')}>
+    <Page header="large" title={t('wallet.title')}>
       <h3 className="sg-t-title">{t('wallet.cashWallet')}</h3>
       <SummaryRow label={t('wallet.available')} value={toman(w.irr.available)} strong />
       <SummaryRow label={t('wallet.pendingDeposit')} value={toman(w.irr.pendingDeposits)} />
@@ -39,11 +39,11 @@ export function WalletPage() {
 export function TransactionsPage() {
   const navigate = useNavigate();
   const txs = useApiQuery(['transactions'], '/v1/transactions', transactionListResponseSchema);
-  if (txs.isPending) return <Page title={t('tx.title')}><Loading /></Page>;
-  if (txs.isError) return <Page title={t('tx.title')}><ErrorState onRetry={() => void txs.refetch()} /></Page>;
+  if (txs.isPending) return <Page header="large" title={t('tx.title')}><Loading /></Page>;
+  if (txs.isError) return <Page header="large" title={t('tx.title')}><ErrorState onRetry={() => void txs.refetch()} /></Page>;
   const rows = txs.data.transactions;
   return (
-    <Page title={t('tx.title')}>
+    <Page header="large" title={t('tx.title')}>
       {rows.length === 0 ? (
         <Empty />
       ) : (

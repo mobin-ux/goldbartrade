@@ -168,13 +168,13 @@ export function ProfilePage() {
     }
   }
 
-  if (me.isPending) return <Page title={t('profile.title')}><Loading /></Page>;
-  if (me.isError) return <Page title={t('profile.title')}><ErrorState onRetry={() => void me.refetch()} /></Page>;
+  if (me.isPending) return <Page header="large" title={t('profile.title')}><Loading /></Page>;
+  if (me.isError) return <Page header="large" title={t('profile.title')}><ErrorState onRetry={() => void me.refetch()} /></Page>;
   const p = me.data.profile;
   const name = [p.firstName, p.lastName].filter(Boolean).join(' ');
 
   return (
-    <Page title={t('profile.title')}>
+    <Page header="large" title={t('profile.title')}>
       <RowList>
         <ListRow
           title={name || toPersianDigits(p.mobileMasked)}

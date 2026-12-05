@@ -24,7 +24,7 @@ describe('customer-pwa smoke', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders the 5-tab bottom nav and health status', async () => {
+  it('renders the 5-tab bottom nav and no banner while the server is up', async () => {
     const router = createAppRouter(createMemoryHistory({ initialEntries: ['/'] }));
     render(<App router={router} />);
 
@@ -32,6 +32,7 @@ describe('customer-pwa smoke', () => {
     for (const label of ['خانه', 'دارایی‌ها', 'معامله', 'تراکنش‌ها', 'حساب']) {
       expect(nav.textContent).toContain(label);
     }
-    expect(await screen.findByText('سامانه در دسترس است')).toBeTruthy();
+    expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe('خانه');
+    expect(screen.queryByText('سامانه در دسترس است')).toBeNull();
   });
 });

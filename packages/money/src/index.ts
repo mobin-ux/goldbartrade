@@ -417,3 +417,41 @@ export function averageCostToman(basisIrr: bigint, quantity: bigint, unit: Quote
   const qty = quantity < 0n ? -quantity : quantity;
   return unit === 'COIN' ? divRoundHalfAway(basis, qty * 10n) : divRoundHalfAway(basis * 100n, qty);
 }
+
+// ---------------------------------------------------------------------------
+// Customer display estimates (UI fidelity slice 1; OPEN_QUESTIONS UI-1)
+// ---------------------------------------------------------------------------
+
+export interface HoldingsEstimateInput {
+  cashIrr: bigint;
+  goldMg: bigint;
+  coins: bigint;
+  /** Published customer price per gram of 750 gold, Toman. */
+  goldTomanPerGram: bigint;
+  /** Published customer price per Emami coin, Toman. */
+  coinTomanPerCoin: bigint;
+}
+
+/**
+ * The home card's "≈ total" in whole Toman: cash plus gold and coins at the given published prices,
+ * each part floored. Display only — never an input to a money transaction.
+ */
+export function holdingsEstimateToman(input: HoldingsEstimateInput): bigint {
+  const { cashIrr, goldMg, coins, goldTomanPerGram, coinTomanPerCoin } = input;
+  if (cashIrr < 0n || goldMg < 0n || coins < 0n || goldTomanPerGram < 0n || coinTomanPerCoin < 0n) {
+    throw new Error('Holdings and prices cannot be negative');
+  }
+  return cashIrr / 10n + (goldMg * goldTomanPerGram) / 1000n + coins * coinTomanPerCoin;
+}
+
+/**
+ * A price change as hundredths of a percent of the earlier price (`price − change`), half away from
+ * zero: 203,000 on 24,841,000 → 82 (0.82%). Null when the earlier price is not positive.
+ */
+export function changeHundredthsOfPercent(priceToman: bigint, changeToman: bigint): bigint | null {
+  const previous = priceToman - changeToman;
+  if (previous <= 0n) {
+    return null;
+  }
+  return divRoundHalfAway(changeToman * 10_000n, previous);
+}

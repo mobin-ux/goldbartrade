@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Button as AriaButton } from 'react-aria-components';
-import { ChevronIcon } from '../icons.js';
+import { BackIcon } from '../icons.js';
 import { cx } from '../utils.js';
 
 /* ───────── IconButton (shared by AppBar) ───────── */
@@ -40,46 +40,45 @@ IconButton.displayName = 'IconButton';
 /* ───────── AppBar ───────── */
 
 export interface AppBarProps {
+  /**
+   * `default`: back button + 15px title (inner screens). `large`: 24px tab title, 64px tall.
+   * `brand`: the wordmark (home and trade). Matches the three headers on the design boards.
+   */
+  variant?: 'default' | 'large' | 'brand';
   title?: ReactNode;
-  /** Shows a back button at inline-start; the chevron mirrors in RTL. */
+  /** Shows a back button at inline-start (the arrow points to the inline-start edge). */
   onBack?: () => void;
   backLabel?: string;
-  /** Custom inline-start content (replaces the back button). */
+  /** Custom inline-start content placed before the title. */
   start?: ReactNode;
-  /** Inline-end actions (IconButtons). */
+  /** Inline-end actions (IconButtons, link buttons). */
   end?: ReactNode;
-  /** Align the title to the inline-start instead of centring. */
-  alignStart?: boolean;
   className?: string;
 }
 
-export function AppBar({
-  title,
-  onBack,
-  backLabel = 'Back',
-  start,
-  end,
-  alignStart = false,
-  className,
-}: AppBarProps) {
+export function AppBar({ variant = 'default', title, onBack, backLabel = 'Back', start, end, className }: AppBarProps) {
   return (
-    <header className={cx('sg-app-bar', alignStart && 'sg-app-bar--start-aligned', className)}>
-      <div className="sg-app-bar__slot">
-        {start ??
-          (onBack ? (
-            <IconButton
-              aria-label={backLabel}
-              onPress={onBack}
-              icon={<ChevronIcon direction="start" />}
-            />
-          ) : null)}
+    <header className={cx('sg-app-bar', variant !== 'default' && `sg-app-bar--${variant}`, className)}>
+      <div className="sg-app-bar__start">
+        {start ?? (onBack ? <IconButton aria-label={backLabel} onPress={onBack} icon={<BackIcon className="sg-back-icon" />} /> : null)}
+        {variant === 'brand' ? title : title ? <h1 className="sg-app-bar__title">{title}</h1> : null}
       </div>
-      {title ? <h1 className="sg-app-bar__title sg-t-title">{title}</h1> : <div style={{ flex: 1 }} />}
-      <div className="sg-app-bar__slot sg-app-bar__slot--end">{end}</div>
+      <div className="sg-app-bar__end">{end}</div>
     </header>
   );
 }
 AppBar.displayName = 'AppBar';
+
+/** The two-tone wordmark: name in primary text, accent in gold text. */
+export function Brand({ name, accent }: { name: string; accent: string }) {
+  return (
+    <span className="sg-brand">
+      <span className="sg-brand__name">{name}</span>
+      <span className="sg-brand__accent">{accent}</span>
+    </span>
+  );
+}
+Brand.displayName = 'Brand';
 
 /* ───────── BottomNav ───────── */
 
@@ -99,13 +98,7 @@ export interface BottomNavProps {
   className?: string;
 }
 
-export function BottomNav({
-  items,
-  selectedId,
-  onSelect,
-  className,
-  ...aria
-}: BottomNavProps) {
+export function BottomNav({ items, selectedId, onSelect, className, ...aria }: BottomNavProps) {
   return (
     <nav aria-label={aria['aria-label'] ?? 'Main'} className={cx('sg-bottom-nav', className)}>
       {items.map((item) => {
@@ -117,8 +110,8 @@ export function BottomNav({
             onPress={() => onSelect(item.id)}
             {...(selected ? { 'aria-current': 'page' as const } : {})}
           >
-            {item.icon}
-            <span>{item.label}</span>
+            <span className="sg-bottom-nav__icon">{item.icon}</span>
+            <span className="sg-bottom-nav__label">{item.label}</span>
             {item.badge ? (
               <span className="sg-bottom-nav__badge">
                 <span className="sg-sr-only">{item.badge}</span>
