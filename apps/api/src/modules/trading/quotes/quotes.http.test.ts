@@ -199,6 +199,38 @@ describe.skipIf(ctx === null)('Phase 3 slice 2: quotes on real PostgreSQL', () =
     });
   });
 
+  describe('terms', () => {
+    it('previews the lockable side price, fee and minimums without issuing a quote', async () => {
+      const before = await ctx!.db.selectFrom('quotes').select('id').execute();
+      const buy = await t.request('GET', '/v1/quotes/terms?instrument=GOLD_750&side=BUY', { cookie: customerCookie });
+      expect(buy.status, JSON.stringify(buy.json)).toBe(200);
+      expect(buy.json['terms']).toMatchObject({
+        instrument: 'GOLD_750',
+        side: 'BUY',
+        priceToman: GOLD.customerBuyToman.toString(),
+        feePpm: '5000',
+        minQuantity: '100',
+        minNotionalToman: '100000',
+        quoteValiditySeconds: 30,
+        reviewWindowSeconds: 120,
+        stale: false,
+      });
+      const sell = await t.request('GET', '/v1/quotes/terms?instrument=EMAMI_COIN&side=SELL', { cookie: customerCookie });
+      expect(sell.json['terms']).toMatchObject({ priceToman: COIN.customerSellToman.toString(), minQuantity: '1' });
+      expect(await ctx!.db.selectFrom('quotes').select('id').execute()).toHaveLength(before.length);
+    });
+
+    it('includes the session calendar extra, and needs a session and valid inputs', async () => {
+      await setSetting('market.trading_hours', allDayHours({ extraSpreadPpm: 2000 }), 'json');
+      const res = await t.request('GET', '/v1/quotes/terms?instrument=GOLD_750&side=BUY', { cookie: customerCookie });
+      const withExtra = publishCustomerPrices(24_700_000n, asPpm(7000n), asPpm(7000n), 1000n);
+      expect((res.json['terms'] as { priceToman: string }).priceToman).toBe(withExtra.customerBuyToman.toString());
+      await setSetting('market.trading_hours', allDayHours(), 'json');
+      expect((await t.request('GET', '/v1/quotes/terms?instrument=GOLD_750&side=BUY')).status).toBe(401);
+      expect((await t.request('GET', '/v1/quotes/terms?instrument=SILVER&side=BUY', { cookie: customerCookie })).status).toBe(400);
+    });
+  });
+
   describe('read and consume', () => {
     it('GET is scoped to the owner', async () => {
       const created = await quote({ instrument: 'GOLD_750', side: 'BUY', inputMode: 'QUANTITY', quantity: '500' });

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ErrorCode, type QuoteView } from '@sharghi/contracts';
+import { ErrorCode, type QuoteView, type TradeTermsView } from '@sharghi/contracts';
 import { asRial, feeTomanDisplayFromRial, type QuoteAmounts } from '@sharghi/money';
 import { sql, type Selectable } from 'kysely';
 import { uuidv7 } from 'uuidv7';
@@ -178,6 +178,44 @@ export class QuoteService {
       }
     }
     throw new ApiException(503, ErrorCode.SERVICE_UNAVAILABLE, 'Could not allocate a quote code; retry');
+  }
+
+  /**
+   * Read-only terms for the order form preview: the price a quote would lock now, the fee and both
+   * minimums. Null when the instrument has no published price or is not enabled. Issuing a quote
+   * re-reads everything, so this never decides an amount.
+   */
+  async terms(instrument: InstrumentCode, side: TradeSide): Promise<TradeTermsView | null> {
+    const [published] = await this.pricing.getLatestPublished(instrument, this.db);
+    const row = await this.db
+      .selectFrom('instruments')
+      .select(['price_step_toman', 'min_order', 'enabled'])
+      .where('code', '=', instrument)
+      .executeTakeFirst();
+    if (!published || !row || !row.enabled) {
+      return null;
+    }
+    const [status, now, stalenessSeconds, minNotionalToman, validitySeconds, reviewSeconds] = await Promise.all([
+      this.market.getStatus(this.db),
+      this.pricing.dbNow(this.db),
+      this.pricing.stalenessSeconds(this.db),
+      this.settings.getBigInt('trading.min_notional_toman', this.db),
+      this.settings.getInt('trading.quote_validity_seconds', this.db),
+      this.settings.getInt('trading.desk_review_window_seconds', this.db),
+    ]);
+    const price = lockedPriceToman(published, side, BigInt(status.extraSpreadPpm ?? '0'), row.price_step_toman);
+    return {
+      instrument,
+      side,
+      priceToman: price.toString(),
+      feePpm: published.feePpm.toString(),
+      minQuantity: row.min_order.toString(),
+      minNotionalToman: minNotionalToman.toString(),
+      quoteValiditySeconds: validitySeconds,
+      reviewWindowSeconds: reviewSeconds,
+      stale: this.pricing.rowStale(published, now, stalenessSeconds),
+      now: now.toISOString(),
+    };
   }
 
   /** The customer's own quote (any status), or null. */

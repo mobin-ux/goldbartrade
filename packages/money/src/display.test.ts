@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  asPpm,
+  asRial,
   changeHundredthsOfPercent,
+  computeBuyByQuantity,
   holdingsBreakdownToman,
   holdingsEstimateToman,
+  maxBuyQuantity,
+  quantityValueTomanFloor,
   wholePercent,
 } from './index.js';
 
@@ -70,5 +75,25 @@ describe('assets screen estimates', () => {
     expect(wholePercent(1n, 200n)).toBe(1n);
     expect(wholePercent(1n, 201n)).toBe(0n);
     expect(wholePercent(5n, 0n)).toBeNull();
+  });
+});
+
+describe('order form helpers', () => {
+  it('values a quantity in whole Toman, rounded down', () => {
+    expect(quantityValueTomanFloor(1550n, 24_593_000n, 'GOLD')).toBe(38_119_150n);
+    expect(quantityValueTomanFloor(1n, 24_593_999n, 'GOLD')).toBe(24_593n);
+    expect(quantityValueTomanFloor(2n, 254_600_000n, 'COIN')).toBe(509_200_000n);
+    expect(() => quantityValueTomanFloor(1n, 0n, 'GOLD')).toThrow();
+  });
+
+  it('finds the largest affordable BUY quantity, fee included', () => {
+    const fee = asPpm(5000n);
+    const cash = asRial(2_864_058_000n);
+    expect(maxBuyQuantity(cash, 254_600_000n, fee, 'COIN')).toBe(1n);
+    const mg = maxBuyQuantity(cash, 24_841_000n, fee, 'GOLD');
+    expect(computeBuyByQuantity({ quantity: mg, priceTomanPerUnit: 24_841_000n, feePpm: fee, unit: 'GOLD' }).totalIrr <= cash).toBe(true);
+    expect(computeBuyByQuantity({ quantity: mg + 1n, priceTomanPerUnit: 24_841_000n, feePpm: fee, unit: 'GOLD' }).totalIrr > cash).toBe(true);
+    expect(maxBuyQuantity(asRial(0n), 254_600_000n, fee, 'COIN')).toBe(0n);
+    expect(maxBuyQuantity(asRial(100n), 254_600_000n, fee, 'COIN')).toBe(0n);
   });
 });

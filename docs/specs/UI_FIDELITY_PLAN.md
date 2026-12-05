@@ -36,7 +36,7 @@ states. `design/` stays read-only.
 |---|---|---|---|
 | 1 ✅ | Main, (shell), Foundations icons | `/` + shell | Tooling, icons, AppBar, BottomNav, PortfolioCard, buttons. Probe diff empty. |
 | 2 ✅ | Wallet, Transactions, TxDetail, TxCoin, TxSell, TxDeposit, TxFailed | `/assets`, `/transactions`, `/orders/$id`, approved `/deposit/$id`, returned `/withdrawals/$id` | Orders, deposits and withdrawals merged on the client. Probe diffs empty apart from UI-4…UI-7. |
-| 3 | TradeSheet, TradeClosed, BuyGold, BuyCoin, BuyConfirm, BuyGoldError, BuyPriceChanged, BuyPending, BuyRejected, BuyReceipt, CoinReceipt, SellGold, SellCoin, SellConfirm, SellReceipt | `/trade`, `/buy/*`, `/sell/*` | One board family (same logic, different start state). |
+| 3 ✅ | TradeSheet, TradeClosed, BuyGold, BuyCoin, BuyConfirm, BuyGoldError, BuyPriceChanged, BuyPending, BuyRejected, BuyReceipt, CoinReceipt, SellGold, SellCoin, SellConfirm, SellReceipt | `/trade`, `/buy/*`, `/sell/*` | One board family (same logic, different start state). Probe diffs empty apart from UI-8…UI-13. |
 | 4 | Deposit, DepositResult, DepositRejected, Withdraw, WithdrawStatus, BankAccounts, BankAdd, BankRemove | `/deposit*`, `/withdraw*`, `/bank-accounts*` | |
 | 5 | Login, Otp, Kyc, Verification, Profile, PersonalInfo, Notifications, Logout, HomeNew, QuickActions | auth, profile, `/notifications`, first-run home | HomeNew is the home state with nothing held yet. |
 | 6 (Phase 6) | Delivery, DeliveryDone, PriceDetail, PriceCoin, PriceAlert, Security, Passcode, Settings, Support | new routes | Need Phase 6 backend (delivery, alerts, passcode, support); built with that phase. |
@@ -76,3 +76,26 @@ Each slice: typecheck, lint, tests, an empty probe diff per board, then a PR.
 - Checking: the Transactions probe runs with the clock pinned to 24 Aban (the board's "today"). The
   board's own day headings are inconsistent (its "دیروز" is 23 Aban, and so is the next group), so
   the older headings and the dates on three detail boards differ by a day; layout is identical.
+
+## Slice 3 built
+
+- API: `GET /v1/quotes/terms?instrument&side` returns what the order form needs before a quote
+  exists: the customer price (calendar extra included), fee, minimum quantity and notional, quote
+  validity and desk review window, and whether the price is stale. Read-only; no quote row is made.
+- `@sharghi/money`: `quantityValueTomanFloor`, `maxBuyQuantity`. `@sharghi/i18n`:
+  `formatFeePercent`, `tomanInWords` (۱۰ میلیون تومان), `fillMessage`, and the trade copy.
+- `@sharghi/ui` (`components/Trade.tsx`): side switch, flow hint, rate tile, quote timer ring,
+  amount field (caret-safe digits, unit toggle, clear), coin stepper, preset chips, field error,
+  shortfall notice, summary, fact list / total / code row, outcome hero, countdown card, reason
+  card, `ActionSheet` (confirm and menu) and `NoticeDialog`.
+- PWA: `/trade` opens the trade sheet over home; `/buy/gold|coin` and `/sell/gold|coin` share one
+  flow. The form previews with `@sharghi/money` from the terms (`pages/trade-preview.ts`); the CTA
+  asks for a quote and the confirm sheet shows the quote's own figures with its countdown. On
+  expiry the terms are re-read and the "price changed" dialog compares the rates; continuing asks
+  for a new quote. Submitting shows pending (desk countdown), failed (reason and refund) or the
+  receipt. A closed market or a disabled side shows TradeClosed with the last published price.
+- Checking: `tools/design-preview/fixture-api.mjs` serves the boards' prices and wallet and switches
+  market / order / quote states (`POST /__mode/<name>`). TradeClosed's board says "شنبه ۲۹ آبان",
+  but 29 Aban 1405 is a Friday; the app prints the weekday of the real date. The confirm sheet
+  behind the "price changed" dialog keeps the expired quote's figures (dimmed, submit off) where the
+  board already shows the new ones.
