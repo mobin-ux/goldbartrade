@@ -114,7 +114,7 @@ describe('trade shell', () => {
   it('shows TradeClosed when the market is closed', async () => {
     stubApi({ open: false });
     render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/buy/gold'] }))} />);
-    expect(await screen.findByText('بازار بسته است', { selector: 'h2' })).toBeTruthy();
+    expect(await screen.findByText('بازار بسته است', { selector: 'h1' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'ادامه خرید' })).toBeNull();
   });
 
@@ -144,7 +144,7 @@ describe('trade shell', () => {
     expect(screen.getByText('مبلغ کامل به کیف پول تومانی شما برگشت.')).toBeTruthy();
   });
 
-  it('home shows the published buy price strip from the server', async () => {
+  it('home shows the holdings card and the published buy prices from the server', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
@@ -158,14 +158,29 @@ describe('trade shell', () => {
             ],
           });
         }
+        if (path === '/v1/wallet') {
+          return Response.json({
+            wallet: {
+              irr: { available: '2864058000', reservedWithdrawal: '0', reservedOrder: '0', pendingDeposits: '0' },
+              goldMg: { available: '6200', reserved: '0' },
+              coins: { available: '1', reserved: '0' },
+            },
+          });
+        }
+        if (path === '/v1/deposits') return Response.json({ deposits: [] });
+        if (path === '/v1/notifications') return Response.json({ notifications: [], unread: 0 });
         return Response.json({ code: 'UNAUTHORIZED', message: 'x' }, { status: 401 });
       }),
     );
     render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/'] }))} />);
-    expect(await screen.findByText('۲۴٬۸۴۱٬۰۰۰ تومان')).toBeTruthy();
-    expect(screen.getByText('۲۵۴٬۶۰۰٬۰۰۰ تومان')).toBeTruthy();
-    expect(screen.getByText('۱۲۴٬۰۰۰')).toBeTruthy();
+    expect(await screen.findByText('۲۴٬۸۴۱٬۰۰۰')).toBeTruthy();
+    expect(screen.getByText('۲۵۴٬۶۰۰٬۰۰۰')).toBeTruthy();
+    // 124,000 on the earlier 24,717,000 → 0.50%; a missing 24h reference shows no change
+    expect(screen.getByText('+۰٫۵۰٪')).toBeTruthy();
+    expect(screen.getAllByText(/٪$/)).toHaveLength(1);
     expect(screen.getByText('در حال به‌روزرسانی قیمت')).toBeTruthy();
+    // ≈ total at the buy prices: 286,405,800 + 6.2 g × 24,841,000 + 1 × 254,600,000
+    expect(await screen.findByText('۶۹۵٬۰۲۰٬۰۰۰')).toBeTruthy();
   });
 });
 

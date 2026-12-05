@@ -38,24 +38,28 @@ function createIcon(displayName: string, paths: ReactNode) {
 
 export const HomeIcon = createIcon(
   'HomeIcon',
-  <path d="M3.5 10.8 12 4l8.5 6.8V19a1.5 1.5 0 0 1-1.5 1.5h-3.5V14h-7v6.5H5A1.5 1.5 0 0 1 3.5 19z" />,
+  <>
+    <path d="M3.5 10.5 12 3.5l8.5 7" />
+    <path d="M5.5 9v10.5a1 1 0 0 0 1 1H10v-6h4v6h3.5a1 1 0 0 0 1-1V9" />
+  </>,
 );
 
 export const WalletIcon = createIcon(
   'WalletIcon',
   <>
-    <path d="M4 7v10a2 2 0 0 0 2 2h12.5a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 18.5 8H6a2 2 0 0 1-2-1 2 2 0 0 1 2-2h11" />
-    <path d="M16 13.5h.01" />
+    <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H17a1 1 0 0 1 1 1v2" />
+    <path d="M4 7.5V18a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 1 4 7.5Z" />
+    <path d="M16 14h.5" />
   </>,
 );
 
 export const TradeIcon = createIcon(
   'TradeIcon',
   <>
-    <path d="M7 4 3.5 7.5 7 11" />
-    <path d="M3.5 7.5h17" />
-    <path d="m17 13 3.5 3.5L17 20" />
-    <path d="M20.5 16.5h-17" />
+    <path d="M8 4v15" />
+    <path d="M4.5 7.5 8 4l3.5 3.5" />
+    <path d="M16 20V5" />
+    <path d="M12.5 16.5 16 20l3.5-3.5" />
   </>,
 );
 
@@ -67,16 +71,16 @@ export const ListIcon = createIcon(
 export const UserIcon = createIcon(
   'UserIcon',
   <>
-    <circle cx="12" cy="8" r="3.5" />
-    <path d="M5 20a7 7 0 0 1 14 0" />
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" />
   </>,
 );
 
 export const BellIcon = createIcon(
   'BellIcon',
   <>
-    <path d="M6 10.5a6 6 0 0 1 12 0c0 4 1.5 5.5 2 6.5H4c.5-1 2-2.5 2-6.5z" />
-    <path d="M10 20a2 2 0 0 0 4 0" />
+    <path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15z" />
+    <path d="M10 20.5a2 2 0 0 0 4 0" />
   </>,
 );
 
@@ -90,7 +94,8 @@ export const ArrowUpIcon = createIcon('ArrowUpIcon', <path d="M12 19V5M6 11l6-6 
 
 export const ArrowDownIcon = createIcon('ArrowDownIcon', <path d="M12 5v14M6 13l6 6 6-6" />);
 
-const ChevronBase = createIcon('ChevronBase', <path d="m9 5 7 7-7 7" />);
+// Design glyph `m14.5 6-6 6 6 6` drawn pointing to the physical right; `.sg-chev-*` mirrors it.
+const ChevronBase = createIcon('ChevronBase', <path d="m9.5 6 6 6-6 6" />);
 
 export type ChevronDirection = 'start' | 'end' | 'up' | 'down';
 
@@ -106,3 +111,120 @@ export function ChevronIcon({ direction = 'end', className, ...rest }: ChevronIc
   return <ChevronBase className={cx(`sg-chev-${direction}`, className)} {...rest} />;
 }
 ChevronIcon.displayName = 'ChevronIcon';
+
+/* ───────── Design-board icons (paths copied from design/project/*.dc.html) ───────── */
+
+export const EyeIcon = createIcon(
+  'EyeIcon',
+  <>
+    <path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" />
+    <circle cx="12" cy="12" r="3" />
+  </>,
+);
+
+export const EyeOffIcon = createIcon(
+  'EyeOffIcon',
+  <>
+    <path d="M3 3l18 18" />
+    <path d="M10.6 5.1Q11.3 5 12 5c6 0 9.5 7 9.5 7a16 16 0 0 1-2.7 3.6" />
+    <path d="M6.4 6.4C3.9 8.2 2.5 12 2.5 12S6 19 12 19a9 9 0 0 0 5.5-1.9" />
+    <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+  </>,
+);
+
+/** Three stacked bars: melted gold (طلای آب‌شده / ۱۸ عیار). */
+export const GoldIcon = createIcon(
+  'GoldIcon',
+  <>
+    <path d="M7.5 11 9.2 6h5.6l1.7 5z" />
+    <path d="M3 18.5 4.7 13.5h5.6l1.7 5z" />
+    <path d="M12 18.5l1.7-5h5.6l1.7 5z" />
+  </>,
+);
+
+/** Emami coin. */
+export const CoinIcon = createIcon(
+  'CoinIcon',
+  <>
+    <circle cx="12" cy="12" r="8.5" />
+    <circle cx="12" cy="12" r="5.25" />
+  </>,
+);
+
+export const BuyGoldIcon = createIcon(
+  'BuyGoldIcon',
+  <>
+    <path d="M3.5 20 5.7 13.5h12.6l2.2 6.5z" />
+    <path d="M12 3.5v6.5M8.75 6.75h6.5" />
+  </>,
+);
+
+export const SellGoldIcon = createIcon(
+  'SellGoldIcon',
+  <>
+    <path d="M3.5 20 5.7 13.5h12.6l2.2 6.5z" />
+    <path d="M8.75 6.75h6.5" />
+  </>,
+);
+
+export const DepositIcon = createIcon(
+  'DepositIcon',
+  <>
+    <path d="M12 4v10.5" />
+    <path d="M7.5 10 12 14.5 16.5 10" />
+    <path d="M4 16.5v2A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-2" />
+  </>,
+);
+
+export const WithdrawIcon = createIcon(
+  'WithdrawIcon',
+  <>
+    <path d="M12 14.5V4" />
+    <path d="M7.5 8.5 12 4l4.5 4.5" />
+    <path d="M4 16.5v2A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-2" />
+  </>,
+);
+
+/** Receipt: the transactions tab. */
+export const ReceiptIcon = createIcon(
+  'ReceiptIcon',
+  <>
+    <path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2z" />
+    <path d="M9 8h6M9 11.5h6M9 15h3.5" />
+  </>,
+);
+
+/** Solid 8-grid triangle used beside a price change (up = rise). */
+export function TriangleIcon({ direction, size = 7 }: { direction: 'up' | 'down'; size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 8 8"
+      aria-hidden="true"
+      focusable="false"
+      className="sg-icon"
+    >
+      <path d={direction === 'up' ? 'M4 1 7.5 7h-7z' : 'M4 7 .5 1h7z'} fill="currentColor" />
+    </svg>
+  );
+}
+TriangleIcon.displayName = 'TriangleIcon';
+
+/** Back: on the RTL boards the arrow points right (inline-start); mirrored for LTR. */
+export const BackIcon = createIcon(
+  'BackIcon',
+  <>
+    <path d="M5 12h14" />
+    <path d="M13 6l6 6-6 6" />
+  </>,
+);
+
+export const SettingsIcon = createIcon(
+  'SettingsIcon',
+  <>
+    <circle cx="12" cy="12" r="3" />
+    <circle cx="12" cy="12" r="7" />
+    <path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.75 1.75M16.95 16.95l1.75 1.75M5.3 18.7l1.75-1.75M16.95 7.05l1.75-1.75" />
+  </>,
+);

@@ -1,76 +1,113 @@
 import type { ReactNode } from 'react';
+import { EyeIcon, EyeOffIcon } from '../icons.js';
 import { cx } from '../utils.js';
-import { PriceChange, type PriceChangeProps } from './PriceChange.js';
+import { IconButton } from './Navigation.js';
 
-export interface PortfolioTile {
+export interface PortfolioRow {
   id: string;
   label: ReactNode;
-  /** Pre-formatted value (LTR-isolated). */
+  /** 18px icon tinted by `tone`. */
+  icon: ReactNode;
+  tone: 'cash' | 'gold';
+  /** Pre-formatted value (Persian digits). */
   value: string;
-  unit?: ReactNode;
-  tone?: 'gold' | 'cash';
+  unit: ReactNode;
 }
 
 export interface PortfolioCardProps {
   title: ReactNode;
-  /** Pre-formatted total, e.g. "۱۲٬۴۵۰٬۰۰۰". */
+  /** Pre-formatted total, e.g. "۶۹۵٬۰۲۰٬۰۰۰". */
   total: string;
-  unit?: ReactNode;
-  change?: Pick<PriceChangeProps, 'value' | 'direction' | 'srLabel'>;
-  tiles?: readonly PortfolioTile[];
-  /** Slot for HomeActionButtons / Buttons under the tiles. */
-  actions?: ReactNode;
-  /** Slot at the inline-end of the header (e.g. visibility toggle). */
-  headerEnd?: ReactNode;
+  unit: ReactNode;
+  /** Prefix the total with ≈ (an estimate at current prices). */
+  approximate?: boolean;
+  rows?: readonly PortfolioRow[];
+  /** Masks every figure with •••••• . */
+  hidden?: boolean;
+  onToggleHidden?: () => void;
+  /** Toggle button names: `[hide, show]`. */
+  toggleLabels?: readonly [string, string];
+  /** Accessible name of a masked figure. */
+  hiddenLabel?: string;
   className?: string;
 }
 
-/** Dark hero card summarising the customer's gold + cash holdings. */
+function Masked({ label, size }: { label: string; size: 'lg' | 'md' }) {
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      className={cx('sg-portfolio__masked', `sg-portfolio__masked--${size}`)}
+    >
+      ••••••
+    </span>
+  );
+}
+
+/** Dark hero card summarising cash, gold and coins (home board). */
 export function PortfolioCard({
   title,
   total,
   unit,
-  change,
-  tiles,
-  actions,
-  headerEnd,
+  approximate = false,
+  rows = [],
+  hidden = false,
+  onToggleHidden,
+  toggleLabels = ['Hide balances', 'Show balances'],
+  hiddenLabel = 'Hidden',
   className,
 }: PortfolioCardProps) {
   return (
-    <section className={cx('sg-portfolio', className)}>
+    <section
+      aria-label={typeof title === 'string' ? title : undefined}
+      className={cx('sg-portfolio', className)}
+    >
       <div className="sg-portfolio__head">
-        <span className="sg-portfolio__title sg-t-label">{title}</span>
-        {headerEnd}
-      </div>
-      <div>
-        <div className="sg-portfolio__total">
-          <span className="sg-t-amount-lg">
-            <bdi dir="ltr">{total}</bdi>
-          </span>
-          {unit ? <span className="sg-portfolio__unit sg-t-body">{unit}</span> : null}
+        <div className="sg-portfolio__head-start">
+          <span className="sg-portfolio__title">{title}</span>
+          {onToggleHidden ? (
+            <IconButton
+              className="sg-portfolio__toggle"
+              aria-label={hidden ? toggleLabels[1] : toggleLabels[0]}
+              onPress={onToggleHidden}
+              icon={hidden ? <EyeOffIcon size={20} /> : <EyeIcon size={20} />}
+            />
+          ) : null}
         </div>
-        {change ? <PriceChange {...change} onDark /> : null}
       </div>
-      {tiles && tiles.length > 0 ? (
-        <div className="sg-portfolio__tiles">
-          {tiles.map((tile) => (
-            <div
-              key={tile.id}
-              className={cx('sg-portfolio__tile', tile.tone && `sg-portfolio__tile--${tile.tone}`)}
-            >
-              <span className="sg-portfolio__tile-label sg-t-caption">
-                <span className="sg-portfolio__tile-dot" aria-hidden="true" />
-                {tile.label}
+      <div className="sg-portfolio__total">
+        {hidden ? (
+          <Masked label={hiddenLabel} size="lg" />
+        ) : (
+          <span className="sg-portfolio__figure">
+            {approximate ? <span className="sg-portfolio__approx">≈</span> : null}
+            <span className="sg-portfolio__total-value">{total}</span>
+            <span className="sg-portfolio__unit">{unit}</span>
+          </span>
+        )}
+      </div>
+      {rows.length > 0 ? (
+        <div className="sg-portfolio__rows">
+          {rows.map((row) => (
+            <div key={row.id} className="sg-portfolio__row">
+              <span
+                className={cx('sg-portfolio__row-label', `sg-portfolio__row-label--${row.tone}`)}
+              >
+                {row.icon}
+                <span>{row.label}</span>
               </span>
-              <span className="sg-t-amount-md">
-                <bdi dir="ltr">{tile.value}</bdi>
-                {tile.unit ? <span className="sg-t-caption"> {tile.unit}</span> : null}
-              </span>
+              {hidden ? (
+                <Masked label={hiddenLabel} size="md" />
+              ) : (
+                <span className="sg-portfolio__figure">
+                  <span className="sg-portfolio__row-value">{row.value}</span>
+                  <span className="sg-portfolio__unit">{row.unit}</span>
+                </span>
+              )}
             </div>
           ))}
         </div>
       ) : null}
-      {actions ? <div className="sg-portfolio__actions">{actions}</div> : null}
     </section>
   );
 }

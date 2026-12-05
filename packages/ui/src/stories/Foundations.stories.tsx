@@ -18,6 +18,8 @@ import {
   Dialog,
   HomeActionButton,
   HomeIcon,
+  CoinIcon,
+  GoldIcon,
   IconButton,
   IconCircle,
   Icons,
@@ -377,24 +379,18 @@ function NavigationDemo() {
       />
 
       <PortfolioCard
-        title="ارزش دارایی شما"
-        total="۱۲٬۴۵۰٬۰۰۰"
+        title="ارزش کل دارایی"
+        total="۶۹۵٬۰۲۰٬۰۰۰"
         unit="تومان"
-        change={{ direction: 'up', value: '۲٫۳٪', srLabel: 'افزایش' }}
-        tiles={[
-          { id: 'gold', label: 'طلا', value: '۲٫۵۰۰', unit: 'گرم', tone: 'gold' },
-          { id: 'cash', label: 'ریال', value: '۳٬۲۰۰٬۰۰۰', unit: 'تومان', tone: 'cash' },
+        approximate
+        onToggleHidden={() => undefined}
+        toggleLabels={['پنهان کردن موجودی', 'نمایش موجودی']}
+        hiddenLabel="مبلغ پنهان است"
+        rows={[
+          { id: 'cash', tone: 'cash', icon: <WalletIcon size={18} />, label: 'کیف پول تومانی', value: '۲۸۶٬۴۰۵٬۸۰۰', unit: 'تومان' },
+          { id: 'gold', tone: 'gold', icon: <GoldIcon size={18} />, label: 'طلای آب‌شده', value: '۶٫۲۰۰', unit: 'گرم' },
+          { id: 'coin', tone: 'gold', icon: <CoinIcon size={18} />, label: 'سکه امامی', value: '۱', unit: 'عدد' },
         ]}
-        actions={
-          <>
-            <Button variant="buy" fullWidth>
-              خرید
-            </Button>
-            <Button variant="secondary" fullWidth>
-              فروش
-            </Button>
-          </>
-        }
       />
 
       <RowList>

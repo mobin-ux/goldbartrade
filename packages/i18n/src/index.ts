@@ -8,11 +8,29 @@ export type MessageKey = keyof typeof messages;
 /** Seed catalog — screens copy strings in later phases from designs. */
 export const messages = {
   'app.name': 'شرقی گلد',
+  'app.brandName': 'شرقی',
+  'app.brandAccent': 'گلد',
+  'common.back': 'بازگشت',
+  'home.totalValue': 'ارزش کل دارایی',
+  'home.hideBalances': 'پنهان کردن موجودی',
+  'home.showBalances': 'نمایش موجودی',
+  'home.hiddenAmount': 'مبلغ پنهان است',
+  'home.gold': 'طلای آب‌شده',
+  'home.depositPendingBefore': 'واریز',
+  'home.depositPendingAfter': 'تومان در حال بررسی است',
+  'home.buyGold': 'خرید طلا',
+  'home.sellGold': 'فروش طلا',
+  'home.updated': 'به‌روز',
+  'home.perGram': 'تومان، هر گرم',
+  'home.perCoin': 'تومان، هر عدد',
+  'notifications.unreadBefore': 'اعلان‌ها،',
+  'notifications.unreadAfter': 'مورد خوانده‌نشده',
   'nav.home': 'خانه',
   'nav.assets': 'دارایی‌ها',
   'nav.trade': 'معامله',
   'nav.transactions': 'تراکنش‌ها',
   'nav.account': 'حساب',
+  'nav.main': 'پیمایش اصلی',
   'health.ok': 'سامانه در دسترس است',
   'health.down': 'ارتباط با سرور برقرار نشد',
   'admin.dashboard': 'داشبورد',
@@ -1479,4 +1497,16 @@ export function formatPpmPercent(ppm: string | bigint): string {
 
 export function formatTehranJalali(date: Date, pattern = 'yyyy/MM/dd HH:mm'): string {
   return toPersianDigits(formatJalali(date, pattern));
+}
+
+/**
+ * Hundredths of a percent as signed Persian text, as on the boards: 82 → "+۰٫۸۲٪", -31 → "–۰٫۳۱٪"
+ * (en dash), 0 → "۰٫۰۰٪". Render inside `dir="ltr"`.
+ */
+export function formatSignedPercent(hundredths: bigint): string {
+  const neg = hundredths < 0n;
+  const abs = neg ? -hundredths : hundredths;
+  const body = `${(abs / 100n).toString()}٫${(abs % 100n).toString().padStart(2, '0')}٪`;
+  const sign = hundredths > 0n ? '+' : neg ? '–' : '';
+  return `${sign}${toPersianDigits(body)}`;
 }

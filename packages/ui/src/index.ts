@@ -54,6 +54,7 @@ export * from './components/PriceChange.js';
 export * from './components/Alert.js';
 export * from './components/Rows.js';
 export * from './components/PortfolioCard.js';
+export * from './components/HomeBlocks.js';
 export * from './components/HomeActionButton.js';
 export * from './components/IconCircle.js';
 export * from './components/Skeleton.js';
