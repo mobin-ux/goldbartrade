@@ -460,7 +460,8 @@ export const messages = {
   'trade.continue.SELL': 'ادامه فروش',
   'trade.submit.BUY': 'ثبت سفارش خرید',
   'trade.submit.SELL': 'ثبت سفارش فروش',
-  'trade.reviewNote': 'پس از ثبت، سفارش حداکثر ۲ دقیقه برای تأیید نهایی بررسی می‌شود. قیمت شما ثابت می‌ماند و',
+  /** {window}: the desk review window («۲ دقیقه»); {held}: «مبلغ» / «طلای» / «سکه‌های». */
+  'trade.reviewNote': 'پس از ثبت، سفارش حداکثر {window} برای تأیید نهایی بررسی می‌شود. قیمت شما ثابت می‌ماند و {held} این سفارش تا آن زمان رزرو است.',
   'trade.awaiting': 'در انتظار تأیید',
   'trade.finalizing': 'در حال تأیید نهایی',
   'trade.notifyNote': 'نتیجه را با اعلان هم خبر می‌دهیم.',
@@ -473,7 +474,8 @@ export const messages = {
   'trade.priceChanged': 'قیمت تغییر کرد',
   'trade.continueNewPrice': 'ادامه با قیمت جدید',
   'trade.editAmount': 'ویرایش مقدار',
-  'trade.newPriceLock': 'قیمت جدید دوباره ۳۰ ثانیه برای شما ثابت می‌ماند.',
+  /** {window}: the quote validity («۳۰ ثانیه»). */
+  'trade.newPriceLock': 'قیمت جدید دوباره {window} برای شما ثابت می‌ماند.',
   'trade.depositToman': 'واریز تومان',
   'trade.insufficient.IRR': 'موجودی نقدی کافی نیست',
   'trade.insufficient.GOLD_750': 'موجودی طلای شما کافی نیست',
@@ -494,6 +496,107 @@ export const messages = {
   'trade.done': 'انجام شد',
   /** PROVISIONAL */
   'trade.priceStale': 'در حال به‌روزرسانی قیمت',
+  'trade.close': 'بستن',
+  'trade.header.GOLD_750': 'خرید و فروش طلا',
+  'trade.header.EMAMI_COIN': 'خرید و فروش سکه',
+  'trade.receiptTitle': 'رسید معامله',
+  'trade.statusTitle': 'وضعیت سفارش',
+  'trade.sideGroup': 'نوع معامله',
+  'trade.give.BUY': 'تومان می‌پردازید',
+  'trade.get.BUY.GOLD_750': 'طلا می‌گیرید',
+  'trade.get.BUY.EMAMI_COIN': 'سکه می‌گیرید',
+  'trade.give.SELL.GOLD_750': 'طلا می‌فروشید',
+  'trade.give.SELL.EMAMI_COIN': 'سکه می‌فروشید',
+  'trade.get.SELL': 'تومان می‌گیرید',
+  'trade.orderDetails': 'جزئیات سفارش',
+  'trade.rate.BUY.GOLD_750': 'قیمت خرید هر گرم',
+  'trade.rate.BUY.EMAMI_COIN': 'قیمت خرید هر سکه',
+  'trade.rate.SELL.GOLD_750': 'قیمت فروش هر گرم',
+  'trade.rate.SELL.EMAMI_COIN': 'قیمت فروش هر سکه',
+  'trade.sellValue': 'مبلغ فروش',
+  'trade.useAll': 'استفاده از کل موجودی',
+  'trade.clearAmount': 'پاک کردن مبلغ',
+  'trade.unitTo.gram': 'تغییر واحد به گرم',
+  'trade.unitTo.toman': 'تغییر واحد به تومان',
+  'trade.presets': 'مقادیر پیشنهادی',
+  'trade.qtyPresets': 'تعداد پیشنهادی',
+  'trade.million': 'میلیون',
+  'trade.maxBuyable': 'حداکثر قابل خرید',
+  'trade.holdings': 'موجودی',
+  'trade.pickMax': 'انتخاب حداکثر تعداد',
+  'trade.coinMore': 'یک سکه بیشتر',
+  'trade.coinLess': 'یک سکه کمتر',
+  /** {amount}: the larger of the minimum notional and the minimum quantity's value, in Toman. */
+  'trade.minAmount': 'حداقل مبلغ معامله {amount} تومان است',
+  'trade.shortfall': 'برای این خرید {amount} تومان کم دارید.',
+  'trade.feeExplain': 'کارمزد؛ توضیح نرخ کارمزد',
+  /** {fee}: «۰٫۵٪»; {asset}: «طلا» / «سکه». */
+  'trade.feeHint.byToman': 'کارمزد {fee} مبلغ خرید است و از همین مبلغ کم می‌شود.',
+  'trade.feeHint.BUY': 'کارمزد {fee} ارزش {asset} است و به مبلغ پرداختی اضافه می‌شود.',
+  'trade.feeHint.SELL': 'کارمزد {fee} ارزش {asset} است و از مبلغ فروش کم می‌شود.',
+  'trade.asset.GOLD_750': 'طلا',
+  'trade.asset.EMAMI_COIN': 'سکه',
+  'trade.feeRow': 'کارمزد ({fee})',
+  'trade.goldValue': 'ارزش طلا',
+  'trade.coinValue': 'ارزش سکه',
+  'trade.afterBuy': 'موجودی کیف پول پس از خرید',
+  'trade.afterSell.GOLD_750': 'موجودی طلا پس از فروش',
+  'trade.afterSell.EMAMI_COIN': 'موجودی سکه پس از فروش',
+  'trade.held.BUY': 'مبلغ',
+  'trade.held.GOLD_750': 'طلای',
+  'trade.held.EMAMI_COIN': 'سکه‌های',
+  'trade.seconds': '{n} ثانیه',
+  'trade.minutes': '{n} دقیقه',
+  'trade.timerLabel': 'قیمت تا {n} ثانیه ثابت است',
+  'trade.priceChangedText': 'زمان ثابت ماندن قیمت تمام شد و قیمت به‌روز شد. مبالغ با نرخ جدید دوباره محاسبه شد.',
+  'trade.priceChangedInvalid': 'قیمت به‌روز شد و با نرخ جدید، مقدار انتخابی شما دیگر معتبر نیست. لطفاً مقدار را دوباره وارد کنید.',
+  'trade.rateKind.BUY.GOLD_750': 'نرخ خرید هر گرم',
+  'trade.rateKind.BUY.EMAMI_COIN': 'نرخ خرید هر سکه',
+  'trade.rateKind.SELL.GOLD_750': 'نرخ فروش هر گرم',
+  'trade.rateKind.SELL.EMAMI_COIN': 'نرخ فروش هر سکه',
+  'trade.prevPrice': 'قیمت قبلی',
+  'trade.newPrice': 'قیمت جدید',
+  'trade.placed.BUY.GOLD_750': 'سفارش خرید طلا ثبت شد',
+  'trade.placed.BUY.EMAMI_COIN': 'سفارش خرید سکه ثبت شد',
+  'trade.placed.SELL.GOLD_750': 'سفارش فروش طلا ثبت شد',
+  'trade.placed.SELL.EMAMI_COIN': 'سفارش فروش سکه ثبت شد',
+  'trade.timeLeft': 'زمان باقی‌مانده {time}',
+  'trade.lockedRate.GOLD_750': 'نرخ ثابت‌شده هر گرم',
+  'trade.lockedRate.EMAMI_COIN': 'قیمت ثابت‌شده هر سکه',
+  'trade.heldCash': '{amount} تومان از کیف پول شما تا پایان بررسی رزرو شده است. اگر سفارش انجام نشود، کامل برمی‌گردد. در این مدت امکان لغو سفارش نیست.',
+  'trade.heldMetal': '{amount} از موجودی شما تا پایان بررسی رزرو شده است. اگر سفارش انجام نشود، کامل برمی‌گردد. در این مدت امکان لغو سفارش نیست.',
+  'trade.retryNote': 'قیمت لحظه‌ای عوض شده است. اگر هنوز می‌خواهید معامله کنید، سفارش را با قیمت جدید ثبت کنید.',
+  'trade.success.BUY': 'خرید با موفقیت انجام شد',
+  'trade.success.SELL': 'فروش با موفقیت انجام شد',
+  'trade.doneMsg.BUY.GOLD_750': 'طلا به موجودی شما اضافه شد.',
+  'trade.doneMsg.BUY.EMAMI_COIN': 'سکه به موجودی شما اضافه شد.',
+  'trade.doneMsg.SELL': 'مبلغ به کیف پول تومانی شما واریز شد.',
+  'trade.unitRate.GOLD_750': 'نرخ هر گرم',
+  'trade.unitRate.EMAMI_COIN': 'قیمت هر سکه',
+  'trade.soldQty.GOLD_750': 'مقدار فروخته‌شده',
+  'trade.soldQty.EMAMI_COIN': 'تعداد فروخته‌شده',
+  'trade.newBalance.GOLD_750': 'موجودی طلای جدید',
+  'trade.newBalance.EMAMI_COIN': 'موجودی سکه جدید',
+  'trade.leftBalance.GOLD_750': 'موجودی طلای باقی‌مانده',
+  'trade.leftBalance.EMAMI_COIN': 'موجودی سکه باقی‌مانده',
+  'trade.atTime': '{date}، ساعت {time}',
+  'trade.sheet.buyGold': 'خرید طلای آب‌شده',
+  'trade.sheet.buyCoin': 'خرید سکه امامی',
+  'trade.sheet.sell': 'فروش طلا یا سکه',
+  'trade.sheet.sellNote': 'از دارایی شما، با قیمت لحظه‌ای',
+  'trade.sheet.perGram': 'هر گرم {price} تومان',
+  'trade.sheet.perCoin': 'هر عدد {price} تومان',
+  'trade.closed.status': 'وضعیت بازار',
+  /** {day}: «شنبه ۲۹ آبان»; {time}: «۱۰:۰۰». */
+  'trade.closed.reopens': 'خرید و فروش {day} از ساعت {time} دوباره باز می‌شود. تا آن زمان قیمت لحظه‌ای اعلام نمی‌شود و سفارشی ثبت نمی‌شود.',
+  /** PROVISIONAL: no next session within the look-ahead window. */
+  'trade.closed.later': 'تا باز شدن دوباره بازار قیمت لحظه‌ای اعلام نمی‌شود و سفارشی ثبت نمی‌شود.',
+  'trade.closed.lastPrice.BUY.GOLD_750': 'آخرین قیمت خرید، هر گرم',
+  'trade.closed.lastPrice.BUY.EMAMI_COIN': 'آخرین قیمت خرید، هر سکه',
+  'trade.closed.lastPrice.SELL.GOLD_750': 'آخرین قیمت فروش، هر گرم',
+  'trade.closed.lastPrice.SELL.EMAMI_COIN': 'آخرین قیمت فروش، هر سکه',
+  'trade.closed.holdings': 'موجودی شما',
+  'trade.closed.gold': 'طلای ۱۸ عیار',
   'market.closedTitle': 'بازار بسته است',
   'market.notifyOnOpen': 'وقتی باز شد خبرم کن',
   /** PROVISIONAL */
@@ -1700,6 +1803,43 @@ export function formatDayLabel(date: Date, now: Date = new Date()): string {
   if (day === yesterday) return messages['tx.yesterday'];
   const sameYear = day.slice(0, 4) === today.slice(0, 4);
   return formatTehranJalali(date, sameYear ? 'd MMMM' : 'd MMMM yyyy');
+}
+
+/** A fee in ppm as a short Persian percentage, trailing zeros trimmed: 5000 → "۰٫۵٪", 10000 → "۱٪". */
+export function formatFeePercent(ppm: string | bigint): string {
+  const value = typeof ppm === 'bigint' ? ppm : BigInt(ppm);
+  if (value < 0n) throw new Error('Fee cannot be negative');
+  const whole = value / 10_000n;
+  const frac = (value % 10_000n).toString().padStart(4, '0').replace(/0+$/, '');
+  return `${toPersianDigits(frac === '' ? whole.toString() : `${whole.toString()}٫${frac}`)}٪`;
+}
+
+const WORD_UNITS: ReadonlyArray<readonly [bigint, string]> = [
+  [1_000_000_000_000n, 'هزار میلیارد'],
+  [1_000_000_000n, 'میلیارد'],
+  [1_000_000n, 'میلیون'],
+  [1_000n, 'هزار'],
+];
+
+/** A Toman amount in grouped words, as under the order form's input: 10500000 → "۱۰ میلیون و ۵۰۰ هزار تومان". */
+export function tomanInWords(toman: bigint): string {
+  if (toman <= 0n) return '';
+  let rest = toman;
+  const parts: string[] = [];
+  for (const [size, word] of WORD_UNITS) {
+    const q = rest / size;
+    if (q > 0n) {
+      parts.push(`${toPersianDigits(q)} ${word}`);
+      rest -= q * size;
+    }
+  }
+  if (rest > 0n) parts.push(toPersianDigits(rest));
+  return `${parts.join(' و ')} ${messages['common.toman']}`;
+}
+
+/** Replaces `{name}` placeholders in a message. */
+export function fillMessage(template: string, values: Readonly<Record<string, string>>): string {
+  return template.replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole);
 }
 
 /** "۲۴ آبان ۱۴۰۵، ۱۹:۵۹" — the boards' date-and-time line. */

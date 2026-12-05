@@ -1,5 +1,5 @@
-import { Body, Controller, Get, Inject, Param, Post, Req, Res, UseGuards } from '@nestjs/common';
-import { createQuoteSchema } from '@sharghi/contracts';
+import { Body, Controller, Get, Inject, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { createQuoteSchema, tradeTermsQuerySchema } from '@sharghi/contracts';
 import type { FastifyReply } from 'fastify';
 import { parseBody } from '../../../../common/http.js';
 import type { JsonValue } from '../../../../db/types.js';
@@ -42,6 +42,15 @@ export class CustomerQuotesController {
         return result.ok ? okResult(201, { quote: result.value }) : refusal(result.status, result.code, result.message);
       },
     );
+  }
+
+  /** Read-only preview terms for the order form (price now, fee, minimums, quote validity). */
+  @Get('terms')
+  async terms(@Query() raw: unknown): Promise<JsonValue> {
+    const { instrument, side } = parseBody(tradeTermsQuerySchema, raw);
+    const terms = await this.quotes.terms(instrument, side);
+    if (!terms) throw notFound('Published price');
+    return { terms };
   }
 
   @Get(':id')

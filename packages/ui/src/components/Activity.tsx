@@ -30,8 +30,8 @@ export function Amount({
 }: {
   value: ReactNode;
   unit?: ReactNode;
-  /** md 17/26 700 (rows) · lg 26/36 800 (card) · xl 32/44 800 (totals, hero). */
-  size?: 'md' | 'lg' | 'xl';
+  /** sm 14/24 600 (compact rows) · md 17/26 700 (rows) · lg 26/36 800 (card) · xl 32/44 800 (totals, hero). */
+  size?: 'sm' | 'md' | 'lg' | 'xl';
   tone?: 'primary' | 'muted';
   /** Signed figures are written left-to-right (`+۰٫۴۰۰`, `–۵٬۰۰۰٬۰۰۰`). */
   ltr?: boolean;
@@ -61,8 +61,11 @@ export function ItemList({
   className,
   children,
 }: {
-  /** divided: 1px gaps between rows (Transactions). inset: rules start after the icon (Wallet). */
-  variant?: 'divided' | 'inset';
+  /**
+   * divided: 1px gaps between rows (Transactions). inset: rules start after the icon (Wallet).
+   * sheet: no card, 64px rows (the trade menu sheet).
+   */
+  variant?: 'divided' | 'inset' | 'sheet';
   className?: string;
   children: ReactNode;
 }) {
@@ -72,15 +75,18 @@ ItemList.displayName = 'ItemList';
 
 export interface ItemRowProps {
   icon: ReactNode;
-  /** gold: gold tile (trades, holdings). cash: page-tinted tile with the cash colour (deposit / withdraw). */
-  iconTone: 'gold' | 'cash';
+  /**
+   * gold: gold tile (trades, holdings). cash: page-tinted tile with the cash colour (deposit / withdraw).
+   * neutral: page-tinted tile with the primary icon colour.
+   */
+  iconTone: 'gold' | 'cash' | 'neutral';
   title: ReactNode;
   /** Second line: time and a status word. */
   meta?: ReactNode;
   /** Third line, 12px tertiary. */
   note?: ReactNode;
   /** Trailing figure (an `<Amount>`). */
-  value: ReactNode;
+  value?: ReactNode;
   /** Under the figure, 12px tertiary. */
   secondary?: ReactNode;
   chevron?: boolean;
@@ -110,10 +116,12 @@ export function ItemRow({
           {note ? <span className="sg-item-row__note">{note}</span> : null}
         </span>
         <span className="sg-item-row__trailing">
-          <span className="sg-item-row__figures">
-            {value}
-            {secondary ? <span className="sg-item-row__secondary">{secondary}</span> : null}
-          </span>
+          {value !== undefined || secondary ? (
+            <span className="sg-item-row__figures">
+              {value}
+              {secondary ? <span className="sg-item-row__secondary">{secondary}</span> : null}
+            </span>
+          ) : null}
           {chevron ? <ChevronIcon direction="end" size={18} className="sg-item-row__chevron" /> : null}
         </span>
       </span>

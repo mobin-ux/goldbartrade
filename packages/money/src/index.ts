@@ -254,6 +254,32 @@ export function computeSell(input: QuantityQuoteInput): QuoteAmounts {
 }
 
 /**
+ * Whole-Toman value of `quantity` (mg or coins) at a unit price, rounded down. For converting an
+ * order-form input between units and for previews; quotes use the compute functions above.
+ */
+export function quantityValueTomanFloor(quantity: bigint, priceTomanPerUnit: bigint, unit: QuoteUnit): bigint {
+  if (quantity < 0n || priceTomanPerUnit <= 0n) {
+    throw new Error('Invalid quantity or price');
+  }
+  return unit === 'GOLD' ? (quantity * priceTomanPerUnit) / 1000n : quantity * priceTomanPerUnit;
+}
+
+/** Largest BUY quantity (mg or coins) whose total (gross + fee) fits in `cashIrr`; 0 when none does. */
+export function maxBuyQuantity(cashIrr: Rial, priceTomanPerUnit: bigint, feePpm: Ppm, unit: QuoteUnit): bigint {
+  assertQuoteInputs(priceTomanPerUnit, feePpm);
+  if (cashIrr <= 0n) {
+    return 0n;
+  }
+  const perUnitScale = unit === 'GOLD' ? 1000n : 1n;
+  // Estimate ignoring rounding, then settle on the exact boundary with the real computation.
+  let q = (cashIrr * PPM_DENOMINATOR * perUnitScale) / (priceTomanPerUnit * 10n * (PPM_DENOMINATOR + feePpm));
+  const fits = (n: bigint) => n === 0n || computeBuyByQuantity({ quantity: n, priceTomanPerUnit, feePpm, unit }).totalIrr <= cashIrr;
+  while (q > 0n && !fits(q)) q -= 1n;
+  while (fits(q + 1n)) q += 1n;
+  return q;
+}
+
+/**
  * Move of the market mid against the company since the quote locked `referenceMid`, in ppm.
  * Customer BUY (company sells metal): adverse when the mid rises. Customer SELL: when it falls.
  * Negative = the market moved in the company's favour. Truncated toward zero (display only;
