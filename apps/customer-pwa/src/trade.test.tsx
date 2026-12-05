@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.js';
@@ -24,7 +24,7 @@ const market = (open: boolean) => ({
   },
 });
 
-const quote = {
+const freshQuote = () => ({
   id: QUOTE_ID,
   humanCode: 'Q-0C1D2E3F0001',
   instrument: 'GOLD_750',
@@ -33,7 +33,7 @@ const quote = {
   status: 'ISSUED',
   priceToman: '24841000',
   feePpm: '5000',
-  quantity: '402',
+  quantity: '400',
   notionalIrr: '99500000',
   feeIrr: '500000',
   feeToman: '50000',
@@ -41,7 +41,22 @@ const quote = {
   expiresAt: new Date(Date.now() + 30_000).toISOString(),
   createdAt: new Date().toISOString(),
   now: new Date().toISOString(),
-};
+});
+
+const terms = (instrument: string, side: string) => ({
+  terms: {
+    instrument,
+    side,
+    priceToman: instrument === 'GOLD_750' ? (side === 'BUY' ? '24841000' : '24593000') : side === 'BUY' ? '254600000' : '252100000',
+    feePpm: '5000',
+    minQuantity: instrument === 'GOLD_750' ? '100' : '1',
+    minNotionalToman: '100000',
+    quoteValiditySeconds: 30,
+    reviewWindowSeconds: 120,
+    stale: false,
+    now: NOW,
+  },
+});
 
 const order = (status: string, outcomeReason: string | null = null) => ({
   order: {
@@ -53,7 +68,7 @@ const order = (status: string, outcomeReason: string | null = null) => ({
     outcomeReason,
     priceToman: '24841000',
     feePpm: '5000',
-    quantity: '402',
+    quantity: '400',
     notionalIrr: '99500000',
     feeIrr: '500000',
     feeToman: '50000',
@@ -65,19 +80,31 @@ const order = (status: string, outcomeReason: string | null = null) => ({
   },
 });
 
-function stubApi(opts: { open: boolean; orderResult?: unknown }) {
+function stubApi(opts: { open: boolean; orderResult?: unknown; quote?: () => unknown }) {
   const calls: Array<{ method: string; path: string; body: unknown; headers: Record<string, string> }> = [];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
       const path = new URL(url).pathname;
       const method = init?.method ?? 'GET';
+      const query = new URL(url).searchParams;
       calls.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined, headers: (init?.headers ?? {}) as Record<string, string> });
       if (path === '/health') return Response.json({ status: 'ok', service: 'api', version: '0', time: NOW });
       if (path === '/v1/market/status') return Response.json(market(opts.open));
+      if (path === '/v1/quotes/terms') return Response.json(terms(query.get('instrument')!, query.get('side')!));
       if (path === '/v1/prices/GOLD_750') {
         return Response.json({ price: { instrument: 'GOLD_750', side: 'BUY', priceToman: '24841000', change24hToman: null, publishedAt: NOW, stale: false } });
       }
+      if (path === '/v1/prices') {
+        return Response.json({
+          prices: [
+            { instrument: 'GOLD_750', side: 'BUY', priceToman: '24841000', change24hToman: null, publishedAt: NOW, stale: false },
+            { instrument: 'EMAMI_COIN', side: 'BUY', priceToman: '254600000', change24hToman: null, publishedAt: NOW, stale: false },
+          ],
+        });
+      }
+      if (path === '/v1/deposits') return Response.json({ deposits: [] });
+      if (path === '/v1/notifications') return Response.json({ notifications: [], unread: 0 });
       if (path === '/v1/wallet') {
         return Response.json({
           wallet: {
@@ -87,7 +114,7 @@ function stubApi(opts: { open: boolean; orderResult?: unknown }) {
           },
         });
       }
-      if (path === '/v1/quotes' && method === 'POST') return Response.json({ quote }, { status: 201 });
+      if (path === '/v1/quotes' && method === 'POST') return Response.json({ quote: (opts.quote ?? freshQuote)() }, { status: 201 });
       if (path === '/v1/orders' && method === 'POST') return Response.json(opts.orderResult, { status: 201 });
       if (path === `/v1/orders/${ORDER_ID}`) return Response.json(opts.orderResult);
       return Response.json({ code: 'UNAUTHORIZED', message: 'x' }, { status: 401 });
@@ -96,11 +123,17 @@ function stubApi(opts: { open: boolean; orderResult?: unknown }) {
   return calls;
 }
 
-async function buyThroughConfirm() {
+async function enterBuyAmount(value: string) {
   render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/buy/gold'] }))} />);
   const input = await screen.findByLabelText('مبلغ خرید');
-  fireEvent.change(input, { target: { value: '10000000' } });
-  fireEvent.click(screen.getByRole('button', { name: 'ادامه خرید' }));
+  // The form waits for the server's trade terms before it previews anything.
+  await screen.findByText('۲۴٬۸۴۱٬۰۰۰');
+  fireEvent.change(input, { target: { value } });
+}
+
+async function buyThroughConfirm() {
+  await enterBuyAmount('10000000');
+  fireEvent.click(screen.getByRole('button', { name: 'ادامه خرید طلا' }));
   expect(await screen.findByText('تأیید خرید')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'ثبت سفارش خرید' }));
 }
@@ -115,13 +148,14 @@ describe('trade shell', () => {
     stubApi({ open: false });
     render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/buy/gold'] }))} />);
     expect(await screen.findByText('بازار بسته است', { selector: 'h1' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'ادامه خرید' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'ادامه خرید طلا' })).toBeNull();
   });
 
   it('BUY: quote preview → confirm → receipt; the order body is only the quote id', async () => {
     const calls = stubApi({ open: true, orderResult: order('COMPLETED') });
     await buyThroughConfirm();
-    expect(await screen.findByText('رسید خرید')).toBeTruthy();
+    expect(await screen.findByText('خرید با موفقیت انجام شد')).toBeTruthy();
+    expect(screen.getByText('رسید معامله')).toBeTruthy();
     expect(screen.getByText('SG-0C1D2E3F0002')).toBeTruthy();
     const quoteCall = calls.find((c) => c.path === '/v1/quotes')!;
     expect(quoteCall.body).toEqual({ instrument: 'GOLD_750', side: 'BUY', inputMode: 'TOMAN', amountToman: '10000000' });
@@ -133,7 +167,8 @@ describe('trade shell', () => {
   it('pending order waits for the desk with the notify note', async () => {
     stubApi({ open: true, orderResult: order('PENDING') });
     await buyThroughConfirm();
-    expect(await screen.findByText('سفارش در انتظار تأیید')).toBeTruthy();
+    expect(await screen.findByText('سفارش خرید طلا ثبت شد')).toBeTruthy();
+    expect(screen.getByText('در انتظار تأیید')).toBeTruthy();
     expect(screen.getByText('نتیجه را با اعلان هم خبر می‌دهیم.')).toBeTruthy();
   });
 
@@ -142,6 +177,43 @@ describe('trade shell', () => {
     await buyThroughConfirm();
     expect(await screen.findByText('قیمت بازار در زمان بررسی بیش از حد مجاز تغییر کرد.')).toBeTruthy();
     expect(screen.getByText('مبلغ کامل به کیف پول تومانی شما برگشت.')).toBeTruthy();
+  });
+
+  it('more than the cash wallet shows the shortfall and keeps the button disabled', async () => {
+    stubApi({ open: true });
+    await enterBuyAmount('300000000');
+    expect(await screen.findByText('برای این خرید ۱۳٬۵۹۴٬۲۰۰ تومان کم دارید.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'ادامه خرید طلا' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('below the minimum names the smallest order', async () => {
+    stubApi({ open: true });
+    await enterBuyAmount('50000');
+    expect(await screen.findByText('حداقل مبلغ معامله ۲٬۴۸۴٬۱۰۰ تومان است')).toBeTruthy();
+  });
+
+  it('an expired quote asks before re-quoting at the new price', async () => {
+    const calls = stubApi({
+      open: true,
+      quote: () => ({ ...freshQuote(), expiresAt: new Date(Date.now() - 1_000).toISOString() }),
+    });
+    await enterBuyAmount('10000000');
+    fireEvent.click(screen.getByRole('button', { name: 'ادامه خرید طلا' }));
+    expect(await screen.findByText('قیمت تغییر کرد')).toBeTruthy();
+    // The confirm sheet sits behind the modal alert; its submit stays off until a new quote arrives.
+    expect(screen.getByRole('button', { name: 'ثبت سفارش خرید', hidden: true }).hasAttribute('disabled')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'ادامه با قیمت جدید' }));
+    await waitFor(() => expect(calls.filter((c) => c.path === '/v1/quotes' && c.method === 'POST')).toHaveLength(2));
+    expect(calls.some((c) => c.path === '/v1/orders' && c.method === 'POST')).toBe(false);
+  });
+
+  it('the trade sheet lists buy gold, buy coin and sell with the published prices', async () => {
+    stubApi({ open: true });
+    render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/trade'] }))} />);
+    expect(await screen.findByText('خرید طلای آب‌شده')).toBeTruthy();
+    expect(screen.getByText('خرید سکه امامی')).toBeTruthy();
+    expect(screen.getByText('فروش طلا یا سکه')).toBeTruthy();
+    expect(await screen.findByText('هر گرم ۲۴٬۸۴۱٬۰۰۰ تومان')).toBeTruthy();
   });
 
   it('home shows the holdings card and the published buy prices from the server', async () => {

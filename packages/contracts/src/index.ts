@@ -751,6 +751,30 @@ export const quoteViewSchema = z.object({
 export type QuoteView = z.infer<typeof quoteViewSchema>;
 export const quoteResponseSchema = z.object({ quote: quoteViewSchema });
 
+/**
+ * Read-only trade terms for the order form preview (`GET /v1/quotes/terms`). Every figure is the
+ * server's current value; the quote issued at confirm stays authoritative.
+ */
+export const tradeTermsQuerySchema = z.object({ instrument: instrumentCodeSchema, side: tradeSideSchema });
+export const tradeTermsViewSchema = z.object({
+  instrument: instrumentCodeSchema,
+  side: tradeSideSchema,
+  /** The side price a quote would lock right now (calendar extra included), Toman per gram / per coin. */
+  priceToman: integerStringSchema,
+  feePpm: integerStringSchema,
+  /** `instruments.min_order`: milligrams for gold, coins for Emami. */
+  minQuantity: integerStringSchema,
+  /** `trading.min_notional_toman`: quantity × price, before fee. */
+  minNotionalToman: integerStringSchema,
+  quoteValiditySeconds: z.number().int(),
+  /** `trading.desk_review_window_seconds`: how long a submitted order may wait for the desk. */
+  reviewWindowSeconds: z.number().int(),
+  stale: z.boolean(),
+  now: z.string(),
+});
+export type TradeTermsView = z.infer<typeof tradeTermsViewSchema>;
+export const tradeTermsResponseSchema = z.object({ terms: tradeTermsViewSchema });
+
 // ---------------------------------------------------------------------------
 // Phase 3: orders (OMS) and the desk
 // ---------------------------------------------------------------------------

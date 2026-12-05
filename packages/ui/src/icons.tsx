@@ -246,3 +246,70 @@ export const SellArrowIcon = createIcon(
     <path d="M9 7h8v8" />
   </>,
 );
+
+/** Two opposite arrows: the trade tab and the amount box's unit switch. */
+export const SwapIcon = TradeIcon;
+
+export const MinusIcon = createIcon('MinusIcon', <path d="M5 12h14" />);
+
+/** Circled ×: clears an input. */
+export const ClearIcon = createIcon(
+  'ClearIcon',
+  <>
+    <circle cx="12" cy="12" r="9" />
+    <path d="m9.2 9.2 5.6 5.6M14.8 9.2l-5.6 5.6" />
+  </>,
+);
+
+export const AlertCircleIcon = createIcon(
+  'AlertCircleIcon',
+  <>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7.5v5.5" />
+    <path d="M12 16.4v.2" />
+  </>,
+);
+
+export const InfoIcon = createIcon(
+  'InfoIcon',
+  <>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 11v5.5" />
+    <path d="M12 7.6v.2" />
+  </>,
+);
+
+export const WarningIcon = createIcon(
+  'WarningIcon',
+  <>
+    <path d="M10.3 4.2 2.6 17.5a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z" />
+    <path d="M12 9.5v4" />
+    <path d="M12 16.8v.2" />
+  </>,
+);
+
+export const ClockIcon = createIcon(
+  'ClockIcon',
+  <>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7v5l3 2" />
+  </>,
+);
+
+export const LockIcon = createIcon(
+  'LockIcon',
+  <>
+    <rect x="5" y="10.5" width="14" height="10" rx="2" />
+    <path d="M8 10.5v-3a4 4 0 0 1 8 0v3" />
+  </>,
+);
+
+export const RefreshIcon = createIcon(
+  'RefreshIcon',
+  <>
+    <path d="M20 11a8 8 0 0 0-14.3-4.3L4 8.5" />
+    <path d="M4 4v4.5h4.5" />
+    <path d="M4 13a8 8 0 0 0 14.3 4.3L20 15.5" />
+    <path d="M20 20v-4.5h-4.5" />
+  </>,
+);

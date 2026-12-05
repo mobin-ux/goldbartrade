@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   bankNameFa,
   cardBankCode,
+  fillMessage,
+  formatFeePercent,
   formatDateTimeLine,
   formatDayLabel,
   formatGramsFromMg,
@@ -13,6 +15,7 @@ import {
   normaliseDigits,
   t,
   tDynamic,
+  tomanInWords,
   toPersianDigits,
 } from './index.js';
 
@@ -105,5 +108,25 @@ describe('Tehran wall clock', () => {
   it('formats in Asia/Tehran whatever the device zone', () => {
     // 23:00 UTC is 02:30 the next day in Tehran.
     expect(formatTehranJalali(new Date('2026-11-14T23:00:00Z'), 'yyyy/MM/dd HH:mm')).toBe('۱۴۰۵/۰۸/۲۴ ۰۲:۳۰');
+  });
+});
+
+describe('order form text', () => {
+  it('formats a fee rate without trailing zeros', () => {
+    expect(formatFeePercent(5000n)).toBe('۰٫۵٪');
+    expect(formatFeePercent('10000')).toBe('۱٪');
+    expect(formatFeePercent(12_500n)).toBe('۱٫۲۵٪');
+    expect(formatFeePercent(0n)).toBe('۰٪');
+  });
+
+  it('writes a Toman amount in grouped words', () => {
+    expect(tomanInWords(10_000_000n)).toBe('۱۰ میلیون تومان');
+    expect(tomanInWords(286_405_800n)).toBe('۲۸۶ میلیون و ۴۰۵ هزار و ۸۰۰ تومان');
+    expect(tomanInWords(1_500_000_000_000n)).toBe('۱ هزار میلیارد و ۵۰۰ میلیارد تومان');
+    expect(tomanInWords(0n)).toBe('');
+  });
+
+  it('fills named placeholders and leaves unknown ones', () => {
+    expect(fillMessage('{a} و {b}', { a: '۱' })).toBe('۱ و {b}');
   });
 });

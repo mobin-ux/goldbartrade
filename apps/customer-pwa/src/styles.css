@@ -149,3 +149,16 @@ body {
   inline-size: 100%;
   accent-color: var(--brand-gold);
 }
+
+/* Trade (BuyGold.dc.html family, TradeClosed.dc.html) */
+.trade__form { display: flex; flex-direction: column; gap: 20px; }
+.trade__side { display: flex; flex-direction: column; gap: 12px; }
+.trade__outcome { display: flex; flex-direction: column; gap: 16px; }
+.trade__bar-gap { display: block; inline-size: 12px; }
+.trade__closed { display: flex; flex-direction: column; gap: 14px; padding: 16px; border-radius: 20px; background: var(--bg-surface); }
+.trade__closed-row { display: flex; align-items: flex-start; gap: 12px; }
+.trade__closed-icon { display: block; flex-shrink: 0; margin-block-start: 2px; color: var(--warning-icon); }
+.trade__closed-text { display: flex; flex-direction: column; gap: 4px; }
+.trade__closed-title { margin: 0; font-size: 15px; line-height: 24px; font-weight: 800; color: var(--text-primary); }
+.trade__closed-message { margin: 0; font-size: 14px; line-height: 24px; font-weight: 400; color: var(--text-secondary); }
+.trade__holdings { display: flex; flex-direction: column; gap: 10px; }

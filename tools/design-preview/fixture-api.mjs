@@ -3,12 +3,15 @@
  * when no database is available. It answers GETs with contract-shaped data that reproduces the
  * figures drawn on the boards (cash 286,405,800 Toman, 6.200 g, one coin, the board prices).
  *   node tools/design-preview/fixture-api.mjs [port]   → http://localhost:3001
+ * Trade boards: POST /__mode/<name> picks the market (open | closed), the order outcome
+ * (pending | failed | completed) and the confirm-sheet quote (fresh | expired).
  * Never used by tests, CI or any deployment.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { asPpm, computeBuyByQuantity, computeBuyByToman, computeSell } from '../../packages/money/dist/index.js';
 
 const port = Number(process.argv[2] ?? process.env.PORT ?? 3001);
 const origins = new Set([
@@ -134,6 +137,142 @@ const fixtures = {
   },
 };
 
+// BuyGold.dc.html family: the board's four prices and fee; settings as seeded.
+const BOARD_PRICE = {
+  GOLD_750: { BUY: '24841000', SELL: '24593000' },
+  EMAMI_COIN: { BUY: '254600000', SELL: '252100000' },
+};
+const BOARD_CODE = {
+  'BUY:GOLD_750': 'SG-58124903',
+  'BUY:EMAMI_COIN': 'SG-58124907',
+  'SELL:GOLD_750': 'SG-58124911',
+  'SELL:EMAMI_COIN': 'SG-58124915',
+};
+const mode = { market: 'open', order: 'completed', quote: 'fresh' };
+let lastOrder = null;
+// BuyPriceChanged: once an expired quote has been shown, the price moves up by the board's 18,000.
+let repriced = false;
+
+function priceOf(instrument, side) {
+  const base = BigInt(BOARD_PRICE[instrument][side]);
+  return repriced ? base + (instrument === 'GOLD_750' ? 18_000n : 200_000n) : base;
+}
+
+function terms(instrument, side) {
+  return {
+    terms: {
+      instrument,
+      side,
+      priceToman: priceOf(instrument, side).toString(),
+      feePpm: '5000',
+      minQuantity: instrument === 'GOLD_750' ? '100' : '1',
+      minNotionalToman: '100000',
+      quoteValiditySeconds: 30,
+      reviewWindowSeconds: 120,
+      stale: false,
+      now: new Date().toISOString(),
+    },
+  };
+}
+
+function market() {
+  const open = mode.market === 'open';
+  return {
+    market: {
+      open,
+      closedReason: open ? null : 'HOURS',
+      closesAt: null,
+      // 29 Aban 1405, 10:00 Tehran (a Friday; the board's weekday "شنبه" does not match its own date)
+      nextOpenAt: open ? null : '2026-11-20T06:30:00.000Z',
+      messageFa: null,
+      extraSpreadPpm: null,
+      orderCapMg: null,
+      disabledSides: [],
+      now: new Date().toISOString(),
+    },
+  };
+}
+
+/** Quote from the request with the real `@sharghi/money` rules; 24 s left as on BuyConfirm. */
+function makeQuote(body) {
+  const price = priceOf(body.instrument, body.side);
+  if (mode.quote === 'expired') repriced = true;
+  const unit = body.instrument === 'GOLD_750' ? 'GOLD' : 'COIN';
+  const feePpm = asPpm(5000n);
+  const a =
+    body.inputMode === 'TOMAN'
+      ? computeBuyByToman({ payToman: BigInt(body.amountToman), priceTomanPerUnit: price, feePpm, unit })
+      : (body.side === 'BUY' ? computeBuyByQuantity : computeSell)({ quantity: BigInt(body.quantity), priceTomanPerUnit: price, feePpm, unit });
+  const now = Date.now();
+  const left = mode.quote === 'expired' ? 0 : 24_000;
+  return {
+    id: id(90),
+    humanCode: 'Q-0000000000AA',
+    instrument: body.instrument,
+    side: body.side,
+    inputMode: body.inputMode,
+    status: 'ISSUED',
+    priceToman: price.toString(),
+    feePpm: '5000',
+    quantity: a.quantity.toString(),
+    notionalIrr: a.grossIrr.toString(),
+    feeIrr: a.feeIrr.toString(),
+    feeToman: a.feeTomanDisplay.toString(),
+    totalIrr: a.totalIrr.toString(),
+    expiresAt: new Date(now + left).toISOString(),
+    createdAt: new Date(now + left - 30_000).toISOString(),
+    now: new Date(now).toISOString(),
+  };
+}
+let lastQuote = null;
+
+function placeOrder() {
+  const q = lastQuote;
+  const pending = mode.order === 'pending';
+  const now = new Date();
+  lastOrder = {
+    id: id(91),
+    humanCode: BOARD_CODE[`${q.side}:${q.instrument}`],
+    instrument: q.instrument,
+    side: q.side,
+    status: pending ? 'PENDING' : mode.order === 'failed' ? 'FAILED' : 'COMPLETED',
+    outcomeReason: mode.order === 'failed' ? 'PRICE_MOVE' : null,
+    priceToman: q.priceToman,
+    feePpm: q.feePpm,
+    quantity: q.quantity,
+    notionalIrr: q.notionalIrr,
+    feeIrr: q.feeIrr,
+    feeToman: q.feeToman,
+    totalIrr: q.totalIrr,
+    reviewDeadline: pending ? new Date(now.getTime() + 120_000).toISOString() : PUBLISHED,
+    createdAt: pending ? now.toISOString() : PUBLISHED,
+    decidedAt: pending ? null : PUBLISHED,
+    now: now.toISOString(),
+  };
+  return { order: lastOrder };
+}
+
+/** Holdings after a completed board trade (so the receipt's "new balance" matches the board). */
+function wallet() {
+  const w = structuredClone(fixtures['/v1/wallet']);
+  const o = lastOrder;
+  if (o && o.status === 'COMPLETED') {
+    const sign = o.side === 'BUY' ? 1n : -1n;
+    const key = o.instrument === 'GOLD_750' ? 'goldMg' : 'coins';
+    w.wallet[key].available = (BigInt(w.wallet[key].available) + sign * BigInt(o.quantity)).toString();
+    w.wallet.irr.available = (BigInt(w.wallet.irr.available) - sign * BigInt(o.totalIrr)).toString();
+  }
+  return w;
+}
+
+function readJson(req) {
+  return new Promise((resolve) => {
+    let data = '';
+    req.on('data', (c) => (data += c));
+    req.on('end', () => resolve(data ? JSON.parse(data) : {}));
+  });
+}
+
 function cors(req, res) {
   const from = req.headers.origin;
   if (from && origins.has(from)) res.setHeader('Access-Control-Allow-Origin', from);
@@ -162,6 +301,42 @@ createServer((req, res) => {
       res.end();
     });
     return;
+  }
+  const send = (status, body) => {
+    res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(body));
+  };
+  if (req.method === 'POST' && /^\/__mode\/[a-z]+$/.test(path)) {
+    const m = path.slice(8);
+    if (m === 'open' || m === 'closed') mode.market = m;
+    else if (m === 'pending' || m === 'failed' || m === 'completed') mode.order = m;
+    else if (m === 'fresh' || m === 'expired') mode.quote = m;
+    else if (m === 'reset') lastOrder = null;
+    repriced = false;
+    return send(200, { mode });
+  }
+  if (req.method === 'POST' && path === '/v1/quotes') {
+    return void readJson(req).then((body) => {
+      lastQuote = makeQuote(body);
+      send(201, { quote: lastQuote });
+    });
+  }
+  if (req.method === 'POST' && path === '/v1/orders') {
+    return void readJson(req).then(() => send(201, placeOrder()));
+  }
+  if (req.method === 'GET') {
+    const q = new URL(req.url ?? '/', 'http://localhost').searchParams;
+    if (path === '/v1/quotes/terms') return send(200, terms(q.get('instrument'), q.get('side')));
+    if (path === '/v1/market/status') return send(200, market());
+    if (path === '/v1/wallet') return send(200, wallet());
+    if (lastOrder && path === `/v1/orders/${lastOrder.id}`) return send(200, { order: lastOrder });
+    const one = /^\/v1\/prices\/(GOLD_750|EMAMI_COIN)$/.exec(path);
+    if (one) {
+      const side = q.get('side') ?? 'BUY';
+      return send(200, {
+        price: { instrument: one[1], side, priceToman: BOARD_PRICE[one[1]][side], change24hToman: null, publishedAt: PUBLISHED, stale: false },
+      });
+    }
   }
   if (path === '/v1/stream') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
