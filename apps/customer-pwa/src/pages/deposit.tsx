@@ -10,6 +10,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { api, errorText, fileToBase64, useApiQuery, useMoneyMutation } from '../api.js';
+import { DepositDetailView } from './activity.js';
 import { ErrorState, Loading, Page, stateBadge } from './common.js';
 
 const TERMINAL = new Set<string>(['APPROVED', 'REJECTED']);
@@ -113,6 +114,7 @@ export function DepositResultPage() {
   if (deposit.isPending) return <Page title={t('deposit.status')}><Loading /></Page>;
   if (deposit.isError) return <Page title={t('deposit.status')}><ErrorState onRetry={() => void deposit.refetch()} /></Page>;
   const d = deposit.data.deposit;
+  if (d.state === 'APPROVED') return <DepositDetailView deposit={d} />;
   const rejected = d.state === 'REJECTED';
   const badge = stateBadge('deposit', d.state);
   const step = DEPOSIT_STATES.indexOf(d.state);
@@ -127,9 +129,9 @@ export function DepositResultPage() {
         <Alert tone="danger" title={t('deposit.notCredited')}>
           {t('deposit.reason')}: {d.rejectReason ? tDynamic(`depositReject.${d.rejectReason}`) : '—'}
         </Alert>
-      ) : d.state !== 'APPROVED' ? (
+      ) : (
         <Alert tone="info" title={t('deposit.afterApproval')}>{t('deposit.notAvailableYet')}</Alert>
-      ) : null}
+      )}
       <SummaryRow label={t('deposit.fromCard')} value={<span className="sg-ltr">{d.sourceCardMasked ? toPersianDigits(d.sourceCardMasked) : '—'}</span>} />
       <SummaryRow label={t('deposit.tracking')} value={<span className="sg-ltr">{d.trackingNumber}</span>} />
       <SummaryRow label={t('deposit.paidAt')} value={formatTehranJalali(new Date(d.paidAt))} />

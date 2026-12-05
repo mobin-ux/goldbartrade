@@ -23,6 +23,69 @@ export const messages = {
   'home.updated': 'به‌روز',
   'home.perGram': 'تومان، هر گرم',
   'home.perCoin': 'تومان، هر عدد',
+  'assets.totalValue': 'ارزش کل دارایی',
+  'assets.mixLabelBefore': 'ترکیب دارایی:',
+  'assets.mixCash': 'تومان',
+  'assets.mixMetal': 'طلا و سکه',
+  'assets.percentWord': 'درصد',
+  'assets.and': 'و',
+  'assets.metals': 'طلا و سکه',
+  'assets.transactions': 'تراکنش‌ها',
+  'tx.filter': 'نوع تراکنش',
+  'tx.filter.all': 'همه',
+  'tx.filter.buy': 'خرید',
+  'tx.filter.sell': 'فروش',
+  'tx.filter.deposit': 'واریز',
+  'tx.filter.withdraw': 'برداشت',
+  'tx.today': 'امروز',
+  'tx.yesterday': 'دیروز',
+  'tx.title.deposit': 'واریز تومان',
+  'tx.title.withdraw': 'برداشت تومان',
+  'tx.title.BUY.GOLD_750': 'خرید طلا',
+  'tx.title.SELL.GOLD_750': 'فروش طلا',
+  'tx.title.BUY.EMAMI_COIN': 'خرید سکه امامی',
+  'tx.title.SELL.EMAMI_COIN': 'فروش سکه امامی',
+  'tx.status.underReview': 'در حال بررسی',
+  'tx.status.waiting': 'در انتظار',
+  'tx.status.notDone': 'انجام نشد',
+  'tx.status.notApproved': 'تأیید نشد',
+  'tx.status.failed': 'ناموفق',
+  'tx.status.done': 'انجام شد',
+  'tx.status.cancelled': 'لغو شد',
+  'tx.note.depositPending': 'تا تأیید رسید، به موجودی اضافه نمی‌شود',
+  'tx.note.refundedCash': 'مبلغ به کیف پول برگشت',
+  'tx.note.refundedMetal': 'دارایی به حساب شما برگشت',
+  'tx.note.returned': 'برگشت به کیف پول',
+  'tx.reason.CARD_OWNER_MISMATCH': 'کارت به نام شما نبود',
+  'tx.reason.NOT_IN_STATEMENT': 'در صورت‌حساب بانک پیدا نشد',
+  'tx.reason.DUPLICATE_TRACKING': 'کد پیگیری تکراری بود',
+  'tx.reason.AMOUNT_MISMATCH': 'مبلغ با صورت‌حساب یکی نبود',
+  'tx.reason.UNREADABLE_IMAGE': 'تصویر رسید خوانا نبود',
+  'tx.detail': 'جزئیات تراکنش',
+  'tx.row.asset': 'دارایی',
+  'tx.row.paid': 'مبلغ پرداختی',
+  'tx.row.soldQty': 'مقدار فروخته‌شده',
+  'tx.row.soldCount': 'تعداد فروخته‌شده',
+  'tx.row.buyRate.GOLD_750': 'نرخ خرید هر گرم',
+  'tx.row.sellRate.GOLD_750': 'نرخ فروش هر گرم',
+  'tx.row.buyRate.EMAMI_COIN': 'قیمت خرید هر سکه',
+  'tx.row.sellRate.EMAMI_COIN': 'قیمت فروش هر سکه',
+  'tx.row.fee': 'کارمزد معامله',
+  'tx.row.paidTo': 'واریز به',
+  'tx.row.date': 'تاریخ',
+  'tx.row.code': 'کد پیگیری',
+  'tx.row.method': 'روش',
+  'tx.row.methodCardReceipt': 'کارت به کارت، تأیید رسید',
+  'tx.row.card': 'کارت',
+  'tx.row.bankTracking': 'شماره پیگیری بانک',
+  'tx.row.approvedAt': 'تأیید شده در',
+  'tx.row.destination': 'حساب مقصد',
+  'tx.copyCode': 'کپی کد پیگیری',
+  'tx.copied': 'کد پیگیری کپی شد.',
+  'tx.coinUnit': 'سکه',
+  'tx.withdrawReturned': 'برداشت ناموفق بود. مبلغ به کیف پول شما برگشت.',
+  'tx.retry': 'تلاش دوباره',
+  'tx.manageBanks': 'مدیریت حساب‌های بانکی',
   'notifications.unreadBefore': 'اعلان‌ها،',
   'notifications.unreadAfter': 'مورد خوانده‌نشده',
   'nav.home': 'خانه',
@@ -1495,8 +1558,31 @@ export function formatPpmPercent(ppm: string | bigint): string {
   return `${toPersianDigits(neg ? `-${body}` : body)}٪`;
 }
 
+const TEHRAN_PARTS = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Tehran',
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: 'numeric',
+  second: 'numeric',
+  hourCycle: 'h23',
+});
+
+/**
+ * A Date whose *local* fields read as Tehran's wall clock at `date`, so date-fns formats Tehran time
+ * on any device (CI runs in UTC; customers may travel).
+ */
+function tehranWallClock(date: Date): Date {
+  const p: Record<string, number> = {};
+  for (const part of TEHRAN_PARTS.formatToParts(date)) {
+    if (part.type !== 'literal') p[part.type] = Number(part.value);
+  }
+  return new Date(p.year!, p.month! - 1, p.day!, p.hour!, p.minute!, p.second!);
+}
+
 export function formatTehranJalali(date: Date, pattern = 'yyyy/MM/dd HH:mm'): string {
-  return toPersianDigits(formatJalali(date, pattern));
+  return toPersianDigits(formatJalali(tehranWallClock(date), pattern));
 }
 
 /**
@@ -1509,4 +1595,114 @@ export function formatSignedPercent(hundredths: bigint): string {
   const body = `${(abs / 100n).toString()}٫${(abs % 100n).toString().padStart(2, '0')}٪`;
   const sign = hundredths > 0n ? '+' : neg ? '–' : '';
   return `${sign}${toPersianDigits(body)}`;
+}
+
+/** Iranian banks by the 3-digit code in an IBAN (`IRkk0BBB…`) — reference data for display only. */
+const BANK_NAMES: Record<string, string> = {
+  '010': 'بانک مرکزی',
+  '011': 'بانک صنعت و معدن',
+  '012': 'بانک ملت',
+  '013': 'بانک رفاه',
+  '014': 'بانک مسکن',
+  '015': 'بانک سپه',
+  '016': 'بانک کشاورزی',
+  '017': 'بانک ملی',
+  '018': 'بانک تجارت',
+  '019': 'بانک صادرات',
+  '020': 'بانک توسعه صادرات',
+  '021': 'پست بانک',
+  '022': 'بانک توسعه تعاون',
+  '053': 'بانک کارآفرین',
+  '054': 'بانک پارسیان',
+  '055': 'بانک اقتصاد نوین',
+  '056': 'بانک سامان',
+  '057': 'بانک پاسارگاد',
+  '058': 'بانک سرمایه',
+  '059': 'بانک سینا',
+  '060': 'بانک مهر ایران',
+  '061': 'بانک شهر',
+  '062': 'بانک آینده',
+  '064': 'بانک گردشگری',
+  '066': 'بانک دی',
+  '069': 'بانک ایران زمین',
+  '070': 'بانک رسالت',
+  '078': 'بانک خاورمیانه',
+};
+
+/** Card issuer prefixes (first six digits) → bank code. */
+const CARD_BINS: Record<string, string> = {
+  '627961': '011',
+  '610433': '012',
+  '991975': '012',
+  '589463': '013',
+  '628023': '014',
+  '589210': '015',
+  '603770': '016',
+  '639217': '016',
+  '603799': '017',
+  '627353': '018',
+  '585983': '018',
+  '603769': '019',
+  '627648': '020',
+  '627760': '021',
+  '502908': '022',
+  '627488': '053',
+  '502910': '053',
+  '622106': '054',
+  '639194': '054',
+  '627412': '055',
+  '621986': '056',
+  '502229': '057',
+  '639347': '057',
+  '639607': '058',
+  '639346': '059',
+  '606373': '060',
+  '502806': '061',
+  '504706': '061',
+  '636214': '062',
+  '505416': '064',
+  '502938': '066',
+  '505785': '069',
+  '504172': '070',
+  '585947': '078',
+};
+
+/** The bank's name for a 3-digit code, or null when unknown. */
+export function bankNameFa(code: string | null | undefined): string | null {
+  return code ? (BANK_NAMES[code] ?? null) : null;
+}
+
+/** The issuing bank's code from a card number or a masked card (`6104-33**-****-4218`). */
+export function cardBankCode(card: string): string | null {
+  const bin = normaliseDigits(card).replace(/[^0-9]/g, '').slice(0, 6);
+  return bin.length === 6 ? (CARD_BINS[bin] ?? null) : null;
+}
+
+/**
+ * A server-masked card or IBAN in the boards' grouping, Persian digits, hidden digits as bullets:
+ * `6104-33**-****-4218` → `۶۱۰۴ ۳۳•• •••• ۴۲۱۸`; `IR56-****-****-9031` → `IR۵۶ •••• •••• ۹۰۳۱`.
+ * Never reveals more than the server's mask.
+ */
+export function formatMaskedAccount(masked: string): string {
+  return toPersianDigits(masked.replace(/\*/g, '•').replace(/-/g, ' '));
+}
+
+/**
+ * Tehran calendar day label for grouping: "امروز", "دیروز", else "۲۳ آبان" (with the year when it
+ * differs from today's).
+ */
+export function formatDayLabel(date: Date, now: Date = new Date()): string {
+  const key = (d: Date) => formatJalali(tehranWallClock(d), 'yyyy/MM/dd');
+  const today = key(now);
+  const yesterday = key(new Date(now.getTime() - 86_400_000));
+  const day = key(date);
+  if (day === today) return messages['tx.today'];
+  if (day === yesterday) return messages['tx.yesterday'];
+  const sameYear = day.slice(0, 4) === today.slice(0, 4);
+  return formatTehranJalali(date, sameYear ? 'd MMMM' : 'd MMMM yyyy');
+}
+
+/** "۲۴ آبان ۱۴۰۵، ۱۹:۵۹" — the boards' date-and-time line. */
+export function formatDateTimeLine(date: Date): string {
+  return formatTehranJalali(date, 'd MMMM yyyy، HH:mm');
 }

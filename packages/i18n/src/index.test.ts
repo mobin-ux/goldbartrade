@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { formatGramsFromMg, formatPpmPercent, formatToman, formatTomanFromRial, normaliseDigits, t, tDynamic, toPersianDigits } from './index.js';
+import {
+  bankNameFa,
+  cardBankCode,
+  formatDateTimeLine,
+  formatDayLabel,
+  formatGramsFromMg,
+  formatMaskedAccount,
+  formatPpmPercent,
+  formatTehranJalali,
+  formatToman,
+  formatTomanFromRial,
+  normaliseDigits,
+  t,
+  tDynamic,
+  toPersianDigits,
+} from './index.js';
 
 describe('i18n', () => {
   it('normalises mixed digits', () => {
@@ -59,5 +74,36 @@ describe('i18n', () => {
   it('formats Rial strings as whole Toman', () => {
     expect(formatTomanFromRial('15000005')).toBe(toPersianDigits('1٬500٬000'));
     expect(formatTomanFromRial(-50n)).toBe(`-${toPersianDigits('5')}`);
+  });
+});
+
+describe('transactions display helpers', () => {
+  it('names the bank from a masked card or an IBAN bank code', () => {
+    expect(cardBankCode('6104-33**-****-4218')).toBe('012');
+    expect(bankNameFa(cardBankCode('6104-33**-****-4218'))).toBe('بانک ملت');
+    expect(bankNameFa('056')).toBe('بانک سامان');
+    expect(bankNameFa('999')).toBeNull();
+    expect(cardBankCode('1234-56**-****-0000')).toBeNull();
+  });
+
+  it('groups a server mask as the boards do, revealing nothing more', () => {
+    expect(formatMaskedAccount('6104-33**-****-4218')).toBe('۶۱۰۴ ۳۳•• •••• ۴۲۱۸');
+    expect(formatMaskedAccount('IR56-****-****-9031')).toBe('IR۵۶ •••• •••• ۹۰۳۱');
+  });
+
+  it('labels Tehran days: today, yesterday, else the Jalali day', () => {
+    const now = new Date('2026-11-15T16:30:00Z'); // 24 Aban 1405, 20:00 Tehran
+    expect(formatDayLabel(new Date('2026-11-15T05:00:00Z'), now)).toBe('امروز');
+    expect(formatDayLabel(new Date('2026-11-14T08:12:00Z'), now)).toBe('دیروز');
+    expect(formatDayLabel(new Date('2026-11-13T06:42:00Z'), now)).toBe('۲۲ آبان');
+    expect(formatDayLabel(new Date('2025-11-13T06:42:00Z'), now)).toBe('۲۲ آبان ۱۴۰۴');
+    expect(formatDateTimeLine(new Date('2026-11-15T16:29:00Z'))).toBe('۲۴ آبان ۱۴۰۵، ۱۹:۵۹');
+  });
+});
+
+describe('Tehran wall clock', () => {
+  it('formats in Asia/Tehran whatever the device zone', () => {
+    // 23:00 UTC is 02:30 the next day in Tehran.
+    expect(formatTehranJalali(new Date('2026-11-14T23:00:00Z'), 'yyyy/MM/dd HH:mm')).toBe('۱۴۰۵/۰۸/۲۴ ۰۲:۳۰');
   });
 });

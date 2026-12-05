@@ -403,6 +403,8 @@ export const withdrawalViewSchema = z.object({
   amountToman: integerStringSchema,
   state: z.enum(WITHDRAWAL_STATES),
   ibanMasked: z.string().nullable(),
+  /** Bank of the destination IBAN (3-digit code), when known; for the bank's name. */
+  ibanBankCode: z.string().nullable(),
   holdReason: z.string().nullable(),
   paidTrackingNumber: z.string().nullable(),
   payoutBatchId: z.string().nullable(),
@@ -803,6 +805,7 @@ export const orderViewSchema = z.object({
 });
 export type OrderView = z.infer<typeof orderViewSchema>;
 export const orderResponseSchema = z.object({ order: orderViewSchema });
+export const orderListResponseSchema = z.object({ orders: z.array(orderViewSchema) });
 
 export const deskOrderViewSchema = z.object({
   id: uuidSchema,

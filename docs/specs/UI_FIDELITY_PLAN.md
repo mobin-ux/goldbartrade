@@ -35,7 +35,7 @@ states. `design/` stays read-only.
 | Slice | Boards | Route(s) | Notes |
 |---|---|---|---|
 | 1 ✅ | Main, (shell), Foundations icons | `/` + shell | Tooling, icons, AppBar, BottomNav, PortfolioCard, buttons. Probe diff empty. |
-| 2 | Wallet, Transactions, TxDetail, TxCoin, TxSell, TxDeposit, TxFailed | `/assets`, `/transactions`, tx detail | Transactions today lists only deposits/withdrawals; orders need adding to the list (API). |
+| 2 ✅ | Wallet, Transactions, TxDetail, TxCoin, TxSell, TxDeposit, TxFailed | `/assets`, `/transactions`, `/orders/$id`, approved `/deposit/$id`, returned `/withdrawals/$id` | Orders, deposits and withdrawals merged on the client. Probe diffs empty apart from UI-4…UI-7. |
 | 3 | TradeSheet, TradeClosed, BuyGold, BuyCoin, BuyConfirm, BuyGoldError, BuyPriceChanged, BuyPending, BuyRejected, BuyReceipt, CoinReceipt, SellGold, SellCoin, SellConfirm, SellReceipt | `/trade`, `/buy/*`, `/sell/*` | One board family (same logic, different start state). |
 | 4 | Deposit, DepositResult, DepositRejected, Withdraw, WithdrawStatus, BankAccounts, BankAdd, BankRemove | `/deposit*`, `/withdraw*`, `/bank-accounts*` | |
 | 5 | Login, Otp, Kyc, Verification, Profile, PersonalInfo, Notifications, Logout, HomeNew, QuickActions | auth, profile, `/notifications`, first-run home | HomeNew is the home state with nothing held yet. |
@@ -56,3 +56,23 @@ Each slice: typecheck, lint, tests, an empty probe diff per board, then a PR.
 - PWA: `Screen`/`Page` with per-screen headers; the home screen wired to wallet, buy prices, deposits
   under review and unread notifications. Every other screen picks up the new header, icons and
   buttons now, and its body in its own slice.
+
+## Slice 2 built
+
+- `@sharghi/ui` (`components/Activity.tsx`): `ItemList` (divided / inset), `ItemRow`, `ItemGroup`,
+  `StatusWord`, `Amount`, `FilterChips` (radio group), `DetailHero`, `DetailCard`, `DetailRow`,
+  `DetailCodeRow` (copy), `InlineNotice`, `ScreenFooter`, `FlashToast`, `AssetTotal` (composition
+  bar), `CashCard`; buy / sell arrow icons.
+- `@sharghi/money`: `holdingsBreakdownToman`, `wholePercent`. `@sharghi/i18n`: bank names by code,
+  card BIN → bank, `formatMaskedAccount`, `formatDayLabel` (امروز / دیروز / ۲۳ آبان),
+  `formatDateTimeLine`.
+- API: withdrawal views carry `ibanBankCode` (the bank's name on TxFailed). Contracts:
+  `orderListResponseSchema`.
+- PWA: assets screen; one transactions list (orders + deposits + withdrawals, grouped by Tehran day,
+  filter chips); order detail at `/orders/$id`; an approved deposit and a returned withdrawal open
+  their detail designs on the existing status routes (other states keep today's screens until
+  slice 4). Pending and failed orders reuse the detail layout until slice 3's BuyPending /
+  BuyRejected boards.
+- Checking: the Transactions probe runs with the clock pinned to 24 Aban (the board's "today"). The
+  board's own day headings are inconsistent (its "دیروز" is 23 Aban, and so is the next group), so
+  the older headings and the dates on three detail boards differ by a day; layout is identical.
