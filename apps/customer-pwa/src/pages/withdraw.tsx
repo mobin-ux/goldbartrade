@@ -21,6 +21,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { api, errorText, useApiQuery, useMoneyMutation } from '../api.js';
+import { ReturnedWithdrawalView } from './activity.js';
 import { ErrorState, Loading, Page, stateBadge } from './common.js';
 
 export function WithdrawPage() {
@@ -126,6 +127,7 @@ export function WithdrawStatusPage() {
   if (w.isPending) return <Page title={t('withdraw.status')}><Loading /></Page>;
   if (w.isError) return <Page title={t('withdraw.status')}><ErrorState onRetry={() => void w.refetch()} /></Page>;
   const d = w.data.withdrawal;
+  if (d.state === 'RETURNED') return <ReturnedWithdrawalView withdrawal={d} />;
   const cancelled = d.state === 'CANCELLED';
   const badge = stateBadge('withdraw', d.state);
 

@@ -48,13 +48,14 @@ export interface StaffActor {
 
 type Actor = { type: 'customer'; id: string } | { type: 'staff'; id: string } | { type: 'system' };
 
-export function withdrawalView(w: WithdrawalRow, ibanMasked: string | null): JsonValue {
+export function withdrawalView(w: WithdrawalRow, ibanMasked: string | null, ibanBankCode: string | null = null): JsonValue {
   return {
     id: w.id,
     amountIrr: w.amount_irr.toString(),
     amountToman: tomanString(w.amount_irr),
     state: w.state,
     ibanMasked,
+    ibanBankCode,
     holdReason: w.hold_reason,
     paidTrackingNumber: w.paid_tracking_number,
     payoutBatchId: w.payout_batch_id,
@@ -291,8 +292,12 @@ export class WithdrawalService {
         { type: 'withdrawal.requested', aggregateType: 'withdrawal', aggregateId: id, payload: { customerId: customer.id, withdrawalId: id, amountIrr: amountIrr.toString(), state: w.state } },
         trx,
       );
-      const iban = await trx.selectFrom('bank_instruments').select('masked').where('id', '=', body.ibanId).executeTakeFirstOrThrow();
-      return okResult(201, { withdrawal: withdrawalView(w, iban.masked) });
+      const iban = await trx
+        .selectFrom('bank_instruments')
+        .select(['masked', 'bank_code'])
+        .where('id', '=', body.ibanId)
+        .executeTakeFirstOrThrow();
+      return okResult(201, { withdrawal: withdrawalView(w, iban.masked, iban.bank_code) });
     });
   }
 
@@ -564,12 +569,12 @@ export class WithdrawalService {
       .selectFrom('withdrawals as w')
       .innerJoin('bank_instruments as b', 'b.id', 'w.bank_instrument_id')
       .selectAll('w')
-      .select('b.masked')
+      .select(['b.masked', 'b.bank_code'])
       .where('w.customer_id', '=', customerId)
       .orderBy('w.created_at', 'desc')
       .limit(100)
       .execute();
-    return rows.map((r) => withdrawalView(r, r.masked));
+    return rows.map((r) => withdrawalView(r, r.masked, r.bank_code));
   }
 
   async getForCustomer(customerId: string, id: string): Promise<JsonValue | null> {
@@ -577,11 +582,11 @@ export class WithdrawalService {
       .selectFrom('withdrawals as w')
       .innerJoin('bank_instruments as b', 'b.id', 'w.bank_instrument_id')
       .selectAll('w')
-      .select('b.masked')
+      .select(['b.masked', 'b.bank_code'])
       .where('w.customer_id', '=', customerId)
       .where('w.id', '=', id)
       .executeTakeFirst();
-    return r ? withdrawalView(r, r.masked) : null;
+    return r ? withdrawalView(r, r.masked, r.bank_code) : null;
   }
 
   async staffList(filter: { state?: WithdrawalState | undefined; customerId?: string | undefined }): Promise<JsonValue[]> {

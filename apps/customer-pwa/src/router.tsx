@@ -11,6 +11,7 @@ import { DepositPage, DepositResultPage } from './pages/deposit.js';
 import { Home } from './pages/home.js';
 import { KycPage, PersonalInfoPage, ProfilePage, VerificationPage } from './pages/kyc.js';
 import { BuyPage, SellPage, TradeSheetPage } from './pages/trade.js';
+import { OrderDetailPage } from './pages/activity.js';
 import { TransactionsPage, WalletPage } from './pages/wallet.js';
 import { WithdrawPage, WithdrawStatusPage } from './pages/withdraw.js';
 import { Shell } from './Shell.js';
@@ -27,6 +28,7 @@ const routeTree = rootRoute.addChildren([
   page('/buy/$instrument', BuyPage),
   page('/sell/$instrument', SellPage),
   page('/transactions', TransactionsPage),
+  page('/orders/$id', OrderDetailPage),
   page('/account', ProfilePage),
   page('/login', LoginPage),
   page('/otp', OtpPage),

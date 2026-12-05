@@ -10,10 +10,13 @@ export type ScreenGap = 16 | 20 | 24 | 32;
 export function Screen({
   header,
   gap = 16,
+  footer,
   children,
 }: {
   header?: ReactNode;
   gap?: ScreenGap;
+  /** Sticky action bar after `<main>` (a `ScreenFooter`). */
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -23,7 +26,23 @@ export function Screen({
         <HealthAlert />
         {children}
       </main>
+      {footer}
     </>
+  );
+}
+
+/** Back arrow + title; back returns to the previous screen, or to `backTo` on a deep link. */
+export function BackHeader({ title, backTo }: { title: string; backTo: string }) {
+  const router = useRouter();
+  return (
+    <AppBar
+      title={title}
+      backLabel={t('common.back')}
+      onBack={() => {
+        if (router.history.length > 1) router.history.back();
+        else void router.navigate({ to: backTo });
+      }}
+    />
   );
 }
 

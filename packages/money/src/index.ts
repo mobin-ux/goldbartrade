@@ -455,3 +455,28 @@ export function changeHundredthsOfPercent(priceToman: bigint, changeToman: bigin
   }
   return divRoundHalfAway(changeToman * 10_000n, previous);
 }
+
+/** Each holding's display estimate in Toman (floored), and their sum — the same figure as `holdingsEstimateToman`. */
+export function holdingsBreakdownToman(input: HoldingsEstimateInput): {
+  cash: bigint;
+  gold: bigint;
+  coins: bigint;
+  total: bigint;
+} {
+  const { cashIrr, goldMg, coins, goldTomanPerGram, coinTomanPerCoin } = input;
+  if (cashIrr < 0n || goldMg < 0n || coins < 0n || goldTomanPerGram < 0n || coinTomanPerCoin < 0n) {
+    throw new Error('Holdings and prices cannot be negative');
+  }
+  const cash = cashIrr / 10n;
+  const gold = (goldMg * goldTomanPerGram) / 1000n;
+  const coinValue = coins * coinTomanPerCoin;
+  return { cash, gold, coins: coinValue, total: cash + gold + coinValue };
+}
+
+/** `part` as a whole percent of `total`, half away from zero: 286,405,800 of 695,020,000 → 41. Null when total ≤ 0. */
+export function wholePercent(part: bigint, total: bigint): bigint | null {
+  if (total <= 0n) {
+    return null;
+  }
+  return divRoundHalfAway(part * 100n, total);
+}

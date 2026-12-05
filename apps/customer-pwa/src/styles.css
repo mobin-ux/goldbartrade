@@ -71,6 +71,29 @@ body {
   gap: 12px;
 }
 
+.activity__groups {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Assets (Wallet.dc.html) */
+.assets__metals {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.assets__metals-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.home__grid.assets__grid {
+  gap: 10px;
+}
+
 .app__stack {
   display: flex;
   flex-direction: column;

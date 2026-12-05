@@ -228,3 +228,21 @@ export const SettingsIcon = createIcon(
     <path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.75 1.75M16.95 16.95l1.75 1.75M5.3 18.7l1.75-1.75M16.95 7.05l1.75-1.75" />
   </>,
 );
+
+/** Transactions: a buy (arrow into the bottom-left corner). Drawn as on the boards, not mirrored. */
+export const BuyArrowIcon = createIcon(
+  'BuyArrowIcon',
+  <>
+    <path d="M17 7 7 17" />
+    <path d="M7 9v8h8" />
+  </>,
+);
+
+/** Transactions: a sale (arrow out of the top-right corner). */
+export const SellArrowIcon = createIcon(
+  'SellArrowIcon',
+  <>
+    <path d="M7 17 17 7" />
+    <path d="M9 7h8v8" />
+  </>,
+);
