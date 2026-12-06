@@ -5,6 +5,8 @@
  *   node tools/design-preview/fixture-api.mjs [port]   → http://localhost:3001
  * Trade boards: POST /__mode/<name> picks the market (open | closed), the order outcome
  * (pending | failed | completed) and the confirm-sheet quote (fresh | expired).
+ * Money boards: /deposit/<id 4> (DepositResult), /deposit/<id 5> (DepositRejected) and
+ * /withdrawals/<id 33> (WithdrawStatus); cancelling 33 sticks until the next /__mode call.
  * Never used by tests, CI or any deployment.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -91,7 +93,36 @@ const withdrawals = [
     decidedAt: '2026-11-11T12:00:00.000Z' }),
 ];
 
+// Deposit / Withdraw / Bank*.dc.html (kept out of the lists above, which feed Transactions).
+const boardDeposits = [
+  deposit(4, { amountIrr: '100000000', state: 'UNDER_REVIEW', trackingNumber: '7394018266',
+    sourceCardMasked: '6104-33**-****-4218', createdAt: '2026-11-15T16:10:00.000Z', paidAt: '2026-11-15T16:05:00.000Z' }),
+  deposit(5, { amountIrr: '30000000', state: 'REJECTED', trackingNumber: '4120083591',
+    sourceCardMasked: '5022-29**-****-7740', rejectReason: 'CARD_OWNER_MISMATCH', cardCheck: 'FAIL',
+    createdAt: '2026-11-14T05:10:00.000Z', decidedAt: '2026-11-14T06:42:00.000Z' }),
+];
+const boardWithdrawal = withdrawal(33, { amountIrr: '50000000', state: 'REQUESTED', ibanMasked: 'IR06-****-****-4218',
+  ibanBankCode: '012', createdAt: '2026-11-15T14:50:00.000Z' });
+let withdrawalCancelled = false;
+const instrument = (n, kind, masked, bankCode, status = 'VERIFIED') => ({
+  id: id(n), kind, masked, bankCode, holderName: 'علی محمدی', status, createdAt: '2026-11-01T08:00:00.000Z',
+});
+const instruments = [
+  instrument(51, 'CARD', '6104-33**-****-4218', '012'),
+  instrument(52, 'IBAN', 'IR06-****-****-4218', '012'),
+  instrument(53, 'CARD', '6219-86**-****-9031', '056'),
+  instrument(54, 'IBAN', 'IR56-****-****-9031', '056'),
+  instrument(55, 'CARD', '5022-29**-****-7740', '057', 'PENDING'),
+  instrument(56, 'IBAN', 'IR68-****-****-7740', '057', 'PENDING'),
+];
+
 const fixtures = {
+  '/v1/deposit/info': {
+    minToman: '100000',
+    accounts: [{ id: id(41), bankCode: '012', bankNameFa: 'بانک ملت', cardNumber: '6104337750218846',
+      iban: 'IR060120000000001234567890', holderName: '[نام صاحب حساب شرکت]' }],
+  },
+  '/v1/bank-accounts': { instruments },
   '/health': { status: 'ok', service: 'api', version: 'fixture', time: NOW },
   '/v1/wallet': {
     wallet: {
@@ -313,6 +344,7 @@ createServer((req, res) => {
     else if (m === 'fresh' || m === 'expired') mode.quote = m;
     else if (m === 'reset') lastOrder = null;
     repriced = false;
+    withdrawalCancelled = false;
     return send(200, { mode });
   }
   if (req.method === 'POST' && path === '/v1/quotes') {
@@ -320,6 +352,29 @@ createServer((req, res) => {
       lastQuote = makeQuote(body);
       send(201, { quote: lastQuote });
     });
+  }
+  if (req.method === 'POST' && path === '/v1/deposits') {
+    return void readJson(req).then(() => send(201, { deposit: boardDeposits[0] }));
+  }
+  if (req.method === 'POST' && path === '/v1/withdrawals/otp') {
+    return void readJson(req).then(() => send(201, { challengeId: id(61), expiresInSeconds: 120, resendAfterSeconds: 60 }));
+  }
+  if (req.method === 'POST' && path === '/v1/withdrawals') {
+    return void readJson(req).then(() => send(201, { withdrawal: boardWithdrawal }));
+  }
+  if (req.method === 'POST' && path === `/v1/withdrawals/${boardWithdrawal.id}/cancel`) {
+    withdrawalCancelled = true;
+    return void readJson(req).then(() =>
+      send(200, { withdrawal: { ...boardWithdrawal, state: 'CANCELLED', decidedAt: new Date().toISOString() } }),
+    );
+  }
+  if (req.method === 'POST' && path === '/v1/bank-accounts') {
+    return void readJson(req).then((body) =>
+      send(201, { instrument: { ...instrument(57, body?.kind === 'IBAN' ? 'IBAN' : 'CARD', '6104-33**-****-4218', '012'), createdAt: NOW } }),
+    );
+  }
+  if (req.method === 'DELETE' && path.startsWith('/v1/bank-accounts/')) {
+    return send(200, {});
   }
   if (req.method === 'POST' && path === '/v1/orders') {
     return void readJson(req).then(() => send(201, placeOrder()));
@@ -329,6 +384,11 @@ createServer((req, res) => {
     if (path === '/v1/quotes/terms') return send(200, terms(q.get('instrument'), q.get('side')));
     if (path === '/v1/market/status') return send(200, market());
     if (path === '/v1/wallet') return send(200, wallet());
+    if (path === `/v1/withdrawals/${boardWithdrawal.id}`) {
+      return send(200, { withdrawal: withdrawalCancelled ? { ...boardWithdrawal, state: 'CANCELLED' } : boardWithdrawal });
+    }
+    const boardDeposit = boardDeposits.find((d) => path === `/v1/deposits/${d.id}`);
+    if (boardDeposit) return send(200, { deposit: boardDeposit });
     if (lastOrder && path === `/v1/orders/${lastOrder.id}`) return send(200, { order: lastOrder });
     const one = /^\/v1\/prices\/(GOLD_750|EMAMI_COIN)$/.exec(path);
     if (one) {

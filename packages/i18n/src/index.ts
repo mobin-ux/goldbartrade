@@ -1,4 +1,4 @@
-import { format as formatJalali } from 'date-fns-jalali';
+import { format as formatJalali, newDate as newJalaliDate } from 'date-fns-jalali';
 
 const PERSIAN_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
@@ -202,6 +202,54 @@ export const messages = {
   'deposit.backToWallet': 'بازگشت به دارایی‌ها',
   'deposit.viewTransactions': 'مشاهده تراکنش‌ها',
   'deposit.awaitingStatement': 'منتظر صورت‌حساب',
+  'deposit.copyCard': 'کپی شماره کارت',
+  'deposit.cardCopied': 'شماره کارت کپی شد.',
+  'deposit.copyIban': 'کپی شماره شبا',
+  'deposit.ibanCopied': 'شماره شبا کپی شد.',
+  'deposit.ownCardNote': 'فقط از کارت یا حساب به نام خودتان واریز کنید. واریز از حساب دیگران تأیید نمی‌شود و به همان حساب برمی‌گردد.',
+  'deposit.pickDate': 'انتخاب تاریخ و ساعت',
+  /** PROVISIONAL (date picker sheet; the board shows only the calendar button) */
+  'deposit.pickDay': 'روز واریز',
+  /** PROVISIONAL */
+  'deposit.pickTime': 'ساعت واریز',
+  /** PROVISIONAL */
+  'deposit.pickApply': 'ثبت زمان',
+  /** PROVISIONAL */
+  'deposit.paidAtInvalid': 'تاریخ و ساعت را مثل ۱۴۰۵/۰۸/۲۴ ۱۹:۳۵ بنویسید.',
+  /** PROVISIONAL */
+  'deposit.paidAtFuture': 'زمان واریز نمی‌تواند بعد از اکنون باشد.',
+  /** PROVISIONAL */
+  'deposit.minAmount': 'حداقل مبلغ واریز {amount} تومان است.',
+  /** PROVISIONAL */
+  'deposit.trackingInvalid': 'شماره پیگیری را همان‌طور که در رسید آمده وارد کنید.',
+  /** PROVISIONAL */
+  'deposit.noCard': 'برای واریز، اول کارت بانکی به نام خودتان را ثبت کنید.',
+  /** PROVISIONAL */
+  'deposit.receiptEmpty': 'تصویر رسید را انتخاب کنید',
+  /** PROVISIONAL */
+  'deposit.receiptTypes': 'تصویر JPG یا PNG',
+  /** PROVISIONAL */
+  'deposit.receiptPick': 'انتخاب',
+  'deposit.receiptReplace': 'تعویض',
+  'deposit.receiptReady': '{size} کیلوبایت، بارگذاری شد',
+  /** PROVISIONAL */
+  'deposit.receiptTooLarge': 'حجم تصویر بیشتر از حد مجاز است؛ تصویر کوچک‌تری انتخاب کنید.',
+  /** PROVISIONAL */
+  'deposit.receiptType': 'فقط تصویر JPG یا PNG پذیرفته می‌شود.',
+  'deposit.stepSubmitted': 'ثبت درخواست',
+  'deposit.stepReview': 'بررسی رسید و تطبیق با بانک',
+  'deposit.stepReviewNote': 'معمولاً در ساعات کاری کمتر از یک ساعت',
+  'deposit.stepCredit': 'اضافه شدن به کیف پول',
+  'deposit.stepCreditNote': 'با پیامک و اعلان خبرتان می‌کنیم',
+  'deposit.reviewedAt': 'زمان بررسی',
+  'deposit.paidAtRow': 'زمان واریز',
+  'deposit.refundNote': 'مبلغ واریزشده از حساب دیگران ظرف یک روز کاری به همان حساب برگشت داده می‌شود. اگر کارت به نام خودتان است، با پشتیبانی تماس بگیرید.',
+  /** PROVISIONAL (spoken state of a timeline step) */
+  'progress.done': 'انجام شد',
+  /** PROVISIONAL */
+  'progress.current': 'در حال انجام',
+  /** PROVISIONAL */
+  'progress.todo': 'مرحله بعد',
   /** reasons the customer sees (brief §10). CARD_OWNER_MISMATCH / DUPLICATE_TRACKING are from the designs. */
   'depositReject.CARD_OWNER_MISMATCH': 'نام صاحب کارت واریزکننده با نام شما یکی نیست.',
   'depositReject.DUPLICATE_TRACKING': 'کد پیگیری قبلاً استفاده شده',
@@ -233,6 +281,24 @@ export const messages = {
   'withdraw.backHome': 'بازگشت به خانه',
   /** PROVISIONAL (step-up sheet title; design shows only the OTP pattern) */
   'withdraw.otpTitle': 'کد تأیید را وارد کنید',
+  'withdraw.ownOnlyNote': 'برداشت فقط به حساب‌های تأییدشده به نام خودتان انجام می‌شود. مبلغ‌های رزروشده برای سفارش یا برداشت دیگر، قابل برداشت نیستند.',
+  /** PROVISIONAL */
+  'withdraw.noAccount': 'برای برداشت، اول شماره شبای حساب به نام خودتان را ثبت کنید.',
+  /** PROVISIONAL */
+  'withdraw.overAvailable': 'این مبلغ از موجودی قابل برداشت شما بیشتر است.',
+  'withdraw.to': 'به {bank}،',
+  'withdraw.stepSubmitted': 'ثبت درخواست',
+  'withdraw.stepSend': 'بررسی و ارسال به بانک',
+  'withdraw.stepSendNote': 'در حال انجام',
+  'withdraw.stepPaid': 'واریز به حساب شما',
+  /** PROVISIONAL (the board shows a forecast time; there is no data for it yet) */
+  'withdraw.stepPaidNote': 'با پیامک و اعلان خبرتان می‌کنیم',
+  'withdraw.createdAt': 'تاریخ ثبت',
+  'withdraw.cancelText': 'مبلغ {amount} تومان به کیف پول شما برمی‌گردد. برای برداشت دوباره باید درخواست جدید ثبت کنید.',
+  /** PROVISIONAL */
+  'withdraw.paid': 'به حساب شما واریز شد',
+  /** PROVISIONAL */
+  'withdraw.paidAt': 'زمان واریز',
 
   // Transactions, bank accounts, notifications, profile
   'tx.title': 'تراکنش‌ها',
@@ -258,6 +324,26 @@ export const messages = {
   'bank.rejected': 'به نام شما نیست',
   /** PROVISIONAL */
   'bank.remove': 'حذف حساب',
+  'bank.removeTitle': 'حساب {bank} حذف شود؟',
+  'bank.removeText': 'از این پس نمی‌توانید با این کارت واریز یا به این حساب برداشت کنید. برای استفاده دوباره باید آن را دوباره ثبت کنید.',
+  'bank.removeLabel': 'حذف {bank}',
+  /** PROVISIONAL */
+  'bank.removed': 'حساب حذف شد.',
+  /** PROVISIONAL (an account whose bank is not known) */
+  'bank.unknownBank': 'حساب بانکی',
+  /** PROVISIONAL (the board looks the IBAN up from the card; that inquiry is not built, UI-14) */
+  'bank.addIntro': 'شماره کارت بانکی به نام خودتان را وارد کنید. برای برداشت، شماره شبای همان حساب را هم وارد کنید.',
+  /** PROVISIONAL */
+  'bank.ibanHint': 'برای برداشت تومان لازم است؛ با IR شروع می‌شود.',
+  /** PROVISIONAL */
+  'bank.cardInvalid': 'شماره کارت باید ۱۶ رقم باشد.',
+  /** PROVISIONAL */
+  'bank.ibanInvalid': 'شماره شبا باید با IR و ۲۴ رقم باشد.',
+  /** PROVISIONAL */
+  'bank.cardRejected': 'این کارت به نام شما نیست.',
+  /** PROVISIONAL */
+  'bank.ibanRejected': 'این شبا به نام شما نیست.',
+  'bank.holderIs': 'کارت به نام {name} است.',
   'notifications.title': 'اعلان‌ها',
   'notifications.readAll': 'خواندن همه',
   /** notification titles: deposit pending / withdrawal processing come from Notifications.dc.html */
@@ -1686,6 +1772,28 @@ function tehranWallClock(date: Date): Date {
 
 export function formatTehranJalali(date: Date, pattern = 'yyyy/MM/dd HH:mm'): string {
   return toPersianDigits(formatJalali(tehranWallClock(date), pattern));
+}
+
+/**
+ * Reads a Tehran wall-clock time written as Jalali `yyyy/MM/dd HH:mm` (Persian or Latin digits)
+ * and returns the instant, or null when the text is not a real date and time.
+ */
+export function parseTehranJalali(text: string): Date | null {
+  const m = /^\s*(\d{4})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{1,2})\s+(\d{1,2})\s*:\s*(\d{2})\s*$/.exec(normaliseDigits(text));
+  if (!m) return null;
+  const [y, mo, d, h, mi] = m.slice(1).map(Number) as [number, number, number, number, number];
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59) return null;
+  const day = newJalaliDate(y, mo - 1, d);
+  if (Number.isNaN(day.getTime()) || formatJalali(day, 'yyyy/M/d') !== `${y}/${mo}/${d}`) return null;
+  const wall = Date.UTC(day.getFullYear(), day.getMonth(), day.getDate(), h, mi);
+  let at = wall - 210 * 60_000;
+  for (let i = 0; i < 3; i += 1) {
+    const w = tehranWallClock(new Date(at));
+    const seen = Date.UTC(w.getFullYear(), w.getMonth(), w.getDate(), w.getHours(), w.getMinutes());
+    if (seen === wall) break;
+    at += wall - seen;
+  }
+  return new Date(at);
 }
 
 /**

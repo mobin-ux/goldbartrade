@@ -3,26 +3,57 @@ import {
   walletResponseSchema,
   withdrawalResponseSchema,
   withdrawOtpResponseSchema,
+  type WithdrawalView,
 } from '@sharghi/contracts';
-import { formatTehranJalali, formatTomanFromRial, t, toPersianDigits } from '@sharghi/i18n';
+import {
+  bankNameFa,
+  fillMessage,
+  formatDateTimeLine,
+  formatMaskedAccount,
+  formatTehranJalali,
+  formatTomanFromRial,
+  t,
+  toPersianDigits,
+} from '@sharghi/i18n';
+import { asRial, rialToTomanFloor, tomanToRial } from '@sharghi/money';
 import {
   Alert,
-  AmountInput,
+  BankIcon,
   BottomSheet,
   Button,
-  ChoiceCard,
-  ChoiceCardGroup,
-  Dialog,
+  ChoiceTiles,
+  ClockIcon,
+  ConfirmDialog,
+  DetailCard,
+  DetailRow,
+  FieldError,
+  FieldHead,
+  FieldHint,
+  FormCard,
+  HintLine,
+  InfoIcon,
+  InlineNotice,
+  MoneyAmountBox,
+  MoneyHero,
+  NoteLine,
   OtpInput,
-  StatusBadge,
-  SummaryRow,
+  PillButton,
+  ProgressSteps,
+  ScreenFooter,
+  SectionHeader,
+  Skeleton,
+  TextLink,
+  WithdrawIcon,
+  type ProgressStep,
 } from '@sharghi/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { api, errorText, useApiQuery, useMoneyMutation } from '../api.js';
 import { ReturnedWithdrawalView } from './activity.js';
-import { ErrorState, Loading, Page, stateBadge } from './common.js';
+import { BackHeader, ErrorState, Screen } from './common.js';
+
+/* ───────── /withdraw (Withdraw.dc.html) ───────── */
 
 export function WithdrawPage() {
   const navigate = useNavigate();
@@ -33,6 +64,7 @@ export function WithdrawPage() {
   const [ibanId, setIbanId] = useState<string | null>(null);
   const [challenge, setChallenge] = useState<string | null>(null);
   const [code, setCode] = useState('');
+  const [tried, setTried] = useState(false);
 
   const requestOtp = useMoneyMutation((vars: { amountToman: string; ibanId: string }, key) =>
     api('/v1/withdrawals/otp', { method: 'POST', body: vars, idempotencyKey: key }, withdrawOtpResponseSchema),
@@ -41,15 +73,38 @@ export function WithdrawPage() {
     api('/v1/withdrawals', { method: 'POST', body: vars, idempotencyKey: key }, withdrawalResponseSchema),
   );
 
-  if (wallet.isPending || banks.isPending) return <Page title={t('withdraw.title')}><Loading /></Page>;
-  if (wallet.isError || banks.isError) return <Page title={t('withdraw.title')}><ErrorState /></Page>;
-  const available = BigInt(wallet.data.wallet.irr.available);
+  const header = <BackHeader title={t('withdraw.title')} backTo="/wallet" />;
+  if (wallet.isError || banks.isError) {
+    return (
+      <Screen header={header}>
+        <ErrorState onRetry={() => void Promise.all([wallet.refetch(), banks.refetch()])} />
+      </Screen>
+    );
+  }
+  if (!wallet.data || !banks.data) {
+    return (
+      <Screen header={header} gap={20}>
+        <Skeleton height={182} />
+        <Skeleton height={148} />
+      </Screen>
+    );
+  }
+
+  const available = asRial(BigInt(wallet.data.wallet.irr.available));
   const ibans = banks.data.instruments.filter((i) => i.kind === 'IBAN' && i.status === 'VERIFIED');
-  const selected = ibanId ?? ibans[0]?.id ?? null;
-  const ready = selected !== null && amount !== '' && BigInt(amount) * 10n <= available;
+  const selected = ibans.some((i) => i.id === ibanId) ? ibanId : (ibans[0]?.id ?? null);
+  const over = amount !== '' && tomanToRial(BigInt(amount)) > available;
+  const empty = amount === '' || BigInt(amount) === 0n;
+  const amountError = over ? t('withdraw.overAvailable') : null;
+
+  function send() {
+    setTried(true);
+    if (selected === null || empty || over) return;
+    requestOtp.mutate({ amountToman: amount, ibanId: selected }, { onSuccess: (res) => setChallenge(res.challengeId) });
+  }
 
   function confirmCode(value: string) {
-    if (!selected || !challenge) return;
+    if (selected === null || challenge === null) return;
     confirm.mutate(
       { amountToman: amount, ibanId: selected, challengeId: challenge, code: value },
       {
@@ -63,37 +118,69 @@ export function WithdrawPage() {
   }
 
   return (
-    <Page title={t('withdraw.title')}>
-      <AmountInput
-        label={t('withdraw.amount')}
-        unit={t('common.toman')}
-        value={amount}
-        onChange={setAmount}
-        hint={`${t('withdraw.availableLabel')} ${formatTomanFromRial(available)} ${t('common.toman')}`}
-      />
-      <Button variant="ghost" size="sm" onPress={() => setAmount((available / 10n).toString())}>{t('withdraw.all')}</Button>
-      <h3 className="sg-t-title">{t('withdraw.toAccount')}</h3>
-      <ChoiceCardGroup aria-label={t('withdraw.toAccount')} value={selected ?? ''} onChange={setIbanId}>
-        {ibans.map((i) => (
-          <ChoiceCard key={i.id} value={i.id} title={<span className="sg-ltr">{toPersianDigits(i.masked)}</span>} description={i.holderName ?? undefined} />
-        ))}
-      </ChoiceCardGroup>
-      {ibans.length === 0 ? (
-        <Button variant="tonal" onPress={() => void navigate({ to: '/bank-accounts/add' })}>{t('withdraw.addAccount')}</Button>
-      ) : null}
-      {requestOtp.isError ? <Alert tone="danger" title={errorText(requestOtp.error, t('common.error'))} /> : <p className="sg-t-caption app__muted">{t('withdraw.payaNote')}</p>}
-      <Button
-        variant="primary"
-        fullWidth
-        loading={requestOtp.isPending}
-        isDisabled={!ready || requestOtp.isPending}
-        onPress={() =>
-          selected &&
-          requestOtp.mutate({ amountToman: amount, ibanId: selected }, { onSuccess: (res) => setChallenge(res.challengeId) })
-        }
-      >
-        {t('withdraw.submit')}
-      </Button>
+    <Screen
+      gap={20}
+      header={header}
+      footer={
+        <ScreenFooter>
+          <Button variant="primary" size="lg" fullWidth loading={requestOtp.isPending} isDisabled={requestOtp.isPending} onPress={send}>
+            {t('withdraw.submit')}
+          </Button>
+        </ScreenFooter>
+      }
+    >
+      <FormCard gap={12} label={t('withdraw.amount')}>
+        <FieldHead
+          htmlFor="wd-amount"
+          label={t('withdraw.amount')}
+          action={<PillButton onPress={() => setAmount(rialToTomanFloor(available).toString())}>{t('withdraw.all')}</PillButton>}
+        />
+        <MoneyAmountBox
+          id="wd-amount"
+          size="lg"
+          value={amount}
+          onChange={setAmount}
+          unit={t('common.toman')}
+          invalid={amountError !== null || (tried && empty)}
+          describedBy={amountError ? 'wd-available wd-amount-error' : 'wd-available'}
+        />
+        <FieldHint id="wd-available">{`${t('withdraw.availableLabel')} ${formatTomanFromRial(available)} ${t('common.toman')}`}</FieldHint>
+        {amountError ? <FieldError id="wd-amount-error">{amountError}</FieldError> : null}
+      </FormCard>
+
+      <section aria-labelledby="wd-accounts" className="money__group">
+        <SectionHeader
+          titleId="wd-accounts"
+          title={t('withdraw.toAccount')}
+          action={
+            <TextLink chevron onPress={() => void navigate({ to: '/bank-accounts' })}>
+              {t('withdraw.addAccount')}
+            </TextLink>
+          }
+        />
+        <div className="money__tiles">
+          {ibans.length > 0 ? (
+            <ChoiceTiles
+              name="wd-account"
+              labelledBy="wd-accounts"
+              value={selected}
+              onChange={setIbanId}
+              items={ibans.map((i) => ({
+                id: i.id,
+                icon: <BankIcon size={22} />,
+                title: bankNameFa(i.bankCode) ?? t('bank.unknownBank'),
+                subtitle: formatMaskedAccount(i.masked),
+              }))}
+            />
+          ) : (
+            <FieldHint>{t('withdraw.noAccount')}</FieldHint>
+          )}
+          <HintLine icon={<ClockIcon size={18} />}>{t('withdraw.payaNote')}</HintLine>
+        </div>
+      </section>
+
+      {requestOtp.isError ? <InlineNotice tone="danger">{errorText(requestOtp.error, t('common.error'))}</InlineNotice> : null}
+      <NoteLine icon={<InfoIcon size={18} />}>{t('withdraw.ownOnlyNote')}</NoteLine>
 
       <BottomSheet isOpen={challenge !== null} onOpenChange={(open) => !open && setChallenge(null)} title={t('withdraw.otpTitle')} closeLabel={t('common.cancel')}>
         <div className="app__stack">
@@ -105,12 +192,54 @@ export function WithdrawPage() {
           </Button>
         </div>
       </BottomSheet>
-    </Page>
+    </Screen>
   );
 }
 
+/* ───────── /withdrawals/$id (WithdrawStatus.dc.html) ───────── */
+
 const CANCELLABLE = new Set(['REQUESTED', 'ON_HOLD', 'READY']);
 const TERMINAL = new Set(['PAID', 'RETURNED', 'CANCELLED']);
+
+/** "به بانک ملت، IR۰۶ ۰۱۲۰ •••• ۴۲۱۸". */
+function destination(w: WithdrawalView) {
+  const bank = fillMessage(t('withdraw.to'), { bank: bankNameFa(w.ibanBankCode) ?? t('bank.unknownBank') });
+  return w.ibanMasked ? (
+    <>
+      {`${bank} `}
+      <span dir="ltr">{formatMaskedAccount(w.ibanMasked)}</span>
+    </>
+  ) : (
+    bank
+  );
+}
+
+function withdrawalSteps(w: WithdrawalView): ProgressStep[] {
+  const paid = w.state === 'PAID';
+  return [
+    {
+      id: 'submitted',
+      title: t('withdraw.stepSubmitted'),
+      note: formatTehranJalali(new Date(w.createdAt), 'd MMMM، HH:mm'),
+      state: 'done',
+      stateText: t('progress.done'),
+    },
+    {
+      id: 'send',
+      title: t('withdraw.stepSend'),
+      ...(paid ? {} : { note: t('withdraw.stepSendNote') }),
+      state: paid ? 'done' : 'current',
+      stateText: paid ? t('progress.done') : t('progress.current'),
+    },
+    {
+      id: 'paid',
+      title: t('withdraw.stepPaid'),
+      note: paid && w.decidedAt ? formatTehranJalali(new Date(w.decidedAt), 'd MMMM، HH:mm') : t('withdraw.stepPaidNote'),
+      state: paid ? 'done' : 'todo',
+      stateText: paid ? t('progress.done') : t('progress.todo'),
+    },
+  ];
+}
 
 export function WithdrawStatusPage() {
   const navigate = useNavigate();
@@ -124,55 +253,105 @@ export function WithdrawStatusPage() {
     api(`/v1/withdrawals/${id}/cancel`, { method: 'POST', body: {}, idempotencyKey: key }, withdrawalResponseSchema),
   );
 
-  if (w.isPending) return <Page title={t('withdraw.status')}><Loading /></Page>;
-  if (w.isError) return <Page title={t('withdraw.status')}><ErrorState onRetry={() => void w.refetch()} /></Page>;
+  const header = <BackHeader title={t('withdraw.status')} backTo="/" />;
+  if (w.isError) {
+    return (
+      <Screen header={header}>
+        <ErrorState onRetry={() => void w.refetch()} />
+      </Screen>
+    );
+  }
+  if (!w.data) {
+    return (
+      <Screen header={header} gap={20}>
+        <Skeleton height={120} />
+        <Skeleton height={204} />
+      </Screen>
+    );
+  }
   const d = w.data.withdrawal;
   if (d.state === 'RETURNED') return <ReturnedWithdrawalView withdrawal={d} />;
-  const cancelled = d.state === 'CANCELLED';
-  const badge = stateBadge('withdraw', d.state);
-
-  return (
-    <Page title={cancelled ? t('withdraw.cancelled') : t('withdraw.submitted')}>
-      <p className="sg-t-display">
-        {formatTomanFromRial(d.amountIrr)} <span className="sg-t-body">{t('common.toman')}</span>
-      </p>
-      <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
-      <Alert tone={cancelled ? 'success' : 'info'} title={cancelled ? t('withdraw.cancelledNote') : t('withdraw.reservedNote')} />
-      <SummaryRow label={t('withdraw.toAccount')} value={<span className="sg-ltr">{d.ibanMasked ? toPersianDigits(d.ibanMasked) : '—'}</span>} />
-      {d.paidTrackingNumber ? <SummaryRow label={t('withdraw.trackingCode')} value={<span className="sg-ltr">{d.paidTrackingNumber}</span>} /> : null}
-      <SummaryRow label={t('deposit.requestCode')} value={formatTehranJalali(new Date(d.createdAt))} />
-      {CANCELLABLE.has(d.state) && d.payoutBatchId === null ? (
-        <Button variant="danger-soft" fullWidth onPress={() => setConfirming(true)}>{t('withdraw.cancel')}</Button>
+  const home = () => void navigate({ to: '/' });
+  const amount = formatTomanFromRial(d.amountIrr);
+  const facts = (
+    <DetailCard>
+      {d.paidTrackingNumber ? (
+        <DetailRow label={t('deposit.tracking')} ltr>
+          {toPersianDigits(d.paidTrackingNumber)}
+        </DetailRow>
       ) : null}
-      <Button variant="secondary" fullWidth onPress={() => void navigate({ to: '/' })}>{t('withdraw.backHome')}</Button>
-      <Dialog
-        isOpen={confirming}
-        onOpenChange={setConfirming}
-        title={t('withdraw.cancelConfirm')}
-        description={`${formatTomanFromRial(d.amountIrr)} ${t('common.toman')}`}
-        role="alertdialog"
+      <DetailRow label={t('withdraw.createdAt')}>{formatDateTimeLine(new Date(d.createdAt))}</DetailRow>
+    </DetailCard>
+  );
+
+  if (d.state === 'CANCELLED') {
+    return (
+      <Screen
+        gap={20}
+        header={header}
         footer={
-          <>
-            <Button variant="secondary" onPress={() => setConfirming(false)}>{t('common.cancel')}</Button>
-            <Button
-              variant="danger"
-              loading={cancel.isPending}
-              isDisabled={cancel.isPending}
-              onPress={() =>
-                cancel.mutate(undefined, {
-                  onSettled: () => {
-                    setConfirming(false);
-                    void queryClient.invalidateQueries({ queryKey: ['withdrawal', id] });
-                    void queryClient.invalidateQueries({ queryKey: ['wallet'] });
-                  },
-                })
-              }
-            >
-              {t('withdraw.cancelAction')}
+          <ScreenFooter gap={8}>
+            <Button variant="primary" size="lg" fullWidth onPress={home}>
+              {t('withdraw.backHome')}
             </Button>
-          </>
+          </ScreenFooter>
+        }
+      >
+        <MoneyHero tone="cancelled" status={t('withdraw.cancelled')} value={amount} unit={t('common.toman')} message={t('withdraw.cancelledNote')} />
+        {facts}
+      </Screen>
+    );
+  }
+
+  const paid = d.state === 'PAID';
+  const cancellable = CANCELLABLE.has(d.state) && d.payoutBatchId === null;
+  return (
+    <Screen
+      gap={20}
+      header={header}
+      footer={
+        <ScreenFooter gap={8}>
+          <Button variant="primary" size="lg" fullWidth onPress={home}>
+            {t('withdraw.backHome')}
+          </Button>
+          {cancellable ? (
+            <Button variant="danger-soft" fullWidth onPress={() => setConfirming(true)}>
+              {t('withdraw.cancel')}
+            </Button>
+          ) : null}
+        </ScreenFooter>
+      }
+    >
+      <MoneyHero
+        tone={paid ? 'done' : 'pending'}
+        status={paid ? t('withdraw.paid') : t('withdraw.submitted')}
+        value={amount}
+        unit={t('common.toman')}
+        message={destination(d)}
+      />
+      <ProgressSteps label={t('withdraw.status')} steps={withdrawalSteps(d)} />
+      {facts}
+      {paid ? null : <NoteLine icon={<InfoIcon size={18} />}>{t('withdraw.reservedNote')}</NoteLine>}
+      <ConfirmDialog
+        isOpen={confirming}
+        onCancel={() => setConfirming(false)}
+        icon={<WithdrawIcon size={28} />}
+        title={t('withdraw.cancelConfirm')}
+        description={fillMessage(t('withdraw.cancelText'), { amount })}
+        cancelLabel={t('common.cancel')}
+        confirmLabel={t('withdraw.cancelAction')}
+        busy={cancel.isPending}
+        error={cancel.isError ? <FieldError id="wd-cancel-error">{errorText(cancel.error, t('common.error'))}</FieldError> : null}
+        onConfirm={() =>
+          cancel.mutate(undefined, {
+            onSuccess: () => {
+              setConfirming(false);
+              void queryClient.invalidateQueries({ queryKey: ['withdrawal', id] });
+              void queryClient.invalidateQueries({ queryKey: ['wallet'] });
+            },
+          })
         }
       />
-    </Page>
+    </Screen>
   );
 }

@@ -244,11 +244,13 @@ export function DetailCard({ children }: { children: ReactNode }) {
 }
 DetailCard.displayName = 'DetailCard';
 
-export function DetailRow({ label, children }: { label: ReactNode; children: ReactNode }) {
+export function DetailRow({ label, ltr = false, children }: { label: ReactNode; ltr?: boolean; children: ReactNode }) {
   return (
     <div className="sg-detail-row">
       <span className="sg-detail-row__label">{label}</span>
-      <span className="sg-detail-row__value">{children}</span>
+      <span className="sg-detail-row__value" {...(ltr ? { dir: 'ltr' } : {})}>
+        {children}
+      </span>
     </div>
   );
 }
@@ -326,9 +328,9 @@ export function InlineNotice({ tone, children }: { tone: 'danger' | 'warning'; c
 }
 InlineNotice.displayName = 'InlineNotice';
 
-/** Sticky bottom bar for a screen's actions (bg-page, 12/16/20 padding). */
-export function ScreenFooter({ children }: { children: ReactNode }) {
-  return <div className="sg-screen-footer">{children}</div>;
+/** Sticky bottom bar for a screen's actions (bg-page, 12/16/20 padding; 4px between buttons, or 8). */
+export function ScreenFooter({ gap = 4, children }: { gap?: 4 | 8; children: ReactNode }) {
+  return <div className={cx('sg-screen-footer', gap === 8 && 'sg-screen-footer--gap-8')}>{children}</div>;
 }
 ScreenFooter.displayName = 'ScreenFooter';
 

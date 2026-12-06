@@ -71,22 +71,31 @@ CashStrip.displayName = 'CashStrip';
 export function SectionHeader({
   title,
   live,
+  action,
+  titleId,
   className,
 }: {
   title: ReactNode;
+  /** Id of the heading, for a group it names. */
+  titleId?: string;
   /** e.g. "به‌روز ۱۹:۵۹" — shown with the green live dot. */
   live?: ReactNode;
+  /** A gold text link at the end ("افزودن حساب ›"). */
+  action?: ReactNode;
   className?: string;
 }) {
   return (
     <div className={cx('sg-section-header', className)}>
-      <h2 className="sg-section-header__title">{title}</h2>
+      <h2 {...(titleId ? { id: titleId } : {})} className="sg-section-header__title">
+        {title}
+      </h2>
       {live ? (
         <span className="sg-section-header__live">
           <span className="sg-section-header__live-dot" aria-hidden="true" />
           <span>{live}</span>
         </span>
       ) : null}
+      {action}
     </div>
   );
 }

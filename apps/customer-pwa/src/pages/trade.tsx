@@ -34,7 +34,6 @@ import {
   BuyGoldIcon,
   Button,
   ClockIcon,
-  CloseIcon,
   CoinIcon,
   CountdownCard,
   DepositIcon,
@@ -45,7 +44,6 @@ import {
   FieldError,
   FlashToast,
   GoldIcon,
-  IconButton,
   InfoIcon,
   InlineNotice,
   ItemList,
@@ -81,7 +79,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError, errorText, msLeft, requestQuote, submitOrder, useApiQuery, useCustomerStream, useMoneyMutation } from '../api.js';
-import { ErrorState, Screen } from './common.js';
+import { CloseHeader, ErrorState, Screen, useFlash } from './common.js';
 import { Home } from './home.js';
 import {
   convertRaw,
@@ -130,18 +128,6 @@ function useTick(active: boolean): number {
     return () => clearInterval(id);
   }, [active]);
   return now;
-}
-
-function useFlash() {
-  const [message, setMessage] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const show = (text: string) => {
-    clearTimeout(timer.current);
-    setMessage(text);
-    timer.current = setTimeout(() => setMessage(null), 2400);
-  };
-  return { message, show };
 }
 
 function holdingsOf(w: Wallet): Holdings {
@@ -231,17 +217,6 @@ function TradeRoute({ side }: { side: TradeSide }) {
 function FormHeader({ title }: { title: string }) {
   const navigate = useNavigate();
   return <AppBar title={title} backLabel={t('common.back')} onBack={() => void navigate({ to: '/' })} />;
-}
-
-function CloseHeader({ title }: { title: string }) {
-  const navigate = useNavigate();
-  return (
-    <AppBar
-      title={title}
-      start={<span className="trade__bar-gap" />}
-      end={<IconButton aria-label={t('trade.close')} icon={<CloseIcon />} onPress={() => void navigate({ to: '/' })} />}
-    />
-  );
 }
 
 /* ───────── The flow ───────── */

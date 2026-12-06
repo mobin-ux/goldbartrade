@@ -1,7 +1,7 @@
 import { t } from '@sharghi/i18n';
-import { Alert, AppBar, Brand, Button, Skeleton, type StatusTone } from '@sharghi/ui';
-import { useRouter } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
+import { Alert, AppBar, Brand, Button, CloseIcon, IconButton, Skeleton, type StatusTone } from '@sharghi/ui';
+import { useNavigate, useRouter } from '@tanstack/react-router';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { HealthAlert } from '../HealthAlert.js';
 
 export type ScreenGap = 16 | 20 | 24 | 32;
@@ -44,6 +44,36 @@ export function BackHeader({ title, backTo }: { title: string; backTo: string })
       }}
     />
   );
+}
+
+/** Title + close (X) at the end; closing goes to `to` (outcome and status screens). */
+export function CloseHeader({ title, to = '/' }: { title: string; to?: string }) {
+  const navigate = useNavigate();
+  return (
+    <AppBar
+      title={title}
+      start={<span className="app__bar-gap" />}
+      end={<IconButton aria-label={t('trade.close')} icon={<CloseIcon />} onPress={() => void navigate({ to })} />}
+    />
+  );
+}
+
+/** A short confirmation toast (`FlashToast`), cleared after 2.4 s. */
+export function useFlash() {
+  const [message, setMessage] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const show = (text: string) => {
+    clearTimeout(timer.current);
+    setMessage(text);
+    timer.current = setTimeout(() => setMessage(null), 2400);
+  };
+  return { message, show };
+}
+
+/** Copies text; a refused clipboard is ignored (the toast still confirms the tap). */
+export function copyText(text: string): void {
+  void navigator.clipboard?.writeText(text).catch(() => undefined);
 }
 
 export interface PageProps {
