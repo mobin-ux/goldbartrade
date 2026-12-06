@@ -1,16 +1,22 @@
-import { Controller, Get, Header, Inject, Param, Query, UseGuards } from '@nestjs/common';
-import { staffOrderListQuerySchema } from '@sharghi/contracts';
-import { parseBody } from '../../../../common/http.js';
+import { Body, Controller, Get, Header, Inject, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { staffOrderListQuerySchema, staffOrderNoteSchema } from '@sharghi/contracts';
+import type { FastifyReply } from 'fastify';
+import { getRequestMeta, parseBody } from '../../../../common/http.js';
 import type { JsonValue } from '../../../../db/types.js';
-import { notFound, parseId } from '../../../platform/idempotency/http-helpers.js';
-import { RequirePermission, StaffGuard } from '../../../platform/identity-access/http/auth.guards.js';
+import { idempotent, notFound, parseId } from '../../../platform/idempotency/http-helpers.js';
+import { IdempotencyService } from '../../../platform/idempotency/idempotency.service.js';
+import type { AuthedRequest, StaffPrincipal } from '../../../platform/identity-access/domain/principal.js';
+import { CurrentStaff, RequirePermission, StaffGuard } from '../../../platform/identity-access/http/auth.guards.js';
 import { StaffOrdersService } from '../application/staff-orders.service.js';
 
 /** AdminOrders / AdminOrderDetail: read-only, server-side filtered and paginated. */
 @Controller('v1/staff/orders')
 @UseGuards(StaffGuard)
 export class StaffOrdersController {
-  constructor(@Inject(StaffOrdersService) private readonly orders: StaffOrdersService) {}
+  constructor(
+    @Inject(StaffOrdersService) private readonly orders: StaffOrdersService,
+    @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
+  ) {}
 
   @Get()
   @RequirePermission('view_dashboard_reports')
@@ -32,5 +38,24 @@ export class StaffOrdersController {
     const detail = await this.orders.detail(parseId(rawId));
     if (!detail) throw notFound('Order');
     return detail;
+  }
+
+  /** An internal note on the order (desk staff); stored as an append-only order event. */
+  @Post(':id/notes')
+  @RequirePermission('decide_orders')
+  async addNote(
+    @Req() req: AuthedRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+    @CurrentStaff() staff: StaffPrincipal,
+    @Param('id') rawId: string,
+    @Body() raw: unknown,
+  ): Promise<JsonValue> {
+    const id = parseId(rawId);
+    const body = parseBody(staffOrderNoteSchema, raw);
+    const meta = getRequestMeta(req);
+    return idempotent(
+      { idempotency: this.idempotency, req, reply, actor: { type: 'staff', id: staff.id }, endpoint: `POST /v1/staff/orders/${id}/notes`, request: { id, ...body } },
+      (trx) => this.orders.addNote(trx, staff.id, id, body.text, meta),
+    );
   }
 }

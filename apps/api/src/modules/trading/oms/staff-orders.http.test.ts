@@ -54,7 +54,20 @@ describe.skipIf(ctx === null)('Phase 3 slice 6: staff orders and dashboard', () 
     expect(body.orders.map((o) => o.id)).toEqual([sellId, pendingId, completedId]);
     expect(body.total).toBe(3);
     expect(body.counts).toMatchObject({ all: 3, DESK: 1, COMPLETED: 2, NOT_DONE: 0, MANUAL_REVIEW: 0 });
-    expect(body.kpis).toMatchObject({ completedBuys: 1, completedSells: 1 });
+    expect(body.kpis).toMatchObject({
+      completedBuys: 1,
+      completedSells: 1,
+      buys: 2,
+      sells: 1,
+      completedBuyMg: '1000',
+      completedSellMg: '1000',
+      rejected: 0,
+      expired: 0,
+      failed: 0,
+      supervisoryEscalations: 0,
+    });
+    // AdminOrders shows the masked mobile under the name; the completed buy and sell count as trades
+    expect(body.orders[0]).toMatchObject({ customerMobileMasked: '+98912***0001', customerTrades: 2 });
 
     const desked = (await list('?bucket=DESK')).json as { orders: Row[]; total: number; counts: Record<string, number> };
     expect(desked.orders.map((o) => o.id)).toEqual([pendingId]);
@@ -64,6 +77,11 @@ describe.skipIf(ctx === null)('Phase 3 slice 6: staff orders and dashboard', () 
     const code = (body.orders.find((o) => o.id === pendingId) as Row).humanCode;
     expect(((await list(`?q=${code}`)).json as { orders: Row[] }).orders.map((o) => o.id)).toEqual([pendingId]);
     expect(((await list('?limit=1&offset=1')).json as { orders: Row[] }).orders.map((o) => o.id)).toEqual([pendingId]);
+    // the board's search box: part of the mobile (Persian digits too) or of the name
+    expect(((await list(`?q=${encodeURIComponent('۰۹۱۲۷۸۸')}`)).json as { total: number }).total).toBe(3);
+    expect(((await list(`?q=${encodeURIComponent('رضا')}`)).json as { total: number }).total).toBe(3);
+    expect(((await list('?q=0935')).json as { total: number }).total).toBe(0);
+    expect(((await list(`?q=${encodeURIComponent('%')}`)).json as { total: number }).total).toBe(0);
     expect((await list('?from=2020-01-01&to=2020-01-02')).json['total']).toBe(0);
     expect((await list('?state=NOPE')).status).toBe(400);
   });
@@ -90,8 +108,29 @@ describe.skipIf(ctx === null)('Phase 3 slice 6: staff orders and dashboard', () 
       }
     }
     expect(d.supervisoryEnabled).toBe(false);
+    // the customer card, the submit key and no desk snapshot for an auto-approved order
+    const more = res.json as { idempotencyKey: string | null; wallet: Record<string, string>; approvalChecks: unknown; notes: unknown[] };
+    expect(more.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
+    expect(Object.keys(more.wallet).sort()).toEqual(['coins', 'goldMg', 'irr']);
+    expect(more.approvalChecks).toBeNull();
+    expect(more.notes).toEqual([]);
     expect((await t.request('GET', '/v1/staff/orders/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b', { cookie: desk.cookie })).status).toBe(404);
     expect((await t.request('GET', `/v1/staff/orders/${completedId}`, { cookie: trader.cookie })).status).toBe(401);
+  });
+
+  it('internal notes: desk staff add them; they stay out of the timeline and away from the customer', async () => {
+    const add = (body: unknown, cookie = desk.cookie) => t.request('POST', `/v1/staff/orders/${pendingId}/notes`, { cookie, body });
+    const ok = await add({ text: '  مشتری قدیمی است  ' });
+    expect(ok.status, JSON.stringify(ok.json)).toBe(201);
+    expect((await add({ text: '   ' })).status).toBe(400);
+    expect((await add({ text: 'x' }, trader.cookie)).status).toBe(401);
+    expect((await t.request('POST', '/v1/staff/orders/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b/notes', { cookie: desk.cookie, body: { text: 'x' } })).status).toBe(404);
+    const d = (await t.request('GET', `/v1/staff/orders/${pendingId}`, { cookie: desk.cookie })).json as { notes: Array<{ text: string; authorName: string | null }>; timeline: Array<{ kind: string }> };
+    expect(d.notes).toHaveLength(1);
+    expect(d.notes[0]!.text).toBe('مشتری قدیمی است');
+    expect(d.timeline.map((e) => e.kind)).not.toContain('note');
+    const mine = (await t.request('GET', `/v1/orders/${pendingId}`, { cookie: trader.cookie })).json;
+    expect(JSON.stringify(mine)).not.toContain('مشتری قدیمی');
   });
 
   it('CSV export of the filtered list', async () => {

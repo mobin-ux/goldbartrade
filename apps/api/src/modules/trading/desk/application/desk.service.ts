@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ErrorCode, INSTRUMENT_CODES, type DeskOrderView, type DeskQueue } from '@sharghi/contracts';
+import { ErrorCode, INSTRUMENT_CODES, type DeskOrderView, type DeskQueue, type PriceSourceCode } from '@sharghi/contracts';
 import { adverseMovePpm } from '@sharghi/money';
 import { sql } from 'kysely';
 import type { RequestMeta } from '../../../../common/http.js';
@@ -29,6 +29,9 @@ type DeskRow = OrderRow & {
   last_name: string | null;
   kyc_level: 'L0' | 'L1' | 'L2' | 'L3' | null;
   claimed_by_name: string | null;
+  decided_by_name: string | null;
+  customer_since: Date;
+  customer_trades: number;
 };
 
 function flagsOf(raw: JsonValue): Record<string, string | boolean> {
@@ -71,6 +74,10 @@ function deskView(r: DeskRow, mids: ReadonlyMap<InstrumentCode, bigint | null>, 
     withinTolerance: mid === null ? null : !needsOutOfTolerancePermission(r.side, r.reference_mid_toman, mid, tolerancePpm),
     version: r.version,
     createdAt: r.created_at.toISOString(),
+    decidedByName: r.decided_by_name,
+    decidedAt: r.decided_at ? r.decided_at.toISOString() : null,
+    customerTrades: r.customer_trades,
+    customerSince: r.customer_since.toISOString(),
   };
 }
 
@@ -95,10 +102,15 @@ export class DeskService {
   private rows(db: Db) {
     return db
       .selectFrom('orders as o')
+      .innerJoin('customers as c', 'c.id', 'o.customer_id')
       .leftJoin('customer_profiles as p', 'p.customer_id', 'o.customer_id')
       .leftJoin('staff_users as s', 's.id', 'o.claimed_by')
+      .leftJoin('staff_users as d', 'd.id', 'o.decided_by')
       .selectAll('o')
-      .select(['p.first_name', 'p.last_name', 'p.kyc_level', 's.display_name as claimed_by_name']);
+      .select(['p.first_name', 'p.last_name', 'p.kyc_level', 's.display_name as claimed_by_name', 'd.display_name as decided_by_name', 'c.created_at as customer_since'])
+      .select(
+        sql<number>`(SELECT count(*)::int FROM orders h WHERE h.customer_id = o.customer_id AND h.state = 'COMPLETED')`.as('customer_trades'),
+      );
   }
 
   private async mids(db: Db): Promise<Map<InstrumentCode, bigint | null>> {
@@ -117,7 +129,7 @@ export class DeskService {
 
   async queue(): Promise<DeskQueue> {
     const db = this.db;
-    const [open, recent, mids, tolerance, capMg, capCoins, window, liquidity, capacities, exposureBreached, now] = await Promise.all([
+    const [open, recent, mids, tolerance, capMg, capCoins, window, liquidity, capacities, exposure, supervisoryEnabled, goldMid, now] = await Promise.all([
       this.rows(db).where('o.state', 'in', OPEN_DESK_STATES).orderBy('o.review_deadline', 'asc').limit(200).execute(),
       this.rows(db).where('o.state', 'in', DECIDED_STATES).orderBy('o.updated_at', 'desc').limit(20).execute(),
       this.mids(db),
@@ -127,7 +139,15 @@ export class DeskService {
       this.settings.getInt('trading.desk_review_window_seconds', db),
       this.orders.freeLiquidityIrr(db),
       Promise.all(INSTRUMENT_CODES.map((i) => sellCapacity(db, i))),
-      this.companyRisk.exposureStatus(db).then((e) => e.breached),
+      this.companyRisk.exposureStatus(db),
+      this.settings.getBool('trading.supervisory_enabled', db),
+      db
+        .selectFrom('published_prices')
+        .select(['mid_toman', 'source_code', 'published_at'])
+        .where('instrument_code', '=', 'GOLD_750')
+        .orderBy('published_at', 'desc')
+        .limit(1)
+        .executeTakeFirst(),
       sql<{ now: Date }>`SELECT now() AS now`.execute(db),
     ]);
     return {
@@ -147,7 +167,12 @@ export class DeskService {
         autoApprovalCapMg: capMg.toString(),
         autoApprovalCapCoins: capCoins.toString(),
         reviewWindowSeconds: window,
-        exposureBreached,
+        exposureBreached: exposure.breached,
+        goldMid: goldMid
+          ? { midToman: goldMid.mid_toman.toString(), source: goldMid.source_code as PriceSourceCode, publishedAt: goldMid.published_at.toISOString() }
+          : null,
+        goldOpen: exposure.gold,
+        supervisoryEnabled,
       },
       now: now.rows[0]!.now.toISOString(),
     };
@@ -249,17 +274,26 @@ export class DeskService {
       // Concurrent approvals of different orders serialise here; the loser re-reads balances after
       // the winner commits and is refused with its hold intact (the desk then rejects it).
       await lockCapacityGuard(trx, o.instrument_code);
-      if (o.side === 'BUY' && !canSettleBuy(await sellCapacity(trx, o.instrument_code), o.quantity)) {
+      const capacity = o.side === 'BUY' ? await sellCapacity(trx, o.instrument_code) : null;
+      if (capacity && !canSettleBuy(capacity, o.quantity)) {
         return refusal(409, ErrorCode.INSUFFICIENT_CAPACITY, 'Not enough company inventory to complete this order');
       }
+      const liquidity = o.side === 'SELL' ? await this.orders.freeLiquidityIrr(trx) : null;
       const actor: OrderActor = { type: 'staff', id: staff.id };
+      // what the desk saw when it decided (AdminOrderDetail "checks at approval")
       const approving = await this.orders.transition(
         trx,
         o,
         'approve',
         {},
         actor,
-        { outOfTolerance, adverseMovePpm: mid === null ? null : adverseMovePpm(o.side, o.reference_mid_toman, mid).toString() },
+        {
+          outOfTolerance,
+          adverseMovePpm: mid === null ? null : adverseMovePpm(o.side, o.reference_mid_toman, mid).toString(),
+          tolerancePpm: tolerance.toString(),
+          capacity: capacity ? (capacity.vault - capacity.customerLiabilities).toString() : null,
+          freeLiquidityIrr: liquidity === null ? null : liquidity.toString(),
+        },
         meta,
       );
       await this.orders.completeTrade(trx, approving, actor, meta, supervision);

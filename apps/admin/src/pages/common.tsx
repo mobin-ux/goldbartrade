@@ -1,4 +1,4 @@
-import { formatTehranJalali, formatTomanFromRial, t, type MessageKey } from '@sharghi/i18n';
+import { formatTehranJalali, formatTomanFromRial, t, toPersianDigits, type MessageKey } from '@sharghi/i18n';
 import { Alert, Button, Dialog, Skeleton, StatusBadge, type StatusTone } from '@sharghi/ui';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 
@@ -185,4 +185,27 @@ export function SoonPage({ titleKey }: { titleKey: MessageKey }) {
       <p className="adm-empty adm-card adm-card__body">{t('admin.soon')}</p>
     </>
   );
+}
+
+/** The server's clock now, ticking each second: its `now` at fetch time plus the time since. */
+export function useServerNow(serverIso: string, fetchedAt: number): number {
+  const [tick, setTick] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setTick(Date.now()), 1_000);
+    return () => window.clearInterval(id);
+  }, []);
+  return Date.parse(serverIso) + Math.max(0, tick - fetchedAt);
+}
+
+/** A countdown as mm:ss in Persian digits; never negative. */
+export function mmss(seconds: number): string {
+  const s = Math.max(0, Math.ceil(seconds));
+  return toPersianDigits(`${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`);
+}
+
+/** "م‌ک": first letters of the first and last name, joined by a ZWNJ as on the board. */
+export function initials(name: string | null): string {
+  const words = (name ?? '').trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return '—';
+  return words.length === 1 ? words[0]!.charAt(0) : `${words[0]!.charAt(0)}‌${words[words.length - 1]!.charAt(0)}`;
 }

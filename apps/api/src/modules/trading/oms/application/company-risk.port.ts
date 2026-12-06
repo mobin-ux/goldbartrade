@@ -13,7 +13,14 @@ export interface CompanyRiskPort {
   /** An OPEN `COUNT_DIFF` reconciliation item exists (P4-4): auto-approval is off. */
   hasOpenCountDiff(db: Db): Promise<boolean>;
   /** Exposure band / hedge-book limits (P4-7): any reason means breached. */
-  exposureStatus(db: Db): Promise<{ breached: boolean; breachReasons: ExposureBreachReason[] }>;
+  exposureStatus(db: Db): Promise<{ breached: boolean; breachReasons: ExposureBreachReason[]; gold: GoldOpenPosition }>;
+}
+
+/** The company's open gold position (mg) against its hedging band; nulls when no target is set. */
+export interface GoldOpenPosition {
+  open: string | null;
+  band: string | null;
+  inBand: boolean | null;
 }
 
 export const COMPANY_RISK_PORT = Symbol('COMPANY_RISK_PORT');

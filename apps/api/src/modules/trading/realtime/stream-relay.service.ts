@@ -3,7 +3,7 @@ import { sql } from 'kysely';
 import type { Db } from '../../../db/kysely.js';
 import { KYSELY } from '../../../db/tokens.js';
 import type { JsonValue } from '../../../db/types.js';
-import { customerOutcomeReason, customerStatus } from '../oms/domain/order.state-machine.js';
+import { NOTE_EVENT, customerOutcomeReason, customerStatus } from '../oms/domain/order.state-machine.js';
 import { EventBus } from './event-bus.js';
 
 /** Rows are re-read this far behind the cursor: `created_at` is the transaction start, not its commit. */
@@ -102,7 +102,8 @@ export class StreamRelay implements OnModuleInit, OnModuleDestroy {
     for (const e of transitions) {
       if (e.created_at > newest) newest = e.created_at;
       if (!this.markSeen(e.id)) continue;
-      touched.set(e.order_id, e);
+      // an internal note refreshes staff screens only; the customer's status did not change
+      if (e.kind !== NOTE_EVENT) touched.set(e.order_id, e);
       this.bus.publish('desk', { kind: 'staff' }, { orderId: e.order_id, event: e.kind });
       published += 1;
     }

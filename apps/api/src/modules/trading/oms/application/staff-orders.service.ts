@@ -1,14 +1,21 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { INSTRUMENT_CODES, type StaffOrderBucket, type StaffOrderDetail, type StaffOrderList, type StaffOrderListQuery, type StaffOrderRow } from '@sharghi/contracts';
+import { ErrorCode, INSTRUMENT_CODES, type StaffOrderBucket, type StaffOrderDetail, type StaffOrderList, type StaffOrderListQuery, type StaffOrderRow } from '@sharghi/contracts';
 import { adverseMovePpm } from '@sharghi/money';
 import { sql } from 'kysely';
+import type { RequestMeta } from '../../../../common/http.js';
 import type { Db } from '../../../../db/kysely.js';
 import { KYSELY } from '../../../../db/tokens.js';
 import type { InstrumentCode, JsonValue, OrderState } from '../../../../db/types.js';
-import { iso } from '../../../customer-access/common/results.js';
+import { maskMobile, normaliseDigits } from '../../../customer-access/common/identifiers.js';
+import { iso, okResult, refusal } from '../../../customer-access/common/results.js';
+import { AuditService } from '../../../platform/audit/audit.service.js';
+import { hashRequest, type HandlerResult } from '../../../platform/idempotency/idempotency.service.js';
 import { SettingsService } from '../../../platform/settings/settings.service.js';
 import { needsOutOfTolerancePermission } from '../domain/auto-approval.js';
+import { NOTE_EVENT } from '../domain/order.state-machine.js';
 import { OrderService, type OrderRow } from './order.service.js';
+
+const SUBMIT_ENDPOINT = 'POST /v1/orders';
 
 export const BUCKET_STATES: Record<StaffOrderBucket, readonly OrderState[]> = {
   DESK: ['PENDING_REVIEW', 'CLAIMED', 'APPROVING'],
@@ -23,6 +30,9 @@ type StaffRow = OrderRow & {
   kyc_level: 'L0' | 'L1' | 'L2' | 'L3' | null;
   claimed_by_name: string | null;
   decided_by_name: string | null;
+  customer_since: Date;
+  customer_trades: number;
+  mobile_e164: string;
 };
 
 const ordersFrom = (db: Db) => db.selectFrom('orders as o');
@@ -46,7 +56,7 @@ const tehranMidnight = (day: string) => sql<Date>`(${day}::date)::timestamp AT T
 
 /**
  * Staff read model of orders (AdminOrders / AdminOrderDetail). Read-only; every figure is the
- * stored one. Customer identifiers are limited to the name and id (no mobile / national ID).
+ * stored one. Customer identifiers are the name, the id and the masked mobile (never the national ID).
  */
 @Injectable()
 export class StaffOrdersService {
@@ -54,6 +64,7 @@ export class StaffOrdersService {
     @Inject(KYSELY) private readonly db: Db,
     @Inject(OrderService) private readonly orders: OrderService,
     @Inject(SettingsService) private readonly settings: SettingsService,
+    @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
   private filtered(q: Omit<StaffOrderListQuery, 'offset' | 'limit'>, withState: boolean): OrdersQuery {
@@ -65,23 +76,37 @@ export class StaffOrdersService {
     if (q.from) query = query.where('o.created_at', '>=', tehranMidnight(q.from));
     if (q.to) query = query.where('o.created_at', '<', sql<Date>`${tehranMidnight(q.to)} + interval '1 day'`);
     if (q.q) {
-      const term = q.q.trim();
-      if (/^SG-[0-9A-Fa-f]{12}$/.test(term)) query = query.where('o.human_code', '=', term.toUpperCase());
+      const term = normaliseDigits(q.q.trim());
+      if (/^SG-[0-9A-Fa-f]{12}$/i.test(term)) query = query.where('o.human_code', '=', term.toUpperCase());
       else if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(term)) {
         query = query.where((eb) => eb.or([eb('o.customer_id', '=', term), eb('o.id', '=', term)]));
-      }
-      else query = query.where(sql<boolean>`false`);
+      } else if (/^[0-9]{4,11}$/.test(term)) {
+        // part of a mobile number ("0912…" is stored as "+98912…")
+        const digits = term.startsWith('0') ? term.slice(1) : term;
+        query = query.where(sql<boolean>`EXISTS (SELECT 1 FROM customers c WHERE c.id = o.customer_id AND c.mobile_e164 LIKE ${`%${digits}%`})`);
+      } else if (term.length >= 2) {
+        // part of the customer's name (LIKE wildcards in the term are taken literally)
+        const like = `%${term.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+        query = query.where(
+          sql<boolean>`EXISTS (SELECT 1 FROM customer_profiles p WHERE p.customer_id = o.customer_id
+            AND concat_ws(' ', p.first_name, p.last_name) ILIKE ${like})`,
+        );
+      } else query = query.where(sql<boolean>`false`);
     }
     return query;
   }
 
   private rows(query: OrdersQuery) {
     return query
+      .innerJoin('customers as c', 'c.id', 'o.customer_id')
       .leftJoin('customer_profiles as p', 'p.customer_id', 'o.customer_id')
       .leftJoin('staff_users as s', 's.id', 'o.claimed_by')
       .leftJoin('staff_users as d', 'd.id', 'o.decided_by')
       .selectAll('o')
-      .select(['p.first_name', 'p.last_name', 'p.kyc_level', 's.display_name as claimed_by_name', 'd.display_name as decided_by_name']);
+      .select(['p.first_name', 'p.last_name', 'p.kyc_level', 's.display_name as claimed_by_name', 'd.display_name as decided_by_name', 'c.created_at as customer_since', 'c.mobile_e164'])
+      .select(
+        sql<number>`(SELECT count(*)::int FROM orders h WHERE h.customer_id = o.customer_id AND h.state = 'COMPLETED')`.as('customer_trades'),
+      );
   }
 
   private async mids(db: Db): Promise<Map<InstrumentCode, bigint | null>> {
@@ -123,12 +148,15 @@ export class StaffOrdersService {
       journalId: r.journal_id,
       version: r.version,
       createdAt: r.created_at.toISOString(),
+      customerTrades: r.customer_trades,
+      customerSince: r.customer_since.toISOString(),
+      customerMobileMasked: maskMobile(r.mobile_e164),
     };
   }
 
   async list(q: StaffOrderListQuery): Promise<StaffOrderList> {
     const base = this.filtered(q, true);
-    const [rows, total, perState, completed, mids, tolerance] = await Promise.all([
+    const [rows, total, perState, completed, sides, mids, tolerance] = await Promise.all([
       this.rows(base).orderBy('o.created_at', 'desc').orderBy('o.id', 'desc').offset(q.offset).limit(q.limit).execute(),
       base.select(sql<string>`count(*)::text`.as('n')).executeTakeFirstOrThrow(),
       this.filtered(q, false).select(['o.state', sql<string>`count(*)::text`.as('n')]).groupBy('o.state').execute(),
@@ -138,6 +166,17 @@ export class StaffOrdersService {
           sql<string>`COALESCE(SUM(o.total_irr), 0)::text`.as('value'),
           sql<string>`count(*) FILTER (WHERE o.side = 'BUY')::text`.as('buys'),
           sql<string>`count(*) FILTER (WHERE o.side = 'SELL')::text`.as('sells'),
+          sql<string>`COALESCE(SUM(o.quantity) FILTER (WHERE o.side = 'BUY' AND o.instrument_code = 'GOLD_750'), 0)::text`.as('buy_mg'),
+          sql<string>`COALESCE(SUM(o.quantity) FILTER (WHERE o.side = 'SELL' AND o.instrument_code = 'GOLD_750'), 0)::text`.as('sell_mg'),
+        ])
+        .executeTakeFirstOrThrow(),
+      this.filtered(q, false)
+        .select([
+          sql<string>`count(*) FILTER (WHERE o.side = 'BUY')::text`.as('buys'),
+          sql<string>`count(*) FILTER (WHERE o.side = 'SELL')::text`.as('sells'),
+          sql<string>`count(*) FILTER (WHERE EXISTS (
+            SELECT 1 FROM order_events e
+             WHERE e.order_id = o.id AND e.kind = 'escalate' AND e.data_json->>'reason' = 'supervisory_unconfirmed'))::text`.as('supervisory'),
         ])
         .executeTakeFirstOrThrow(),
       this.mids(this.db),
@@ -157,7 +196,19 @@ export class StaffOrdersService {
         NOT_DONE: count(BUCKET_STATES.NOT_DONE),
         MANUAL_REVIEW: count(BUCKET_STATES.MANUAL_REVIEW),
       },
-      kpis: { completedValueIrr: completed.value, completedBuys: Number(completed.buys), completedSells: Number(completed.sells) },
+      kpis: {
+        completedValueIrr: completed.value,
+        completedBuys: Number(completed.buys),
+        completedSells: Number(completed.sells),
+        buys: Number(sides.buys),
+        sells: Number(sides.sells),
+        completedBuyMg: completed.buy_mg,
+        completedSellMg: completed.sell_mg,
+        rejected: byState.get('REJECTED') ?? 0,
+        expired: byState.get('EXPIRED') ?? 0,
+        failed: byState.get('FAILED') ?? 0,
+        supervisoryEscalations: Number(sides.supervisory),
+      },
     };
   }
 
@@ -222,11 +273,34 @@ export class StaffOrdersService {
         .execute(),
       this.settings.getBool('trading.supervisory_enabled'),
     ]);
+    const [idem, balances] = await Promise.all([
+      // the submit stores only a hash of `{ quoteId }`, so the key is found by recomputing it
+      this.db
+        .selectFrom('idempotency_keys')
+        .select('key')
+        .where('actor_type', '=', 'customer')
+        .where('actor_id', '=', row.customer_id)
+        .where('endpoint', '=', SUBMIT_ENDPOINT)
+        .where('request_hash', '=', hashRequest(SUBMIT_ENDPOINT, { quoteId: row.quote_id }))
+        .executeTakeFirst(),
+      this.db
+        .selectFrom('ledger_accounts as a')
+        .innerJoin('ledger_account_balances as b', 'b.account_id', 'a.id')
+        .select(['a.unit', 'b.balance'])
+        .where('a.owner_type', '=', 'customer')
+        .where('a.owner_id', '=', row.customer_id)
+        .where('a.kind', '=', 'available')
+        .execute(),
+    ]);
+    const available = (unit: string): string => (balances.find((b) => b.unit === unit)?.balance ?? 0n).toString();
+    const approve = [...events].reverse().find((e) => e.kind === 'approve');
+    const snap = approve ? objectOf(approve.data_json) : null;
+    const text = (v: JsonValue | undefined): string | null => (typeof v === 'string' ? v : null);
     return {
       order: this.view(row, mids, tolerance),
       rejectNote: row.reject_note,
       quote: { id: quote.id, humanCode: quote.human_code, inputMode: quote.input_mode, createdAt: quote.created_at.toISOString(), expiresAt: quote.expires_at.toISOString() },
-      timeline: events.map((e) => ({
+      timeline: events.filter((e) => e.kind !== NOTE_EVENT).map((e) => ({
         kind: e.kind,
         actorType: e.actor_type,
         actorName: e.display_name,
@@ -243,6 +317,33 @@ export class StaffOrdersService {
           .map((e) => ({ ownerType: e.owner_type, accountKind: e.kind, unit: e.unit, side: e.side, amount: e.amount.toString() })),
       })),
       supervisoryEnabled,
+      idempotencyKey: idem?.key ?? null,
+      wallet: { irr: available('IRR'), goldMg: available('XAU750_MG'), coins: available('EMAMI_PC') },
+      approvalChecks:
+        snap && 'tolerancePpm' in snap
+          ? {
+              adverseMovePpm: text(snap['adverseMovePpm']),
+              tolerancePpm: text(snap['tolerancePpm']),
+              outOfTolerance: snap['outOfTolerance'] === true,
+              capacity: text(snap['capacity']),
+              freeLiquidityIrr: text(snap['freeLiquidityIrr']),
+            }
+          : null,
+      notes: events
+        .filter((e) => e.kind === NOTE_EVENT)
+        .map((e) => ({ authorName: e.display_name, text: text(objectOf(e.data_json)['text']) ?? '', createdAt: e.created_at.toISOString() })),
     };
+  }
+
+  /** AdminOrderDetail internal note: an append-only order event, never relayed to the customer. */
+  async addNote(trx: Db, staffId: string, id: string, note: string, meta: RequestMeta): Promise<HandlerResult> {
+    const order = await trx.selectFrom('orders').select('id').where('id', '=', id).executeTakeFirst();
+    if (!order) return refusal(404, ErrorCode.NOT_FOUND, 'Order not found');
+    await this.orders.appendEvent(trx, id, NOTE_EVENT, { type: 'staff', id: staffId }, { text: note });
+    await this.audit.append(
+      { actorType: 'staff', actorId: staffId, action: 'order.note', entityType: 'order', entityId: id, after: { length: note.length }, ip: meta.ip, userAgent: meta.userAgent },
+      trx,
+    );
+    return okResult(201, { ok: true });
   }
 }

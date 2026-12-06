@@ -390,13 +390,199 @@ const staffMarket = {
   market: {
     status: { open: true, closedReason: null, closesAt: '2026-11-15T18:30:00.000Z', nextOpenAt: null, messageFa: null, extraSpreadPpm: null, orderCapMg: null, disabledSides: [], now: staffNow },
     kills: [],
-    schedule: [],
-    holidays: [],
+    closedMessageFa: 'بازار بسته است. بازگشایی فردا ساعت ۹:۰۰.',
+    tradingHours: {
+      timezone: 'Asia/Tehran',
+      weekly: [
+        ...['sat', 'sun', 'mon', 'tue', 'wed'].map((day) => ({ day, sessions: [{ open: '09:00', close: '22:00', extraSpreadPpm: null, orderCapMg: null }] })),
+        { day: 'thu', sessions: [{ open: '09:00', close: '18:00', extraSpreadPpm: null, orderCapMg: null }] },
+        { day: 'fri', sessions: [{ open: '10:00', close: '14:00', extraSpreadPpm: '2000', orderCapMg: '50000' }] },
+      ],
+      closedOnOfficialHolidays: true,
+    },
+    specialDays: [
+      { id: id(81), day: '2026-11-21', kind: 'HOLIDAY', openTime: null, closeTime: null, extraSpreadPpm: null, orderCapMg: null, messageFa: 'به‌روزرسانی سامانه' },
+      { id: id(82), day: '2026-11-26', kind: 'SPECIAL', openTime: '09:00', closeTime: '14:00', extraSpreadPpm: null, orderCapMg: '100000', messageFa: 'ساعت کوتاه' },
+    ],
+  },
+};
+
+// AdminDashboard board figures (24 Aban 1405, 19:59 Tehran)
+const staffAt = (tehranHm) => {
+  const [h, m] = tehranHm.split(':').map(Number);
+  return new Date(Date.UTC(2026, 10, 15, h - 3, m - 30)).toISOString();
+};
+const BOARD_MIDS = ['24652000', '24668000', '24661000', '24684000', '24701000', '24695000', '24688000', '24706000', '24722000', '24714000', '24709000'];
+const staffDashboard = {
+  dashboard: {
+    queues: {
+      deskOpen: 4, manualReview: 0, nearestDeadline: staffAt('20:00'),
+      depositsPending: 7, depositsPendingIrr: '12840000000', withdrawalsPending: 4, withdrawalsPendingIrr: '3150000000',
+      kycPending: 5, kycOldestAt: staffAt('16:59'), approvalsPending: 3, approvalsOldestAt: staffAt('19:14'),
+    },
+    market: staffMarket.market.status,
+    kills: [],
+    capacity: [
+      { instrument: 'GOLD_750', unit: 'XAU750_MG', vault: '1250000', customerLiabilities: '1087795', openBuyOrders: '27500', capacity: '134705', coveragePpm: '1149050' },
+      { instrument: 'EMAMI_COIN', unit: 'EMAMI_PC', vault: '65', customerLiabilities: '52', openBuyOrders: '0', capacity: '13', coveragePpm: '1250000' },
+    ],
+    positions: {
+      gold: { companyOwned: '162205', open: '37205', target: '0', band: '20000', inBand: false },
+      coins: { companyOwned: '13', open: '3', target: '10', band: '5', inBand: true },
+    },
+    freeLiquidityIrr: '21400000000',
+    today: {
+      date: '2026-11-15', orders: 186, buys: 121, sells: 65, autoApproved: 142, rejected: 3, expired: 1, completed: 182,
+      completedValueIrr: '161240000000', customerBuyMg: '412350', customerSellMg: '238900', coinBuys: '9', coinSells: '4',
+      spreadIrr: '1200000000', commissionIrr: '400000000', avgDeskDecisionSeconds: 38,
+    },
+    goldPrice: {
+      hourly: [...BOARD_MIDS.map((mid, k) => ({ at: staffAt(`${9 + k}:00`), midToman: mid })), { at: staffAt('19:59'), midToman: '24717000' }],
+      latest: { midToman: '24717000', customerBuyToman: '24841000', customerSellToman: '24593000', source: 'PRIMARY', publishedAt: '2026-11-15T16:29:00.000Z' },
+    },
+    alerts: [
+      { code: 'EXPOSURE_BREACHED', reasons: ['GOLD_BAND'], goldOpenMg: '37205', goldBandMg: '20000' },
+      { code: 'DEPOSIT_CARD_UNVERIFIED', depositId: id(77), trackingNumber: '77209', customerName: 'زهرا موسوی', amountIrr: '450000000' },
+      { code: 'PRICE_SOURCE_FALLBACK', source: 'BACKUP', from: staffAt('14:20'), to: staffAt('14:21'), count: 2 },
+      { code: 'VAULT_COUNT_PENDING' },
+    ],
+    exposureBreached: true,
+    exposureBreachReasons: ['GOLD_BAND'],
+    now: staffNow,
+  },
+};
+const BOARD_VOLUME = [[286, 190], [310, 204], [254, 171], [233, 158], [168, 96], [335, 226], [362, 248], [301, 214], [344, 260], [289, 195], [260, 170], [152, 88], [377, 231], [412, 239]];
+function staffVolume(from, to) {
+  const days = [];
+  for (let d = Date.parse(`${from}T00:00:00Z`); d <= Date.parse(`${to}T00:00:00Z`); d += 86_400_000) {
+    const back = Math.round((Date.parse(`${to}T00:00:00Z`) - d) / 86_400_000);
+    const [b, s] = BOARD_VOLUME[13 - (back % 14)];
+    days.push({ date: new Date(d).toISOString().slice(0, 10), buyMg: String(b * 1000), sellMg: String(s * 1000) });
+  }
+  return { volume: { period: { from, to }, days } };
+}
+// AdminOrders board rows (19:22–19:57, 24 Aban 1405)
+const boardOrder = (n, name, mobile, side, instrument, quantity, priceToman, totalToman, decider, hm, state, autoApproved) => ({
+  id: id(480 + n), humanCode: String(48200 + n), customerId: id(500 + n), customerName: name, kycLevel: 'L2', instrument, side, state,
+  quantity, priceToman, referenceMidToman: '24717000', feePpm: '5000', notionalIrr: '0', feeIrr: '0', totalIrr: `${totalToman}0`,
+  reviewDeadline: staffAt(hm), claimedBy: null, claimedByName: null, claimedAt: null, decidedBy: decider ? id(98) : null,
+  rejectReasonCode: state === 'REJECTED' ? 'PRICE_MOVE' : null, riskFlags: {}, autoApproved, adverseMovePpm: null, withinTolerance: null,
+  version: 1, createdAt: staffAt(hm), decidedByName: decider, decidedAt: decider || autoApproved ? staffAt(hm) : null, journalId: null,
+  customerTrades: 12, customerSince: '2026-03-01T08:00:00.000Z', customerMobileMasked: `+98${mobile.slice(1, 4)}***${mobile.slice(-4)}`,
+});
+const staffOrders = [
+  boardOrder(18, 'نرگس جعفری', '09124510', 'BUY', 'GOLD_750', '2100', '24841000', '52426930', null, '19:57', 'COMPLETED', true),
+  boardOrder(17, 'امیر صادقی', '09132287', 'SELL', 'GOLD_750', '8000', '24593000', '195760280', staffNames.nima, '19:55', 'COMPLETED', false),
+  boardOrder(16, 'فاطمه نوری', '09359041', 'BUY', 'EMAMI_COIN', '1', '254600000', '255873000', null, '19:51', 'COMPLETED', true),
+  boardOrder(15, 'محمد کاظمی', '09126632', 'BUY', 'GOLD_750', '22000', '24841000', '549234510', staffNames.elham, '19:48', 'REJECTED', false),
+  boardOrder(14, 'حسین احمدی', '09191875', 'SELL', 'GOLD_750', '3000', '24593000', '73410105', null, '19:44', 'COMPLETED', true),
+  boardOrder(13, 'زهرا موسوی', '09137709', 'BUY', 'GOLD_750', '18000', '24841000', '449373690', null, '19:40', 'EXPIRED', false),
+  boardOrder(12, 'سارا محمدی', '09126789', 'BUY', 'GOLD_750', '5000', '24841000', '124826025', null, '19:36', 'COMPLETED', true),
+  boardOrder(11, 'علی رضایی', '09385512', 'SELL', 'EMAMI_COIN', '2', '252100000', '501679000', staffNames.nima, '19:31', 'COMPLETED', false),
+  boardOrder(10, 'مریم کریمی', '09103096', 'BUY', 'GOLD_750', '1250', '24841000', '31206506', null, '19:28', 'COMPLETED', true),
+  boardOrder(9, 'رضا حسینی', '09134421', 'SELL', 'GOLD_750', '12000', '24593000', '293640420', null, '19:22', 'MANUAL_REVIEW', false),
+];
+// AdminOrderDetail board: order 48217, a desk-approved 8.000 g sell (journal 204418)
+const atSec = (hm, sec) => new Date(Date.parse(staffAt(hm)) + sec * 1000).toISOString();
+const ev = (kind, at, data = {}, actorName = null) => ({ kind, actorType: actorName ? 'staff' : 'system', actorName, data, createdAt: at });
+const staffOrderDetail = {
+  order: {
+    ...staffOrders[1], notionalIrr: '1967440000', feeIrr: '9837200', totalIrr: '1957602800', kycLevel: 'L3', customerSince: '2026-03-25T08:00:00.000Z',
+    createdAt: atSec('19:54', 11), reviewDeadline: atSec('19:56', 11), decidedAt: atSec('19:54', 52), journalId: id(418),
+  },
+  rejectNote: null,
+  quote: { id: id(419), humanCode: 'Q-88213', inputMode: 'QUANTITY', createdAt: atSec('19:54', 2), expiresAt: atSec('19:54', 32) },
+  timeline: [
+    ev('quote_locked', atSec('19:54', 2), { quoteCode: 'Q-88213' }),
+    ev('reserved', atSec('19:54', 11), { unit: 'XAU750_MG', amount: '8000' }),
+    ev('queued', atSec('19:54', 11), { riskFlags: { OVER_AUTO_CAP: true } }),
+    ev('claim', atSec('19:54', 26), {}, staffNames.nima),
+    ev('approve', atSec('19:54', 52), { adverseMovePpm: '800', tolerancePpm: '5500', outOfTolerance: false }, staffNames.nima),
+    ev('complete', atSec('19:54', 52), { journalId: id(418) }, staffNames.nima),
+  ],
+  journals: [
+    { id: id(418), humanNumber: '204418', type: 'ORDER_SELL_COMPLETED', createdAt: atSec('19:54', 52), lines: [
+      { ownerType: 'customer', accountKind: 'reserved_order', unit: 'XAU750_MG', side: 'debit', amount: '8000' },
+      { ownerType: 'company', accountKind: 'trading_position_xau', unit: 'XAU750_MG', side: 'credit', amount: '8000' },
+      { ownerType: 'company', accountKind: 'trading_position_irr', unit: 'IRR', side: 'debit', amount: '1967440000' },
+      { ownerType: 'customer', accountKind: 'available', unit: 'IRR', side: 'credit', amount: '1957602800' },
+      { ownerType: 'company', accountKind: 'fee_revenue', unit: 'IRR', side: 'credit', amount: '9837200' },
+    ] },
+  ],
+  supervisoryEnabled: false,
+  idempotencyKey: '7f3a91c2-5b0e-7d41-9a3c-2e8f10b45c21',
+  wallet: { irr: '4125502800', goldMg: '14250', coins: '2' },
+  approvalChecks: { adverseMovePpm: '800', tolerancePpm: '5500', outOfTolerance: false, capacity: null, freeLiquidityIrr: '21400000000' },
+  notes: [{ authorName: staffNames.nima, text: 'مشتری قدیمی؛ فروش در محدوده عادی رفتارش است.', createdAt: atSec('19:55', 0) }],
+};
+const staffOrderKpis = {
+  completedValueIrr: '161240000000', completedBuys: 112, completedSells: 63, buys: 121, sells: 65,
+  completedBuyMg: '412350', completedSellMg: '238900', rejected: 3, expired: 1, failed: 0, supervisoryEscalations: 0,
+};
+
+// AdminDesk board figures: four orders in review, five recent decisions (deadlines from staffNow)
+const inSecs = (s) => new Date(Date.parse(staffNow) + s * 1000).toISOString();
+const monthsBack = (m) => new Date(Date.parse(staffNow) - Math.round(m * 30.4375 + 3) * 86_400_000).toISOString();
+const deskOrder = (o) => ({
+  customerId: id(600 + o.n), kycLevel: 'L2', referenceMidToman: '24717000', feePpm: '5000', claimedBy: null, claimedByName: null, claimedAt: null,
+  decidedBy: null, decidedByName: null, decidedAt: null, rejectReasonCode: null, autoApproved: false, version: 1, state: 'PENDING_REVIEW',
+  riskFlags: {}, adverseMovePpm: '0', withinTolerance: true, customerTrades: 0, customerSince: monthsBack(1),
+  ...o, id: id(600 + o.n), humanCode: String(48200 + o.n),
+});
+const staffDesk = {
+  desk: {
+    orders: [
+      deskOrder({ n: 19, customerName: 'مریم کریمی', instrument: 'EMAMI_COIN', side: 'BUY', quantity: '2', priceToman: '254600000', notionalIrr: '5092000000', feeIrr: '25460000', totalIrr: '5117460000',
+        reviewDeadline: inSecs(21), createdAt: inSecs(-99), state: 'CLAIMED', claimedBy: id(98), claimedByName: staffNames.nima, claimedAt: inSecs(-60), adverseMovePpm: '500', customerTrades: 14, customerSince: monthsBack(6) }),
+      deskOrder({ n: 20, customerName: 'علی رضایی', kycLevel: 'L3', instrument: 'GOLD_750', side: 'SELL', quantity: '40000', priceToman: '24593000', notionalIrr: '9837200000', feeIrr: '49186000', totalIrr: '9788014000',
+        reviewDeadline: inSecs(58), createdAt: inSecs(-62), riskFlags: { OVER_AUTO_CAP: true }, adverseMovePpm: '3100', customerTrades: 62, customerSince: monthsBack(14) }),
+      deskOrder({ n: 21, customerName: 'سارا محمدی', instrument: 'GOLD_750', side: 'BUY', quantity: '12500', priceToman: '24841000', notionalIrr: '3105125000', feeIrr: '15525620', totalIrr: '3120650620',
+        reviewDeadline: inSecs(102), createdAt: inSecs(-18), riskFlags: { OVER_AUTO_CAP: true }, adverseMovePpm: '1200', customerTrades: 23, customerSince: monthsBack(8) }),
+      deskOrder({ n: 22, customerName: 'رضا حسینی', kycLevel: 'L3', instrument: 'GOLD_750', side: 'BUY', quantity: '65000', priceToman: '24841000', notionalIrr: '16146650000', feeIrr: '80733250', totalIrr: '16227383250',
+        reviewDeadline: inSecs(115), createdAt: inSecs(-5), riskFlags: { OVER_AUTO_CAP: true }, adverseMovePpm: '6200', withinTolerance: false, customerTrades: 9, customerSince: monthsBack(3) }),
+    ],
+    recent: [
+      deskOrder({ n: 18, customerName: 'نرگس جعفری', instrument: 'GOLD_750', side: 'BUY', quantity: '2100', priceToman: '24841000', notionalIrr: '0', feeIrr: '0', totalIrr: '0', state: 'COMPLETED', autoApproved: true,
+        reviewDeadline: staffAt('19:59'), createdAt: staffAt('19:57'), decidedAt: staffAt('19:57') }),
+      deskOrder({ n: 17, customerName: 'امیر صادقی', instrument: 'GOLD_750', side: 'SELL', quantity: '8000', priceToman: '24593000', notionalIrr: '0', feeIrr: '0', totalIrr: '0', state: 'COMPLETED',
+        reviewDeadline: staffAt('19:57'), createdAt: new Date(Date.parse(staffAt('19:55')) - 41_000).toISOString(), decidedAt: staffAt('19:55'), decidedBy: id(98), decidedByName: staffNames.nima }),
+      deskOrder({ n: 16, customerName: 'فاطمه نوری', instrument: 'EMAMI_COIN', side: 'BUY', quantity: '1', priceToman: '254600000', notionalIrr: '0', feeIrr: '0', totalIrr: '0', state: 'COMPLETED', autoApproved: true,
+        reviewDeadline: staffAt('19:53'), createdAt: staffAt('19:51'), decidedAt: staffAt('19:51') }),
+      deskOrder({ n: 15, customerName: 'محمد کاظمی', instrument: 'GOLD_750', side: 'BUY', quantity: '22000', priceToman: '24841000', notionalIrr: '0', feeIrr: '0', totalIrr: '0', state: 'REJECTED', rejectReasonCode: 'PRICE_MOVE',
+        reviewDeadline: staffAt('19:50'), createdAt: new Date(Date.parse(staffAt('19:48')) - 64_000).toISOString(), decidedAt: staffAt('19:48'), decidedBy: staffMe, decidedByName: staffNames.elham }),
+      deskOrder({ n: 13, customerName: 'زهرا موسوی', instrument: 'GOLD_750', side: 'BUY', quantity: '18000', priceToman: '24841000', notionalIrr: '0', feeIrr: '0', totalIrr: '0', state: 'EXPIRED',
+        reviewDeadline: staffAt('19:40'), createdAt: staffAt('19:38'), decidedAt: staffAt('19:40') }),
+    ],
+    strip: {
+      capacity: [
+        { instrument: 'GOLD_750', unit: 'XAU750_MG', vault: '200000', customerLiabilities: '65295', openBuyOrders: '0', capacity: '134705' },
+        { instrument: 'EMAMI_COIN', unit: 'EMAMI_PC', vault: '20', customerLiabilities: '7', openBuyOrders: '0', capacity: '13' },
+      ],
+      freeLiquidityIrr: '21400000000',
+      priceTolerancePpm: '5500',
+      autoApprovalCapMg: '5000',
+      autoApprovalCapCoins: '1',
+      reviewWindowSeconds: 120,
+      exposureBreached: false,
+      goldMid: { midToman: '24717000', source: 'PRIMARY', publishedAt: inSecs(-3) },
+      goldOpen: { open: '37205', band: '20000', inBand: false },
+      supervisoryEnabled: false,
+    },
+    now: staffNow,
   },
 };
 
 function staffGet(path, q) {
   if (path === '/v1/staff/dashboard/shell') return staffShell;
+  if (path === '/v1/staff/dashboard') return staffDashboard;
+  if (path === '/v1/staff/desk') return staffDesk;
+  if (path === '/v1/staff/auth/me') return { staff: { id: staffMe, username: 'elham', displayName: staffNames.elham, role: 'GENERAL_MANAGER', permissions: ['decide_orders'] } };
+  if (path === '/v1/staff/reports/volume') return staffVolume(q.get('from') ?? '2026-11-02', q.get('to') ?? '2026-11-15');
+  if (path === '/v1/staff/orders') {
+    const limit = Number(q.get('limit') ?? '50');
+    return { orders: staffOrders.slice(0, limit), total: 186, offset: 0, limit, counts: { all: 186, DESK: 4, COMPLETED: 175, NOT_DONE: 6, MANUAL_REVIEW: 1 }, kpis: staffOrderKpis };
+  }
+  if (path.startsWith('/v1/staff/orders/')) return staffOrderDetail;
   if (path === '/v1/staff/pricing') return staffPricing;
   if (path === '/v1/staff/pricing/intraday') return staffIntraday;
   if (path === '/v1/staff/pricing/changes') return staffChanges;
@@ -407,8 +593,13 @@ function staffGet(path, q) {
   }
   if (path === '/v1/staff/pricing/preview') {
     const step = q.get('instrument') === 'EMAMI_COIN' ? 100000n : 1000n;
-    const p = publishCustomerPrices(BigInt(q.get('midToman') ?? '1'), asPpm(BigInt(q.get('buySpreadPpm') ?? '0')), asPpm(BigInt(q.get('sellSpreadPpm') ?? '0')), step);
-    return { preview: { customerBuyToman: p.customerBuyToman.toString(), customerSellToman: p.customerSellToman.toString() } };
+    try {
+      const p = publishCustomerPrices(BigInt(q.get('midToman') ?? '1'), asPpm(BigInt(q.get('buySpreadPpm') ?? '0')), asPpm(BigInt(q.get('sellSpreadPpm') ?? '0')), step);
+      return { preview: { customerBuyToman: p.customerBuyToman.toString(), customerSellToman: p.customerSellToman.toString() } };
+    } catch {
+      // the real API answers 400 for a price that cannot be published; the fixture must not crash
+      return { preview: null };
+    }
   }
   return undefined;
 }

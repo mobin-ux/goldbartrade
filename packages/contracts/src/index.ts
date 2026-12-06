@@ -948,6 +948,12 @@ export const deskOrderViewSchema = z.object({
   withinTolerance: z.boolean().nullable(),
   version: z.number().int(),
   createdAt: z.string(),
+  /** Who decided (null for the system: auto-approval or expiry) and when. */
+  decidedByName: z.string().nullable(),
+  decidedAt: z.string().nullable(),
+  /** The customer's completed orders so far, and when the account was opened (AdminDesk "14 trades in 6 months"). */
+  customerTrades: z.number().int(),
+  customerSince: z.string(),
 });
 export type DeskOrderView = z.infer<typeof deskOrderViewSchema>;
 
@@ -964,6 +970,12 @@ export const deskQueueSchema = z.object({
     reviewWindowSeconds: z.number().int(),
     /** P4-7: when true the desk header is red and auto-approval is off. */
     exposureBreached: z.boolean(),
+    /** The newest published gold price (mid, its source and when). */
+    goldMid: z.object({ midToman: integerStringSchema, source: z.enum(PRICE_SOURCE_CODES), publishedAt: z.string() }).nullable(),
+    /** The company's open gold position against its hedging band (mg). */
+    goldOpen: z.object({ open: integerStringSchema.nullable(), band: integerStringSchema.nullable(), inBand: z.boolean().nullable() }),
+    /** `trading.supervisory_enabled`: approvals are reported to the supervisory system. */
+    supervisoryEnabled: z.boolean(),
   }),
   now: z.string(),
 });
@@ -1007,6 +1019,8 @@ export const staffOrderRowSchema = deskOrderViewSchema.extend({
   decidedByName: z.string().nullable(),
   decidedAt: z.string().nullable(),
   journalId: uuidSchema.nullable(),
+  /** "+98912***4510", as in the customer directory (AdminOrders shows it under the name). */
+  customerMobileMasked: z.string(),
 });
 export type StaffOrderRow = z.infer<typeof staffOrderRowSchema>;
 
@@ -1017,8 +1031,24 @@ export const staffOrderListSchema = z.object({
   limit: z.number().int(),
   /** Counts per tab for the same filters (state/bucket ignored). */
   counts: z.object({ all: z.number().int(), DESK: z.number().int(), COMPLETED: z.number().int(), NOT_DONE: z.number().int(), MANUAL_REVIEW: z.number().int() }),
-  /** Completed value (Rial, sum of totals) and completed BUY / SELL counts for the same filters. */
-  kpis: z.object({ completedValueIrr: integerStringSchema, completedBuys: z.number().int(), completedSells: z.number().int() }),
+  /** The AdminOrders cards, for the same filters (every state unless named). */
+  kpis: z.object({
+    /** Completed value (Rial, sum of totals) and completed BUY / SELL counts. */
+    completedValueIrr: integerStringSchema,
+    completedBuys: z.number().int(),
+    completedSells: z.number().int(),
+    /** All orders per side. */
+    buys: z.number().int(),
+    sells: z.number().int(),
+    /** Completed gold quantity per side (mg). */
+    completedBuyMg: integerStringSchema,
+    completedSellMg: integerStringSchema,
+    rejected: z.number().int(),
+    expired: z.number().int(),
+    failed: z.number().int(),
+    /** Sent to manual review because the supervisory system did not confirm (`escalate`, `supervisory_unconfirmed`). */
+    supervisoryEscalations: z.number().int(),
+  }),
 });
 export type StaffOrderList = z.infer<typeof staffOrderListSchema>;
 
@@ -1054,8 +1084,32 @@ export const staffOrderDetailSchema = z.object({
   /** Every journal caused by the order (hold, settlement or release), oldest first. */
   journals: z.array(orderJournalSchema),
   supervisoryEnabled: z.boolean(),
+  /** The customer's Idempotency-Key for the submit; null once the key row is gone. */
+  idempotencyKey: uuidSchema.nullable(),
+  /** The customer's available balances now (AdminOrderDetail customer card). */
+  wallet: z.object({ irr: integerStringSchema, goldMg: integerStringSchema, coins: integerStringSchema }),
+  /**
+   * What the desk saw when it approved (snapshot written with the approve event); null when no
+   * desk approval happened, or for approvals recorded before the snapshot existed.
+   */
+  approvalChecks: z
+    .object({
+      adverseMovePpm: integerStringSchema.nullable(),
+      tolerancePpm: integerStringSchema.nullable(),
+      outOfTolerance: z.boolean(),
+      /** BUY: company metal free to settle it (vault less customer liabilities), mg or coins. */
+      capacity: integerStringSchema.nullable(),
+      /** SELL: free company cash (Rial). */
+      freeLiquidityIrr: integerStringSchema.nullable(),
+    })
+    .nullable(),
+  /** Internal staff notes, oldest first; never shown to the customer. */
+  notes: z.array(z.object({ authorName: z.string().nullable(), text: z.string(), createdAt: z.string() })),
 });
 export type StaffOrderDetail = z.infer<typeof staffOrderDetailSchema>;
+
+export const staffOrderNoteSchema = z.object({ text: z.string().trim().min(1).max(1000) });
+export type StaffOrderNote = z.infer<typeof staffOrderNoteSchema>;
 
 /** P4-7: reasons an exposure / hedge-book limit stops OMS auto-approval. */
 export const EXPOSURE_BREACH_REASONS = [
