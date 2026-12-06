@@ -243,6 +243,35 @@ export function formatAmountDisplay(raw: string): string {
 
 const isAmountChar = (ch: string) => /[0-9۰-۹٠-٩٫.]/.test(ch);
 
+/**
+ * Typing into a grouped amount box (`۱٬۲۳۴٫۵`): keeps the raw ASCII value, caps the whole part
+ * (8 digits with decimals, 12 without) and puts the caret back after the same digit.
+ */
+export function useAmountTyping(maxDecimals: number, onChange: (raw: string) => void) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const onInput = (e: ChangeEvent<HTMLInputElement>) => {
+    const el = e.target;
+    const caret = el.selectionStart ?? el.value.length;
+    const before = [...el.value.slice(0, caret)].filter(isAmountChar).length;
+    let next = sanitizeAmount(el.value, maxDecimals);
+    const [whole = '', fraction] = next.split('.');
+    next = maxDecimals > 0 ? `${whole.slice(0, 8)}${fraction === undefined ? '' : `.${fraction}`}` : whole.slice(0, 12);
+    onChange(next);
+    requestAnimationFrame(() => {
+      const input = inputRef.current;
+      if (!input || document.activeElement !== input) return;
+      let seen = 0;
+      let i = 0;
+      while (i < input.value.length && seen < before) {
+        if (isAmountChar(input.value[i]!)) seen += 1;
+        i += 1;
+      }
+      input.setSelectionRange(i, i);
+    });
+  };
+  return { inputRef, onInput };
+}
+
 export interface AmountFieldProps {
   id: string;
   label: ReactNode;
@@ -283,27 +312,7 @@ export function AmountField({
   invalid = false,
   children,
 }: AmountFieldProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const onInput = (e: ChangeEvent<HTMLInputElement>) => {
-    const el = e.target;
-    const caret = el.selectionStart ?? el.value.length;
-    const before = [...el.value.slice(0, caret)].filter(isAmountChar).length;
-    let next = sanitizeAmount(el.value, maxDecimals);
-    const [whole = '', fraction] = next.split('.');
-    next = maxDecimals > 0 ? `${whole.slice(0, 8)}${fraction === undefined ? '' : `.${fraction}`}` : whole.slice(0, 12);
-    onChange(next);
-    requestAnimationFrame(() => {
-      const input = inputRef.current;
-      if (!input || document.activeElement !== input) return;
-      let seen = 0;
-      let i = 0;
-      while (i < input.value.length && seen < before) {
-        if (isAmountChar(input.value[i]!)) seen += 1;
-        i += 1;
-      }
-      input.setSelectionRange(i, i);
-    });
-  };
+  const { inputRef, onInput } = useAmountTyping(maxDecimals, onChange);
   const focusBox = (e: MouseEvent<HTMLDivElement>) => {
     if (e.target === e.currentTarget) {
       e.preventDefault();
@@ -725,9 +734,18 @@ export function NoteLine({ icon, children }: { icon: ReactNode; children: ReactN
 }
 NoteLine.displayName = 'NoteLine';
 
-export function ReasonCard({ label, children }: { label: ReactNode; children: ReactNode }) {
+export function ReasonCard({
+  label,
+  children,
+  variant = 'trade',
+}: {
+  label: ReactNode;
+  children: ReactNode;
+  /** money: 12px tertiary label and a 600 sentence (DepositRejected.dc.html). */
+  variant?: 'trade' | 'money';
+}) {
   return (
-    <div className="sg-reason">
+    <div className={cx('sg-reason', variant === 'money' && 'sg-reason--money')}>
       <div className="sg-reason__inner">
         <span className="sg-reason__label">{label}</span>
         <span className="sg-reason__text">{children}</span>

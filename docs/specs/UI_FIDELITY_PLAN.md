@@ -37,7 +37,7 @@ states. `design/` stays read-only.
 | 1 ✅ | Main, (shell), Foundations icons | `/` + shell | Tooling, icons, AppBar, BottomNav, PortfolioCard, buttons. Probe diff empty. |
 | 2 ✅ | Wallet, Transactions, TxDetail, TxCoin, TxSell, TxDeposit, TxFailed | `/assets`, `/transactions`, `/orders/$id`, approved `/deposit/$id`, returned `/withdrawals/$id` | Orders, deposits and withdrawals merged on the client. Probe diffs empty apart from UI-4…UI-7. |
 | 3 ✅ | TradeSheet, TradeClosed, BuyGold, BuyCoin, BuyConfirm, BuyGoldError, BuyPriceChanged, BuyPending, BuyRejected, BuyReceipt, CoinReceipt, SellGold, SellCoin, SellConfirm, SellReceipt | `/trade`, `/buy/*`, `/sell/*` | One board family (same logic, different start state). Probe diffs empty apart from UI-8…UI-13. |
-| 4 | Deposit, DepositResult, DepositRejected, Withdraw, WithdrawStatus, BankAccounts, BankAdd, BankRemove | `/deposit*`, `/withdraw*`, `/bank-accounts*` | |
+| 4 ✅ | Deposit, DepositResult, DepositRejected, Withdraw, WithdrawStatus, BankAccounts, BankAdd, BankRemove | `/deposit*`, `/withdraw*`, `/bank-accounts*` | Shared form, status and bank pieces in `@sharghi/ui`. Probe diffs empty apart from UI-4, UI-5, UI-7 and UI-14…UI-19. |
 | 5 | Login, Otp, Kyc, Verification, Profile, PersonalInfo, Notifications, Logout, HomeNew, QuickActions | auth, profile, `/notifications`, first-run home | HomeNew is the home state with nothing held yet. |
 | 6 (Phase 6) | Delivery, DeliveryDone, PriceDetail, PriceCoin, PriceAlert, Security, Passcode, Settings, Support | new routes | Need Phase 6 backend (delivery, alerts, passcode, support); built with that phase. |
 | 7+ | 26 `Admin*` boards | admin app | Same method; the admin shell first, then screen by screen. |
@@ -99,3 +99,25 @@ Each slice: typecheck, lint, tests, an empty probe diff per board, then a PR.
   but 29 Aban 1405 is a Friday; the app prints the weekday of the real date. The confirm sheet
   behind the "price changed" dialog keeps the expired quote's figures (dimmed, submit off) where the
   board already shows the new ones.
+
+## Slice 4 built
+
+- `@sharghi/ui` (`components/Money.tsx`): step heading, form card, payee card with copy buttons,
+  field head / hint / success line, field box (default, invalid, success, read-only), amount box
+  (shares the caret-safe digit typing with the trade form), text link, pill button, choice tiles
+  (native radios), receipt picker, money hero (pending, failed, cancelled, done), progress steps,
+  bank card and chip, and a confirm dialog. New icons: bank, card, copy, calendar, shield, trash,
+  check circle.
+- `@sharghi/i18n`: deposit, withdrawal and bank copy (some marked PROVISIONAL) and
+  `parseTehranJalali` for the deposit time field.
+- PWA: `/deposit` shows the shop's card and IBAN (copy with a toast), then amount, source card,
+  tracking number, payment time (sheet with the last 7 days and a time field) and receipt. The body
+  is checked with the contract schema before it is sent. `/deposit/$id` shows the timeline while
+  pending, the reason and a retry when rejected, and the detail screen when approved. `/withdraw`
+  fills "all" from the available balance, refuses more than that, lets the customer pick one of
+  their IBANs and keeps the OTP sheet; `/withdrawals/$id` shows the timeline and a cancel dialog.
+  `/bank-accounts` groups cards and IBANs by bank; remove deletes the whole group (one key per
+  instrument). `/bank-accounts/new` takes a card and an IBAN by hand.
+- Checking: the fixture API serves the deposit info, six instruments, the board deposits and
+  withdrawal, and accepts the money POSTs (and DELETE for bank accounts). Masks are the server's
+  (UI-5).

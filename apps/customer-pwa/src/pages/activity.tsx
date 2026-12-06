@@ -313,7 +313,8 @@ function CodeRow({ code }: { code: string }) {
 }
 
 /** "بانک ملت، ۶۱۰۴ ۳۳•• •••• ۴۲۱۸" — the bank's name only when it is known. */
-function accountLine(bank: string | null, masked: string | null): ReactNode {
+/** "بانک ملت، ۶۱۰۴ ۳۳•• •••• ۴۲۱۸" (the mask written left-to-right). */
+export function accountLine(bank: string | null, masked: string | null): ReactNode {
   if (!masked) return '—';
   const mask = <span dir="ltr">{formatMaskedAccount(masked)}</span>;
   return bank ? (

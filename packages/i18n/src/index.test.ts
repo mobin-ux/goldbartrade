@@ -8,6 +8,7 @@ import {
   formatDayLabel,
   formatGramsFromMg,
   formatMaskedAccount,
+  parseTehranJalali,
   formatPpmPercent,
   formatTehranJalali,
   formatToman,
@@ -128,5 +129,13 @@ describe('order form text', () => {
 
   it('fills named placeholders and leaves unknown ones', () => {
     expect(fillMessage('{a} و {b}', { a: '۱' })).toBe('۱ و {b}');
+  });
+
+  it('reads a Jalali Tehran time back to the instant', () => {
+    expect(parseTehranJalali('۱۴۰۵/۰۸/۲۴  ۱۹:۳۵')?.toISOString()).toBe('2026-11-15T16:05:00.000Z');
+    expect(parseTehranJalali('1405/8/24 9:05')?.toISOString()).toBe('2026-11-15T05:35:00.000Z');
+    expect(parseTehranJalali('۱۴۰۵/۰۷/۳۱ ۱۰:۰۰')).toBeNull();
+    expect(parseTehranJalali('۱۴۰۵/۰۸/۲۴ ۲۴:۰۰')).toBeNull();
+    expect(parseTehranJalali('دیروز')).toBeNull();
   });
 });
