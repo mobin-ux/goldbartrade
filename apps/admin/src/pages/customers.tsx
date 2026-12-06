@@ -1,7 +1,7 @@
 import type { BankInstrumentView, DepositView, Profile, Wallet, WithdrawalView } from '@sharghi/contracts';
 import { formatGramsFromMg, t, tDynamic, toPersianDigits } from '@sharghi/i18n';
 import { Alert, SummaryRow, TextField } from '@sharghi/ui';
-import { Link, useParams } from '@tanstack/react-router';
+import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useStaffAction, useStaffQuery } from '../api.js';
 import { AdminPage, Badge, ConfirmAction, LoadError, TableSkeleton, toman, when } from './common.js';
@@ -19,8 +19,16 @@ const statusTone = (s: string) => (s === 'ACTIVE' ? 'success' : s === 'BLOCKED' 
 const statusLabel = (s: string) => (s === 'ACTIVE' ? t('admin.customers.active') : s === 'BLOCKED' ? t('admin.customers.blocked') : s);
 
 export function CustomersPage() {
-  const [q, setQ] = useState('');
-  const [query, setQuery] = useState('');
+  // the top-bar search lands here as ?q= (a mobile number)
+  const fromUrl = useSearch({ strict: false }).q ?? '';
+  const [q, setQ] = useState(fromUrl);
+  const [query, setQuery] = useState(fromUrl);
+  const [seen, setSeen] = useState(fromUrl);
+  if (fromUrl !== seen) {
+    setSeen(fromUrl);
+    setQ(fromUrl);
+    setQuery(fromUrl);
+  }
   const list = useStaffQuery<{ customers: CustomerRow[] }>(['staff-customers', query], `/v1/staff/customers?limit=100${query ? `&q=${encodeURIComponent(query)}` : ''}`);
   return (
     <AdminPage title={t('admin.customers')}>

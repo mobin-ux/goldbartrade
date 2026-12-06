@@ -1,10 +1,11 @@
 import type { StaffDashboard } from '@sharghi/contracts';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App.js';
 import { createAppRouter } from '../router.js';
 import { ago, alertView, shareOf } from './dashboard.js';
+import { SHELL } from '../test-shell.js';
 
 const ID = (n: number) => `0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f${n.toString().padStart(4, '0')}`;
 const NOW = '2026-11-23T16:29:00.000Z';
@@ -103,6 +104,7 @@ const volume = {
 function stubApi(d: StaffDashboard) {
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     const path = new URL(url).pathname;
+    if (path === '/v1/staff/dashboard/shell') return Response.json(SHELL);
     if (path === '/v1/staff/dashboard') return Response.json({ dashboard: d });
     if (path === '/v1/staff/orders') return Response.json(orders);
     if (path === '/v1/staff/reports/volume') return Response.json(volume);
@@ -133,7 +135,7 @@ describe('AdminDashboard', () => {
     expect(screen.getByText('۱٬۲۸۴٬۰۰۰٬۰۰۰ تومان در انتظار')).toBeTruthy();
     expect(screen.getByText('قدیمی‌ترین ۳ ساعت پیش')).toBeTruthy();
     expect(screen.getByText('قدیمی‌ترین ۴۵ دقیقه پیش')).toBeTruthy();
-    expect(screen.getByText('تحویل فیزیکی')).toBeTruthy();
+    expect(within(screen.getByRole('main')).getByText('تحویل فیزیکی')).toBeTruthy();
     expect(screen.getAllByText('از فاز ۶')).toHaveLength(2);
 
     // positions
@@ -155,7 +157,7 @@ describe('AdminDashboard', () => {
     expect(screen.getByText('۳۸ ثانیه')).toBeTruthy();
 
     // the gold price now and its source
-    expect(screen.getByText('۲۴٬۸۴۱٬۰۰۰')).toBeTruthy();
+    expect(within(screen.getByRole('main')).getByText('۲۴٬۸۴۱٬۰۰۰')).toBeTruthy();
     expect(screen.getByText('منبع اصلی · ۳ ثانیه پیش')).toBeTruthy();
 
     // alerts link to where they are handled

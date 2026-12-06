@@ -1,6 +1,6 @@
-import { formatTehranJalali, formatTomanFromRial, t } from '@sharghi/i18n';
+import { formatTehranJalali, formatTomanFromRial, t, type MessageKey } from '@sharghi/i18n';
 import { Alert, Button, Dialog, Skeleton, StatusBadge, type StatusTone } from '@sharghi/ui';
-import { useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 
 export function AdminPage({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
   return (
@@ -86,6 +86,103 @@ export function ConfirmAction({
       >
         {extra}
       </Dialog>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Board primitives of the admin slices (AdminPricing, AdminApprovals, …), styled by `adm-*`.
+// ---------------------------------------------------------------------------
+
+/** Page title row: h1 24/34/800, subtitle 14/24, actions at the far end. */
+export function AdmPageHead({ title, subtitle, extra, children }: { title: string; subtitle?: string; extra?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="adm-head">
+      <div className="adm-head__text">
+        <div className="adm-head__title-row">
+          <h1 className="adm-head__title">{title}</h1>
+          {extra}
+        </div>
+        {subtitle ? <p className="adm-head__sub">{subtitle}</p> : null}
+      </div>
+      {children ? <div className="adm-actions">{children}</div> : null}
+    </div>
+  );
+}
+
+/** White 20px-radius section with the board's 16/24 title and optional 12/18 caption. */
+export function AdmCard({
+  titleId,
+  title,
+  caption,
+  actions,
+  flushTable = false,
+  testId,
+  children,
+}: {
+  titleId: string;
+  title: string;
+  caption?: string;
+  actions?: ReactNode;
+  /** The card body is a table that runs edge to edge (head padding 16 20 12). */
+  flushTable?: boolean;
+  testId?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="adm-card" aria-labelledby={titleId} {...(testId ? { 'data-testid': testId } : {})}>
+      <div className={`adm-card__head${flushTable ? ' adm-card__head--table' : ''}`}>
+        <div className="adm-card__titles">
+          <h2 id={titleId} className="adm-card__title">
+            {title}
+          </h2>
+          {caption ? <p className="adm-caption">{caption}</p> : null}
+        </div>
+        {actions ? <div className="adm-actions">{actions}</div> : null}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export type StatusDotTone = 'success' | 'warning' | 'danger' | 'neutral';
+
+/** 6px dot + 12/600 label, coloured by state (tables on the boards). */
+export function StatusDot({ tone, children }: { tone: StatusDotTone; children: ReactNode }) {
+  return (
+    <span className={`adm-status adm-status--${tone}`}>
+      <span className="adm-status__dot" aria-hidden="true" />
+      <span>{children}</span>
+    </span>
+  );
+}
+
+/** A short confirmation toast (the boards' data-toast), cleared after 2.4 s. */
+export function useFlash() {
+  const [message, setMessage] = useState<string | null>(null);
+  useEffect(() => {
+    if (!message) return undefined;
+    const id = window.setTimeout(() => setMessage(null), 2400);
+    return () => window.clearTimeout(id);
+  }, [message]);
+  const show = useCallback((m: string) => setMessage(m), []);
+  return { message, show };
+}
+
+export function Flash({ message }: { message: string | null }) {
+  return (
+    <div className="adm-flash-region" role="status" aria-live="polite">
+      {message ? <div className="adm-flash">{message}</div> : null}
+    </div>
+  );
+}
+
+/** Menu entries whose boards come in later admin slices. */
+export function SoonPage({ titleKey }: { titleKey: MessageKey }) {
+  return (
+    <>
+      <AdmPageHead title={t(titleKey)} />
+      <p className="adm-empty adm-card adm-card__body">{t('admin.soon')}</p>
     </>
   );
 }

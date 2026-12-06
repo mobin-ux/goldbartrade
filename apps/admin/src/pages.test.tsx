@@ -1,8 +1,9 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.js';
 import { createAppRouter } from './router.js';
+import { SHELL } from './test-shell.js';
 
 function stubApi(routes: Record<string, unknown>) {
   vi.stubGlobal(
@@ -11,6 +12,7 @@ function stubApi(routes: Record<string, unknown>) {
       const path = new URL(url).pathname;
       if (path === '/health') return Response.json({ status: 'ok', service: 'api', version: '0', time: new Date().toISOString() });
       if (path in routes) return Response.json(routes[path]);
+      if (path === '/v1/staff/dashboard/shell') return Response.json(SHELL);
       return Response.json({ code: 'UNAUTHORIZED', message: 'x' }, { status: 401 });
     }),
   );
@@ -63,22 +65,23 @@ describe('admin staff screens', () => {
     expect(screen.getByText('PASS')).toBeTruthy();
   });
 
-  it('shows published buy/sell prices, staleness and sell capacity on the pricing page', async () => {
-    const capacity = (instrument: string, unit: string, n: string) => ({ instrument, unit, vault: n, customerLiabilities: '0', capacity: n });
-    stubApi({
+  it('pricing: per-instrument spreads with server preview, manual price, chart, sources, history and rules (AdminPricing)', async () => {
+    const capacity = (instrument: string, unit: string, n: string) => ({ instrument, unit, vault: n, customerLiabilities: '0', openBuyOrders: '0', capacity: n });
+    const spreads = { buySpreadPpm: '5000', sellSpreadPpm: '5000', feePpm: '5000' };
+    const posted: Array<{ path: string; body: unknown }> = [];
+    const routes: Record<string, unknown> = {
       '/v1/staff/pricing': {
         pricing: {
           instruments: [
             {
               instrument: 'GOLD_750',
               priceStepToman: '1000',
+              settings: spreads,
               latest: {
                 id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b',
                 instrument: 'GOLD_750',
                 midToman: '24717000',
-                buySpreadPpm: '5000',
-                sellSpreadPpm: '5000',
-                feePpm: '5000',
+                ...spreads,
                 customerBuyToman: '24841000',
                 customerSellToman: '24593000',
                 source: 'PRIMARY',
@@ -86,23 +89,207 @@ describe('admin staff screens', () => {
                 expiresAt: null,
                 stale: true,
               },
-              latestTick: null,
+              latestTick: { midToman: '24717000', source: 'PRIMARY', observedAt: '2026-11-23T08:04:57.000Z' },
               manual: null,
               capacity: capacity('GOLD_750', 'XAU750_MG', '1000000'),
             },
-            { instrument: 'EMAMI_COIN', priceStepToman: '100000', latest: null, latestTick: null, manual: null, capacity: capacity('EMAMI_COIN', 'EMAMI_PC', '100') },
+            { instrument: 'EMAMI_COIN', priceStepToman: '100000', settings: { ...spreads, feePpm: '6000' }, latest: null, latestTick: null, manual: null, capacity: capacity('EMAMI_COIN', 'EMAMI_PC', '100') },
           ],
-          settings: { buySpreadPpm: '5000', sellSpreadPpm: '5000', feePpm: '5000', stalenessSeconds: 60 },
+          settings: { ...spreads, stalenessSeconds: 60, spikePpmPerMinute: 20000, quoteValiditySeconds: 30 },
           now: '2026-11-23T08:05:00.000Z',
         },
       },
-    });
+      '/v1/staff/pricing/intraday': {
+        intraday: {
+          instrument: 'GOLD_750',
+          points: [
+            { at: '2026-11-23T05:30:05.000Z', midToman: '24652000' },
+            { at: '2026-11-23T06:30:02.000Z', midToman: '24668000' },
+            { at: '2026-11-23T08:04:57.000Z', midToman: '24717000' },
+          ],
+        },
+      },
+      '/v1/staff/pricing/preview': { preview: { customerBuyToman: '24853000', customerSellToman: '24593000' } },
+      '/v1/staff/pricing/changes': {
+        changes: [
+          {
+            id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f5001',
+            at: '2026-11-23T07:25:00.000Z',
+            kind: 'SPREAD_FEE',
+            instrument: 'EMAMI_COIN',
+            fields: [{ field: 'feePpm', from: '6000', to: '5000' }],
+            manual: null,
+            makerName: 'کاوه مرادی',
+            checkerName: null,
+            state: 'PENDING',
+          },
+          {
+            id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f5002',
+            at: '2026-11-22T18:10:00.000Z',
+            kind: 'MANUAL_PRICE',
+            instrument: 'EMAMI_COIN',
+            fields: [],
+            manual: { midToman: '253000000', effectiveUntil: '2026-11-22T18:25:00.000Z', minutes: 15 },
+            makerName: 'الهام رستمی',
+            checkerName: 'کاوه مرادی',
+            state: 'EXPIRED',
+          },
+        ],
+      },
+      '/v1/staff/market': { market: { status: { open: true, closedReason: null }, kills: [], schedule: [], holidays: [] } },
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = new URL(url).pathname;
+        if (init?.method === 'POST') {
+          posted.push({ path, body: JSON.parse(String(init.body)) });
+          return Response.json({ approval: { id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f6001' } }, { status: 201 });
+        }
+        if (path === '/v1/staff/dashboard/shell') return Response.json(SHELL);
+        if (path in routes) return Response.json(routes[path]);
+        return Response.json({ code: 'UNAUTHORIZED', message: 'x' }, { status: 401 });
+      }),
+    );
     render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/pricing'] }))} />);
-    expect(await screen.findByText(/۲۴٬۸۴۱٬۰۰۰/)).toBeTruthy();
-    expect(screen.getByText(/۲۴٬۵۹۳٬۰۰۰/)).toBeTruthy();
-    expect(screen.getByText('قیمت قدیمی است')).toBeTruthy();
-    expect(screen.getByText('هنوز قیمتی منتشر نشده است.')).toBeTruthy();
-    expect(screen.getByText('ارسال برای تأیید دوم')).toBeTruthy();
+    const gold = await screen.findByTestId('price-GOLD_750');
+    expect(gold.textContent).toContain('۲۴٬۷۱۷٬۰۰۰');
+    expect(gold.textContent).toContain('۲۴٬۸۴۱٬۰۰۰');
+    expect(gold.textContent).toContain('۲۴٬۵۹۳٬۰۰۰');
+    expect(gold.textContent).toContain('قدیمی · ۳ ثانیه پیش');
+    expect(gold.textContent).toContain('فاصله دو قیمت ۲۴۸٬۰۰۰ تومان · گرد به نزدیک‌ترین ۱٬۰۰۰ تومان');
+    expect((screen.getByLabelText('کارمزد', { selector: '#EMAMI_COIN-feePpm' }) as HTMLInputElement).value).toBe('0.60');
+    expect(screen.getByText('توقف قیمت‌دهی')).toBeTruthy();
+    // history reads like the board's rows
+    expect(await screen.findByText('کارمزد سکه ۰٫۶۰٪ ← ۰٫۵۰٪')).toBeTruthy();
+    expect(screen.getByText('قیمت دستی سکه برای ۱۵ دقیقه')).toBeTruthy();
+    expect(screen.getByText('در انتظار تأیید دوم')).toBeTruthy();
+    expect(screen.getByText('منقضی شد')).toBeTruthy();
+    expect(screen.getByText('وصل نشده')).toBeTruthy();
+    expect(await screen.findByText('۹:۰۰')).toBeTruthy();
+
+    // a gold-only buy spread change: previewed by the server, sent as a scoped request
+    const submit = gold.querySelector<HTMLButtonElement>('.adm-btn--primary')!;
+    fireEvent.click(submit);
+    expect(await screen.findByText('چیزی تغییر نکرده است.')).toBeTruthy();
+    expect(posted).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText('اسپرد خرید', { selector: '#GOLD_750-buySpreadPpm' }), { target: { value: '۰٫۵۵' } });
+    await vi.waitFor(() => expect(gold.textContent).toContain('+۱۲٬۰۰۰ نسبت به فعلی'));
+    expect(submit.disabled).toBe(false);
+    fireEvent.click(submit);
+    await vi.waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]).toEqual({
+      path: '/v1/staff/approvals',
+      body: { type: 'UPDATE_SPREAD_FEE', payload: { scope: 'GOLD_750', instrumentCode: 'GOLD_750', buySpreadPpm: '5500' } },
+    });
+    expect(await screen.findByText('تغییر ثبت شد و پس از تأیید نفر دوم منتشر می‌شود')).toBeTruthy();
+
+    // manual price for a limited time
+    fireEvent.click(gold.querySelector<HTMLButtonElement>('.adm-btn--secondary')!);
+    const mid = await screen.findByRole('textbox', { name: 'قیمت مرجع (میانه)' });
+    fireEvent.change(mid, { target: { value: '24,800,000' } });
+    fireEvent.click(screen.getByLabelText('۳۰ دقیقه'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'ارسال برای تأیید دوم' }).at(-1)!);
+    await vi.waitFor(() => expect(posted).toHaveLength(2));
+    const manual = posted[1]!.body as { type: string; payload: { instrumentCode: string; midToman: string; effectiveUntil: string } };
+    expect(manual.type).toBe('SET_MANUAL_PRICE');
+    expect(manual.payload.instrumentCode).toBe('GOLD_750');
+    expect(manual.payload.midToman).toBe('24800000');
+    expect(Date.parse(manual.payload.effectiveUntil) - Date.now()).toBeGreaterThan(29 * 60_000);
+
+    // a rule change goes to the second approval as UPDATE_SETTING_MONEY
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.change(screen.getByLabelText('اعتبار قیمت در صفحه مشتری'), { target: { value: '45' } });
+    const rules = screen.getByRole('region', { name: 'قواعد قیمت‌دهی' });
+    fireEvent.click(within(rules).getByRole('button', { name: 'ارسال برای تأیید دوم' }));
+    await vi.waitFor(() => expect(posted).toHaveLength(3));
+    expect(posted[2]!.body).toEqual({ type: 'UPDATE_SETTING_MONEY', payload: { key: 'trading.quote_validity_seconds', value: 45 } });
+  });
+
+  it('approvals: pending cards with approve / reject, own requests locked, recent decisions (AdminApprovals)', async () => {
+    const me = SHELL.shell.staff.id;
+    const other = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f7777';
+    const row = (id: string, over: Record<string, unknown>) => ({
+      id,
+      type: 'UPDATE_SPREAD_FEE',
+      state: 'PENDING',
+      payload: {},
+      makerId: other,
+      makerName: 'کاوه مرادی',
+      checkerId: null,
+      checkerName: null,
+      outcome: null,
+      createdAt: '2026-11-23T05:25:00.000Z',
+      decidedAt: null,
+      ...over,
+    });
+    const pending = [
+      row('0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f5001', {}),
+      row('0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f5003', { type: 'CREATE_STAFF', makerId: me, makerName: 'الهام رستمی' }),
+    ];
+    const decided = row('0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f5004', {
+      type: 'SET_MANUAL_PRICE',
+      state: 'REJECTED',
+      payload: { instrumentCode: 'EMAMI_COIN', midToman: '253000000', effectiveUntil: '2026-11-22T18:25:00.000Z' },
+      checkerId: me,
+      checkerName: 'الهام رستمی',
+      decidedAt: '2026-11-22T18:12:00.000Z',
+    });
+    const posted: Array<{ path: string; body: unknown }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const u = new URL(url);
+        if (init?.method === 'POST') {
+          posted.push({ path: u.pathname, body: JSON.parse(String(init.body)) });
+          return Response.json({ approval: {} });
+        }
+        if (u.pathname === '/v1/staff/dashboard/shell') return Response.json(SHELL);
+        if (u.pathname === '/v1/staff/approvals') return Response.json({ approvals: u.searchParams.get('state') === 'PENDING' ? pending : [...pending, decided] });
+        if (u.pathname === '/v1/staff/pricing/changes') {
+          return Response.json({
+            changes: [
+              {
+                id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f5001',
+                at: '2026-11-23T05:25:00.000Z',
+                kind: 'SPREAD_FEE',
+                instrument: 'EMAMI_COIN',
+                fields: [{ field: 'feePpm', from: '6000', to: '5000' }],
+                manual: null,
+                makerName: 'کاوه مرادی',
+                checkerName: null,
+                state: 'PENDING',
+              },
+            ],
+          });
+        }
+        return Response.json({ code: 'UNAUTHORIZED', message: 'x' }, { status: 401 });
+      }),
+    );
+    render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/approvals'] }))} />);
+    expect(await screen.findByText('کارمزد سکه ۰٫۶۰٪ ← ۰٫۵۰٪')).toBeTruthy();
+    expect(await screen.findByText('۱ در انتظار شما')).toBeTruthy();
+    expect(screen.getByText('ثبت‌کننده: کاوه مرادی')).toBeTruthy();
+    expect(screen.getByText('چه کارهایی تأیید دوم می‌خواهند')).toBeTruthy();
+    expect(screen.getByText('ثبت‌کننده هیچ‌وقت نمی‌تواند درخواست خودش را تأیید کند.')).toBeTruthy();
+
+    // my own request cannot be decided by me
+    const own = screen.getByTestId('approval-0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f5003');
+    expect(own.textContent).toContain('افزودن کارمند');
+    expect(own.querySelectorAll('button:disabled')).toHaveLength(2);
+
+    // recent decisions
+    expect(screen.getByText('قیمت دستی')).toBeTruthy();
+    expect(screen.getAllByText('رد').length).toBeGreaterThan(0);
+
+    // approve the other one
+    const card = screen.getByTestId('approval-0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f5001');
+    fireEvent.click(card.querySelector<HTMLButtonElement>('.adm-btn--primary')!);
+    const confirm = await screen.findByRole('alertdialog');
+    fireEvent.click(Array.from(confirm.querySelectorAll('button')).find((b) => b.textContent === 'تأیید و اجرا')!);
+    await vi.waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]!.path).toBe('/v1/staff/approvals/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f5001/approve');
+    expect(await screen.findByText('درخواست تأیید و اجرا شد')).toBeTruthy();
   });
 
   it('shows the desk queue with claim / decide actions and recent decisions', async () => {
@@ -258,7 +445,7 @@ describe('admin staff screens', () => {
     render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/orders'] }))} />);
     expect(await screen.findByText('SG-000000002001')).toBeTruthy();
     expect(screen.getByText('نیما احمدی')).toBeTruthy();
-    expect(screen.getByText('سیستم')).toBeTruthy();
+    expect(within(screen.getByRole('main')).getByText('سیستم')).toBeTruthy();
     expect(screen.getByText('تکمیل · خودکار')).toBeTruthy();
     expect(screen.getByText('در انتظار میز ۰')).toBeTruthy();
     expect(screen.getByText('خروجی اکسل')).toBeTruthy();

@@ -50,11 +50,12 @@ export async function staffText(path: string): Promise<string> {
   return (await request(path, {})).text();
 }
 
-export function useStaffQuery<T>(key: readonly unknown[], path: string, options: { refetchIntervalMs?: number } = {}) {
+export function useStaffQuery<T>(key: readonly unknown[], path: string, options: { refetchIntervalMs?: number; enabled?: boolean } = {}) {
   const navigate = useNavigate();
   const query = useQuery<T>({
     queryKey: key,
     queryFn: () => staffApi<T>(path),
+    ...(options.enabled === false ? { enabled: false } : {}),
     retry: (count, err) => !(err instanceof ApiError && err.status < 500) && count < 2,
     ...(options.refetchIntervalMs ? { refetchInterval: options.refetchIntervalMs } : {}),
   });

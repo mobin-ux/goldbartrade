@@ -1,4 +1,3 @@
-import { t, type MessageKey } from '@sharghi/i18n';
 import {
   createRootRoute,
   createRoute,
@@ -16,6 +15,8 @@ import { KycReviewPage } from './pages/kyc.js';
 import { StaffLoginPage } from './pages/login.js';
 import { MarketPage } from './pages/market.js';
 import { OrderDetailPage, OrdersPage } from './pages/orders.js';
+import { ApprovalsPage } from './pages/approvals.js';
+import { SoonPage } from './pages/common.js';
 import { PricingPage } from './pages/pricing.js';
 import { FinancePage } from './pages/finance.js';
 import { ReconcilePage } from './pages/reconcile.js';
@@ -25,23 +26,25 @@ import { TreasuryPage } from './pages/treasury.js';
 import { WithdrawalsPage } from './pages/withdrawals.js';
 import { Shell } from './Shell.js';
 
-function Placeholder({ titleKey }: { titleKey: MessageKey }) {
-  return (
-    <section>
-      <h1 className="sg-t-title-lg admin__page-title">{t(titleKey)}</h1>
-    </section>
-  );
-}
-
 const rootRoute = createRootRoute({ component: Shell });
 
 const page = <P extends string>(path: P, component: () => ReactNode) =>
   createRoute({ getParentRoute: () => rootRoute, path, component });
 
+/** `?q=` carries the top-bar search into the customers and orders lists. */
+const withQuery = <P extends string>(path: P, component: () => ReactNode) =>
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path,
+    component,
+    validateSearch: (search: Record<string, unknown>): { q?: string } =>
+      typeof search.q === 'string' && search.q.trim() ? { q: search.q.trim() } : {},
+  });
+
 const routeTree = rootRoute.addChildren([
   page('/', DashboardPage),
   page('/desk', DeskPage),
-  page('/orders', OrdersPage),
+  withQuery('/orders', OrdersPage),
   page('/orders/$id', OrderDetailPage),
   page('/pricing', PricingPage),
   page('/market', MarketPage),
@@ -51,12 +54,19 @@ const routeTree = rootRoute.addChildren([
   page('/reconciliation', ReconcilePage),
   page('/finance', FinancePage),
   page('/reports', ReportsPage),
-  page('/settings', () => <Placeholder titleKey="admin.settings" />),
+  page('/approvals', ApprovalsPage),
+  // boards of later admin slices: the menu links them, the page says they are coming
+  page('/delivery', () => <SoonPage titleKey="admin.nav.delivery" />),
+  page('/support', () => <SoonPage titleKey="admin.nav.support" />),
+  page('/broadcast', () => <SoonPage titleKey="admin.nav.broadcast" />),
+  page('/settings', () => <SoonPage titleKey="admin.nav.settings" />),
+  page('/staff', () => <SoonPage titleKey="admin.nav.staff" />),
+  page('/audit', () => <SoonPage titleKey="admin.nav.audit" />),
   page('/login', StaffLoginPage),
   page('/deposits', DepositsPage),
   page('/withdrawals', WithdrawalsPage),
   page('/kyc', KycReviewPage),
-  page('/customers', CustomersPage),
+  withQuery('/customers', CustomersPage),
   page('/customers/$id', CustomerDetailPage),
   // staging only: the API answers 404 elsewhere and the page says so
   page('/staging/sms', StagingSmsPage),

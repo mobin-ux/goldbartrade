@@ -67,8 +67,13 @@ describe.skipIf(ctx === null)('Phase 3 slice 1: pricing and market calendar on r
     const res = await t.request('GET', '/v1/staff/pricing', { cookie: await cookieOf(staff['gm']!) });
     expect(res.status).toBe(200);
     return res.json['pricing'] as {
-      instruments: Array<{ instrument: string; latest: StaffPrice | null; capacity: { vault: string; customerLiabilities: string; capacity: string } }>;
-      settings: { buySpreadPpm: string; sellSpreadPpm: string; feePpm: string };
+      instruments: Array<{
+        instrument: string;
+        latest: StaffPrice | null;
+        settings: { buySpreadPpm: string; sellSpreadPpm: string; feePpm: string };
+        capacity: { vault: string; customerLiabilities: string; capacity: string };
+      }>;
+      settings: { buySpreadPpm: string; sellSpreadPpm: string; feePpm: string; stalenessSeconds: number; spikePpmPerMinute: number; quoteValiditySeconds: number };
     };
   }
 
@@ -288,7 +293,7 @@ describe.skipIf(ctx === null)('Phase 3 slice 1: pricing and market calendar on r
       const cleared = await patch({ kill: { scope: 'INSTRUMENT_SIDE', instrument: 'GOLD_750', side: 'BUY', enabled: false } });
       expect(cleared.json['changed']).toBe(true);
       expect((await status()).disabledSides).toEqual([]);
-      const actions = await ctx!.db.selectFrom('audit_events').select('action').where('action', 'like', 'market.kill%').execute();
+      const actions = await ctx!.db.selectFrom('audit_events').select('action').where('action', 'like', 'market.kill%').orderBy('seq').execute();
       expect(actions.map((a) => a.action)).toEqual(['market.kill_set', 'market.kill_cleared']);
     });
 
@@ -331,6 +336,73 @@ describe.skipIf(ctx === null)('Phase 3 slice 1: pricing and market calendar on r
 
       expect((await t.request('DELETE', `/v1/staff/market/special-days/${id}`, { cookie: desk })).status).toBe(200);
       expect((await t.request('DELETE', `/v1/staff/market/special-days/${id}`, { cookie: desk })).status).toBe(404);
+    });
+  });
+  // -------------------------------------------------------------------------
+  describe('admin slice A: per-instrument spreads, chart, change history, shell', () => {
+    it("reports each instrument's own spreads and fee, and the pricing rules", async () => {
+      const view = await staffPricing();
+      for (const i of view.instruments) {
+        expect(i.settings).toMatchObject({ sellSpreadPpm: '5000', feePpm: '5000' });
+      }
+      expect(view.settings).toMatchObject({ stalenessSeconds: 60, spikePpmPerMinute: 15000, quoteValiditySeconds: 30 });
+    });
+
+    it('a scoped UPDATE_SPREAD_FEE changes that instrument only', async () => {
+      const before = await staffPricing();
+      const coinBefore = before.instruments.find((i) => i.instrument === 'EMAMI_COIN')!.settings;
+      const decided = await approveViaMakerChecker('UPDATE_SPREAD_FEE', { feePpm: '6000', scope: 'GOLD_750' });
+      expect(decided.state).toBe('APPROVED');
+      const after = await staffPricing();
+      expect(after.instruments.find((i) => i.instrument === 'GOLD_750')!.settings.feePpm).toBe('6000');
+      expect(after.instruments.find((i) => i.instrument === 'EMAMI_COIN')!.settings).toEqual(coinBefore);
+      expect(after.settings.feePpm).toBe(before.settings.feePpm);
+    });
+
+    it('lists price changes with the figures before and after, and who made and approved them', async () => {
+      const res = await t.request('GET', '/v1/staff/pricing/changes', { cookie: await cookieOf(staff['desk']!) });
+      expect(res.status).toBe(200);
+      const changes = res.json['changes'] as Array<Record<string, unknown>>;
+      expect(changes[0]).toMatchObject({
+        kind: 'SPREAD_FEE',
+        instrument: 'GOLD_750',
+        fields: [{ field: 'feePpm', from: '5000', to: '6000' }],
+        makerName: 'price.gm',
+        checkerName: 'price.gm2',
+        state: 'PUBLISHED',
+      });
+      const manual = changes.filter((c) => c['kind'] === 'MANUAL_PRICE');
+      expect(manual.map((c) => c['state'])).toEqual(expect.arrayContaining(['ACTIVE', 'PENDING']));
+      const shared = changes.find((c) => c['kind'] === 'SPREAD_FEE' && c['instrument'] === null)!;
+      expect(shared['fields']).toEqual([{ field: 'buySpreadPpm', from: '5000', to: '4500' }]);
+    });
+
+    it('names the maker and checker on the approvals list', async () => {
+      const res = await t.request('GET', '/v1/staff/approvals?state=APPROVED', { cookie: await cookieOf(staff['gm']!) });
+      expect(res.status).toBe(200);
+      const [latest] = res.json['approvals'] as Array<{ makerName: string; checkerName: string | null }>;
+      expect(latest).toMatchObject({ makerName: 'price.gm', checkerName: 'price.gm2' });
+    });
+
+    it("returns today's mids for the chart, oldest first", async () => {
+      const gm = await cookieOf(staff['gm']!);
+      const res = await t.request('GET', '/v1/staff/pricing/intraday?instrument=GOLD_750', { cookie: gm });
+      expect(res.status).toBe(200);
+      const points = (res.json['intraday'] as { points: Array<{ at: string; midToman: string }> }).points;
+      expect(points.length).toBeGreaterThan(0);
+      expect(points.map((p) => p.at)).toEqual([...points.map((p) => p.at)].sort());
+      expect(points.at(-1)!.midToman).toBe(FEED_MID.GOLD_750.toString());
+      expect((await t.request('GET', '/v1/staff/pricing/intraday?instrument=SILVER', { cookie: gm })).status).toBe(400);
+    });
+
+    it('serves the admin shell to any signed-in staff member, never to customers', async () => {
+      const res = await t.request('GET', '/v1/staff/dashboard/shell', { cookie: await cookieOf(staff['fin']!) });
+      expect(res.status, JSON.stringify(res.json)).toBe(200);
+      const shell = res.json['shell'] as { staff: unknown; counts: { approvals: number }; prices: Array<{ instrument: string }> };
+      expect(shell.staff).toEqual({ id: staff['fin']!.id, displayName: 'price.fin', roleNameFa: 'مالی' });
+      expect(shell.counts.approvals).toBeGreaterThanOrEqual(1);
+      expect(shell.prices.map((p) => p.instrument)).toEqual(['GOLD_750', 'EMAMI_COIN']);
+      expect((await t.request('GET', '/v1/staff/dashboard/shell', { cookie: customerCookie })).status).toBe(401);
     });
   });
 });

@@ -91,8 +91,10 @@ async function seedTrading(db: Db, staffId: string): Promise<void> {
   const pricing = new PricingService(db, settings, audit, new FakePriceFeedAdapter(), new OutboxService(db));
   const ledger = new LedgerService(db);
 
-  for (const key of ['pricing.buy_spread_ppm', 'pricing.sell_spread_ppm']) {
-    if ((await settings.getInt(key)) !== DEV_SPREAD_PPM) {
+  const spreadKeys = ['pricing.buy_spread_ppm', 'pricing.sell_spread_ppm'];
+  // each instrument has its own keys since 025 (UI-21)
+  for (const key of [...spreadKeys, ...spreadKeys.flatMap((k) => INSTRUMENTS.map((i) => `${k}.${i}`))]) {
+    if ((await settings.getEffective(key))?.value !== DEV_SPREAD_PPM) {
       // dev-only shortcut around the approval flow; refused in production above
       await sql`INSERT INTO settings (key, value_json, value_type, affects_money, created_by)
                 VALUES (${key}, ${JSON.stringify(DEV_SPREAD_PPM)}::jsonb, 'integer', true, ${staffId})`.execute(db);

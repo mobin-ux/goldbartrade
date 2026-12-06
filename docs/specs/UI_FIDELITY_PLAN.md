@@ -40,7 +40,12 @@ states. `design/` stays read-only.
 | 4 ✅ | Deposit, DepositResult, DepositRejected, Withdraw, WithdrawStatus, BankAccounts, BankAdd, BankRemove | `/deposit*`, `/withdraw*`, `/bank-accounts*` | Shared form, status and bank pieces in `@sharghi/ui`. Probe diffs empty apart from UI-4, UI-5, UI-7 and UI-14…UI-19. |
 | 5 | Login, Otp, Kyc, Verification, Profile, PersonalInfo, Notifications, Logout, HomeNew, QuickActions | auth, profile, `/notifications`, first-run home | HomeNew is the home state with nothing held yet. |
 | 6 (Phase 6) | Delivery, DeliveryDone, PriceDetail, PriceCoin, PriceAlert, Security, Passcode, Settings, Support | new routes | Need Phase 6 backend (delivery, alerts, passcode, support); built with that phase. |
-| 7+ | 26 `Admin*` boards | admin app | Same method; the admin shell first, then screen by screen. |
+| A ✅ | (admin shell), AdminPricing, AdminApprovals | admin `/pricing`, `/approvals` + shell | Shell on every admin page. Manual price, per-instrument spreads, rules, history. Probe diffs empty apart from UI-20…UI-26. |
+| B | AdminDashboard, AdminDesk, AdminDeskReject, AdminOrders, AdminOrderDetail, AdminMarket | admin trading pages | Next admin slice. |
+| C | AdminDeposits, AdminWithdrawals, AdminCustomers, AdminCustomer, AdminKyc | admin money and customer pages | |
+| D | AdminTreasury, AdminHedge, AdminCounterparties, AdminReconcile, AdminFinance, AdminReports | admin back-office pages | |
+| E | AdminLogin, AdminSettings, AdminStaff, AdminAudit | sign-in and system pages | Settings, staff and audit need their own APIs. |
+| F (Phase 6) | AdminDelivery, AdminSupport, AdminBroadcast | new admin routes | Built with the Phase 6 backend. |
 
 Each slice: typecheck, lint, tests, an empty probe diff per board, then a PR.
 
@@ -121,3 +126,24 @@ Each slice: typecheck, lint, tests, an empty probe diff per board, then a PR.
 - Checking: the fixture API serves the deposit info, six instruments, the board deposits and
   withdrawal, and accepts the money POSTs (and DELETE for bank accounts). Masks are the server's
   (UI-5).
+
+## Admin slice A built
+
+- Shell (`apps/admin/src/Shell.tsx`): the boards' side menu (five titled groups, 20px icons, count
+  badges, collapsed to icons at 1180px and to a top row at 760px), top bar with search (Ctrl K),
+  published prices, market pill, approvals bell and the staff member's name and role. One request,
+  `GET /v1/staff/dashboard/shell`, feeds the badges and the top bar (every 30 s).
+- AdminPricing: a card per instrument with its own spreads and fee (percent in, ppm out, exact),
+  customer prices previewed by `GET /v1/staff/pricing/preview`, and "ارسال برای تأیید دوم" as a
+  scoped `UPDATE_SPREAD_FEE`. Manual price dialog (`SET_MANUAL_PRICE`), stop/resume (global kill),
+  today's mid chart (`GET /v1/staff/pricing/intraday`), sources, change history
+  (`GET /v1/staff/pricing/changes`) and pricing rules (`UPDATE_SETTING_MONEY`).
+- AdminApprovals: pending requests with approve / reject (confirm, reason), own requests locked,
+  recent decisions, and the board's list of what needs a second approval. Requests list maker and
+  checker names.
+- API: per-instrument spread and fee keys (migration 025, shared key as fallback), the pricing
+  view's per-instrument settings and rules, the intraday and changes read models, the shell
+  endpoint, and staff names on approvals.
+- Checking: the fixture API serves the staff endpoints with the boards' figures; the admin app runs
+  on 5174 (`.claude/launch.json` "admin"). Above the tables the probe diff is empty; the rest differs
+  only where UI-20…UI-26 say so.

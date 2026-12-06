@@ -1,11 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { INSTRUMENT_CODES, type DashboardAlert, type HedgingOverview, type PriceSourceCode, type StaffDashboard } from '@sharghi/contracts';
+import { INSTRUMENT_CODES, type DashboardAlert, type HedgingOverview, type PriceSourceCode, type StaffDashboard, type StaffShell } from '@sharghi/contracts';
 import { sql } from 'kysely';
 import type { Db } from '../../../../db/kysely.js';
 import { KYSELY } from '../../../../db/tokens.js';
 import { HedgeService } from '../../../company/hedging/application/hedge.service.js';
 import { LedgerService } from '../../../money-core/ledger/application/ledger.service.js';
 import { freeLiquidity, segregationShortfall } from '../../../money-core/ledger/domain/cash-position.js';
+import { PricingService } from '../../../money-core/pricing/application/pricing.service.js';
 import { sellCapacity } from '../../../money-core/pricing/application/sell-capacity.js';
 import { MarketService } from '../../../trading/market-calendar/application/market.service.js';
 import { FinanceService } from '../../accounting-reporting/application/finance.service.js';
@@ -31,7 +32,43 @@ export class DashboardService {
     @Inject(LedgerService) private readonly ledger: LedgerService,
     @Inject(HedgeService) private readonly hedging: HedgeService,
     @Inject(FinanceService) private readonly finance: FinanceService,
+    @Inject(PricingService) private readonly pricing: PricingService,
   ) {}
+
+  /**
+   * What the admin shell shows on every page: who is signed in, the side menu's work counts, the
+   * market state and the published prices. Read-only; every signed-in staff member may read it.
+   */
+  async shell(staff: { id: string; displayName: string; roleCode: string }): Promise<StaffShell> {
+    const [queues, market, latest, now, window, role] = await Promise.all([
+      this.queues(),
+      this.market.getStatus(this.db),
+      this.pricing.getLatestPublished(),
+      this.pricing.dbNow(),
+      this.pricing.stalenessSeconds(),
+      this.db.selectFrom('roles').select('name_fa').where('code', '=', staff.roleCode).executeTakeFirst(),
+    ]);
+    const order = new Map(INSTRUMENT_CODES.map((code, i) => [code, i]));
+    return {
+      staff: { id: staff.id, displayName: staff.displayName, roleNameFa: role?.name_fa ?? staff.roleCode },
+      counts: {
+        desk: queues.deskOpen + queues.manualReview,
+        deposits: queues.depositsPending,
+        withdrawals: queues.withdrawalsPending,
+        kyc: queues.kycPending,
+        approvals: queues.approvalsPending,
+      },
+      market: { open: market.open, closesAt: market.closesAt, nextOpenAt: market.nextOpenAt },
+      prices: [...latest]
+        .sort((a, b) => (order.get(a.instrumentCode) ?? 0) - (order.get(b.instrumentCode) ?? 0))
+        .map((row) => ({
+          instrument: row.instrumentCode,
+          customerBuyToman: row.customerBuyToman.toString(),
+          customerSellToman: row.customerSellToman.toString(),
+          stale: this.pricing.rowStale(row, now, window),
+        })),
+    };
+  }
 
   async view(): Promise<StaffDashboard> {
     const db = this.db;

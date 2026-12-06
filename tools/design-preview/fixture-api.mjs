@@ -13,12 +13,13 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { asPpm, computeBuyByQuantity, computeBuyByToman, computeSell } from '../../packages/money/dist/index.js';
+import { asPpm, computeBuyByQuantity, computeBuyByToman, computeSell, publishCustomerPrices } from '../../packages/money/dist/index.js';
 
 const port = Number(process.argv[2] ?? process.env.PORT ?? 3001);
 const origins = new Set([
   process.env.APP_ORIGIN ?? 'http://localhost:5173',
   'http://localhost:5180',
+  process.env.ADMIN_ORIGIN ?? 'http://localhost:5174',
 ]);
 // Layout probes posted from either page land here for diffing (POST /__probe/<name>).
 const probeDir = process.env.PROBE_DIR ?? join(tmpdir(), 'sg-design-probe');
@@ -304,6 +305,114 @@ function readJson(req) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Admin (staff) fixtures: the figures of AdminPricing / AdminApprovals, same instant as PUBLISHED.
+// ---------------------------------------------------------------------------
+const staffNow = '2026-11-15T16:29:03.000Z';
+const spreads = { buySpreadPpm: '5000', sellSpreadPpm: '5000', feePpm: '5000' };
+const capacity = (instrument, unit, n) => ({ instrument, unit, vault: n, customerLiabilities: '0', openBuyOrders: '0', capacity: n });
+const published = (instrument, mid, buy, sell, n) => ({
+  id: id(n),
+  instrument,
+  midToman: mid,
+  ...spreads,
+  customerBuyToman: buy,
+  customerSellToman: sell,
+  source: 'PRIMARY',
+  publishedAt: PUBLISHED,
+  expiresAt: null,
+  stale: false,
+});
+const staffPricing = {
+  pricing: {
+    instruments: [
+      {
+        instrument: 'GOLD_750',
+        priceStepToman: '1000',
+        settings: spreads,
+        latest: published('GOLD_750', '24717000', '24841000', '24593000', 81),
+        latestTick: { midToman: '24717000', source: 'PRIMARY', observedAt: '2026-11-15T16:29:00.000Z' },
+        manual: null,
+        capacity: capacity('GOLD_750', 'XAU750_MG', '12000000'),
+      },
+      {
+        instrument: 'EMAMI_COIN',
+        priceStepToman: '100000',
+        settings: spreads,
+        latest: published('EMAMI_COIN', '253350000', '254600000', '252100000', 82),
+        latestTick: { midToman: '253350000', source: 'PRIMARY', observedAt: '2026-11-15T16:29:00.000Z' },
+        manual: null,
+        capacity: capacity('EMAMI_COIN', 'EMAMI_PC', '400'),
+      },
+    ],
+    settings: { ...spreads, stalenessSeconds: 60, spikePpmPerMinute: 20000, quoteValiditySeconds: 30 },
+    now: staffNow,
+  },
+};
+// 9:00 … 19:00 Tehran, then the latest tick at 19:59 (board chart)
+const intradayMids = ['24652000', '24668000', '24661000', '24684000', '24701000', '24695000', '24688000', '24706000', '24722000', '24714000', '24709000'];
+const staffIntraday = {
+  intraday: {
+    instrument: 'GOLD_750',
+    points: [
+      ...intradayMids.map((midToman, h) => ({ at: new Date(Date.parse('2026-11-15T05:30:00.000Z') + h * 3_600_000).toISOString(), midToman })),
+      { at: '2026-11-15T16:29:00.000Z', midToman: '24717000' },
+    ],
+  },
+};
+const staffNames = { nima: 'نیما احمدی', elham: 'الهام رستمی', kaveh: 'کاوه مرادی' };
+const staffChanges = {
+  changes: [
+    { id: id(91), at: '2026-11-15T15:40:00.000Z', kind: 'SPREAD_FEE', instrument: 'GOLD_750', fields: [{ field: 'buySpreadPpm', from: '4500', to: '5000' }], manual: null, makerName: staffNames.nima, checkerName: staffNames.elham, state: 'PUBLISHED' },
+    { id: id(92), at: '2026-11-15T05:25:00.000Z', kind: 'SPREAD_FEE', instrument: 'EMAMI_COIN', fields: [{ field: 'feePpm', from: '6000', to: '5000' }], manual: null, makerName: staffNames.kaveh, checkerName: null, state: 'PENDING' },
+    { id: id(93), at: '2026-11-14T18:10:00.000Z', kind: 'MANUAL_PRICE', instrument: 'EMAMI_COIN', fields: [], manual: { midToman: '253000000', effectiveUntil: '2026-11-14T18:25:00.000Z', minutes: 15 }, makerName: staffNames.elham, checkerName: staffNames.kaveh, state: 'EXPIRED' },
+  ],
+};
+const staffMe = id(99);
+const approval = (n, over) => ({ id: id(n), type: 'UPDATE_SPREAD_FEE', state: 'PENDING', payload: {}, makerId: id(98), makerName: staffNames.kaveh, checkerId: null, checkerName: null, outcome: null, createdAt: '2026-11-15T05:25:00.000Z', decidedAt: null, ...over });
+const staffApprovals = [
+  approval(92, { payload: { scope: 'EMAMI_COIN', instrumentCode: 'EMAMI_COIN', feePpm: '5000' } }),
+  approval(91, { state: 'APPROVED', makerName: staffNames.nima, checkerId: staffMe, checkerName: staffNames.elham, createdAt: '2026-11-15T15:35:00.000Z', decidedAt: '2026-11-15T15:40:00.000Z', payload: { scope: 'GOLD_750', buySpreadPpm: '5000' } }),
+  approval(93, { type: 'SET_MANUAL_PRICE', state: 'APPROVED', makerId: staffMe, makerName: staffNames.elham, checkerId: id(98), checkerName: staffNames.kaveh, createdAt: '2026-11-14T18:05:00.000Z', decidedAt: '2026-11-14T18:10:00.000Z', payload: { instrumentCode: 'EMAMI_COIN', midToman: '253000000', effectiveUntil: '2026-11-14T18:25:00.000Z' } }),
+];
+const staffShell = {
+  shell: {
+    staff: { id: staffMe, displayName: staffNames.elham, roleNameFa: 'مدیر کل' },
+    counts: { desk: 3, deposits: 7, withdrawals: 4, kyc: 5, approvals: 3 },
+    market: { open: true, closesAt: '2026-11-15T18:30:00.000Z', nextOpenAt: null },
+    prices: [
+      { instrument: 'GOLD_750', customerBuyToman: '24841000', customerSellToman: '24593000', stale: false },
+      { instrument: 'EMAMI_COIN', customerBuyToman: '254600000', customerSellToman: '252100000', stale: false },
+    ],
+  },
+};
+const staffMarket = {
+  market: {
+    status: { open: true, closedReason: null, closesAt: '2026-11-15T18:30:00.000Z', nextOpenAt: null, messageFa: null, extraSpreadPpm: null, orderCapMg: null, disabledSides: [], now: staffNow },
+    kills: [],
+    schedule: [],
+    holidays: [],
+  },
+};
+
+function staffGet(path, q) {
+  if (path === '/v1/staff/dashboard/shell') return staffShell;
+  if (path === '/v1/staff/pricing') return staffPricing;
+  if (path === '/v1/staff/pricing/intraday') return staffIntraday;
+  if (path === '/v1/staff/pricing/changes') return staffChanges;
+  if (path === '/v1/staff/market') return staffMarket;
+  if (path === '/v1/staff/approvals') {
+    const state = q.get('state');
+    return { approvals: state ? staffApprovals.filter((a) => a.state === state) : staffApprovals };
+  }
+  if (path === '/v1/staff/pricing/preview') {
+    const step = q.get('instrument') === 'EMAMI_COIN' ? 100000n : 1000n;
+    const p = publishCustomerPrices(BigInt(q.get('midToman') ?? '1'), asPpm(BigInt(q.get('buySpreadPpm') ?? '0')), asPpm(BigInt(q.get('sellSpreadPpm') ?? '0')), step);
+    return { preview: { customerBuyToman: p.customerBuyToman.toString(), customerSellToman: p.customerSellToman.toString() } };
+  }
+  return undefined;
+}
+
 function cors(req, res) {
   const from = req.headers.origin;
   if (from && origins.has(from)) res.setHeader('Access-Control-Allow-Origin', from);
@@ -312,7 +421,7 @@ function cors(req, res) {
     'Access-Control-Allow-Headers',
     'Content-Type, X-Requested-With, X-Device-Id, Idempotency-Key',
   );
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
 }
 
 createServer((req, res) => {
@@ -398,7 +507,14 @@ createServer((req, res) => {
       });
     }
   }
-  if (path === '/v1/stream') {
+  if (path.startsWith('/v1/staff/') && req.method !== 'GET' && path !== '/v1/staff/stream') {
+    return void readJson(req).then(() => send(201, { approval: { id: id(97), state: 'PENDING' } }));
+  }
+  if (req.method === 'GET' && path.startsWith('/v1/staff/') && path !== '/v1/staff/stream') {
+    const found = staffGet(path, new URL(req.url ?? '/', 'http://localhost').searchParams);
+    if (found) return send(200, found);
+  }
+  if (path === '/v1/stream' || path === '/v1/staff/stream') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
     return; // held open, silent
   }

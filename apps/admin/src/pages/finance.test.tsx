@@ -4,12 +4,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App.js';
 import { createAppRouter } from '../router.js';
 import { financePeriods, jalaliMonthStart } from './finance.js';
+import { SHELL } from '../test-shell.js';
 
 function stubApi(routes: Record<string, unknown>) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) => {
       const path = new URL(url).pathname;
+      if (path === '/v1/staff/dashboard/shell') return Response.json(SHELL);
       if (path === '/health') return Response.json({ status: 'ok', service: 'api', version: '0', time: new Date().toISOString() });
       if (path in routes) return Response.json(routes[path]);
       return Response.json({ code: 'UNAUTHORIZED', message: 'x' }, { status: 401 });
@@ -123,6 +125,7 @@ describe('AdminFinance', () => {
       'fetch',
       vi.fn(async (url: string) => {
         const path = new URL(url).pathname;
+        if (path === '/v1/staff/dashboard/shell') return Response.json(SHELL);
         if (path === '/v1/staff/finance') return Response.json({ code: 'NOT_FOUND', message: 'x' }, { status: 404 });
         if (path in r) return Response.json(r[path]);
         return Response.json({ status: 'ok', service: 'api', version: '0', time: new Date().toISOString() });
