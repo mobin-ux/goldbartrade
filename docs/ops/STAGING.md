@@ -1,7 +1,8 @@
 # Staging on the shared VPS
 
 **URLs:** https://trade.sharghigold.ir (customer PWA) · https://trade-admin.sharghigold.ir (admin panel).
-Both are behind an nginx password and are not indexed.
+Both are open to anyone (the nginx site password was removed on 2026-12-06 at the owner's
+request) and are not indexed.
 
 **Status: staging, not for real money.** Every external service is still a test adapter
 (`apps/api/src/modules/platform/adapters/fakes.ts`):
@@ -14,7 +15,9 @@ Both are behind an nginx password and are not indexed.
 | Object storage | in memory | uploaded receipts and KYC images are lost on restart |
 | Supervisory | always OK | trades are not reported |
 
-The site gate must stay until each of these has a real adapter.
+Because the site is open, anyone can reach both login pages and use these test adapters; nothing
+they do moves real money or gold. Customers still need a login code, which only the General
+Manager can read in the test SMS inbox.
 
 ## How it runs
 
@@ -31,7 +34,7 @@ the other apps there: as systemd services.
 | Worker | `sharghi-trade-worker.service` (50% CPU, 340 MB max) |
 | Database | `sharghi_trade` on the existing PostgreSQL 18; roles `sharghi_migrator` (owner, migrations) and `sharghi_app` (least privilege); pg-boss in schema `pgboss` |
 | Secrets | `/etc/sharghi-trade/env` (API/worker, 0640) and `migrate.env` (0600), generated on the server and never printed |
-| nginx | `sites-available/sharghi-trade`, `snippets/sharghi-trade-*.conf`, `conf.d/sharghi-trade-limits.conf`, `.htpasswd-sharghi-trade`; wildcard certificate `/etc/letsencrypt/manual/sharghigold.ir-wildcard` |
+| nginx | `sites-available/sharghi-trade`, `snippets/sharghi-trade-*.conf`, `conf.d/sharghi-trade-limits.conf`; wildcard certificate `/etc/letsencrypt/manual/sharghigold.ir-wildcard` |
 | People's credentials | `/root/sharghi-trade-credentials.txt` and `/root/sharghi-trade-admin.txt` (0600) |
 
 Both services run as the unprivileged `sharghitrade` user. The sandbox is: read-only system, no
@@ -75,8 +78,7 @@ before a graceful reload) and the units. The first General Manager was created w
 systemctl disable --now sharghi-trade-api sharghi-trade-worker
 rm /etc/systemd/system/sharghi-trade-*.service && systemctl daemon-reload
 rm /etc/nginx/sites-enabled/sharghi-trade /etc/nginx/sites-available/sharghi-trade \
-   /etc/nginx/conf.d/sharghi-trade-limits.conf /etc/nginx/snippets/sharghi-trade-*.conf \
-   /etc/nginx/.htpasswd-sharghi-trade
+   /etc/nginx/conf.d/sharghi-trade-limits.conf /etc/nginx/snippets/sharghi-trade-*.conf
 nginx -t && systemctl reload nginx
 sudo -u postgres dropdb sharghi_trade && sudo -u postgres dropuser sharghi_app && sudo -u postgres dropuser sharghi_migrator
 rm -rf /opt/sharghi-trade /var/www/sharghi-trade /etc/sharghi-trade && userdel sharghitrade

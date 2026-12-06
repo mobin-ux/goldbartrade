@@ -9,10 +9,9 @@
 #     cluster (no change to postgresql.conf or pg_hba.conf; other databases untouched)
 #   - /etc/sharghi-trade/{env,migrate.env} with generated secrets (never printed)
 #   - nginx: conf.d/sharghi-trade-limits.conf, snippets/sharghi-trade-*.conf,
-#     sites-available/sharghi-trade (+ enabled), .htpasswd-sharghi-trade — validated with
+#     sites-available/sharghi-trade (+ enabled) — validated with
 #     `nginx -t` before a graceful reload; nothing else in /etc/nginx is modified
 #   - systemd units sharghi-trade-api / sharghi-trade-worker (enabled, started by release.sh)
-# Secrets for people (basic-auth password) go to /root/sharghi-trade-credentials.txt (0600).
 set -euo pipefail
 umask 077
 
@@ -22,7 +21,6 @@ BASE=/opt/sharghi-trade
 WWW=/var/www/sharghi-trade
 ETC=/etc/sharghi-trade
 SRC="$(cd "$(dirname "$0")" && pwd)"
-CREDS=/root/sharghi-trade-credentials.txt
 
 log() { printf '[bootstrap] %s\n' "$*"; }
 rand_hex() { openssl rand -hex "$1"; }
@@ -110,16 +108,8 @@ psql_su -c "GRANT CREATE ON DATABASE sharghi_trade TO sharghi_app"
 grep -q '^OBJECT_STORAGE_DIR=' "$ETC/env" || echo "OBJECT_STORAGE_DIR=$BASE/shared/objects" >>"$ETC/env"
 
 # --- nginx (new files only; validated before reload) -------------------------------------------
-if [ ! -f /etc/nginx/.htpasswd-sharghi-trade ]; then
-  gate_pw="$(rand_hex 12)"
-  printf 'sharghi:%s\n' "$(openssl passwd -apr1 "$gate_pw")" >/etc/nginx/.htpasswd-sharghi-trade
-  chown root:www-data /etc/nginx/.htpasswd-sharghi-trade && chmod 0640 /etc/nginx/.htpasswd-sharghi-trade
-  { echo "Sharghi trading STAGING — https://trade.sharghigold.ir and https://trade-admin.sharghigold.ir";
-    echo "site gate (browser prompt): username sharghi, password $gate_pw"; } >>"$CREDS"
-  chmod 0600 "$CREDS"
-  unset gate_pw
-  log "created the staging gate password (in $CREDS)"
-fi
+# The old site password file is no longer used (the gate was removed on 2026-12-06).
+rm -f /etc/nginx/.htpasswd-sharghi-trade
 install -m 0644 "$SRC/nginx/sharghi-trade-limits.conf" /etc/nginx/conf.d/sharghi-trade-limits.conf
 install -d -m 0755 /etc/nginx/snippets
 install -m 0644 "$SRC/nginx/sharghi-trade-common.conf" /etc/nginx/snippets/sharghi-trade-common.conf
