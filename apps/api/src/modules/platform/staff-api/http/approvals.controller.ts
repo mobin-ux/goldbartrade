@@ -21,14 +21,16 @@ import { CurrentStaff, RequirePermission, StaffGuard } from '../../identity-acce
 const uuidParam = z.string().uuid();
 const listQuery = z.object({ state: z.enum(['PENDING', 'APPROVED', 'REJECTED']).optional() });
 
-function view(r: ApprovalRecord): JsonValue {
+function view(r: ApprovalRecord, names?: ReadonlyMap<string, string>): JsonValue {
   return {
     id: r.id,
     type: r.type,
     state: r.state,
     payload: r.payload,
     makerId: r.makerId,
+    makerName: names?.get(r.makerId) ?? '',
     checkerId: r.checkerId,
+    checkerName: r.checkerId ? (names?.get(r.checkerId) ?? '') : null,
     outcome: r.outcome,
     createdAt: r.createdAt.toISOString(),
     decidedAt: r.decidedAt ? r.decidedAt.toISOString() : null,
@@ -54,7 +56,8 @@ export class ApprovalsController {
   async list(@Query() rawQuery: unknown): Promise<{ approvals: JsonValue[] }> {
     const query = parseBody(listQuery, rawQuery);
     const rows = await this.approvals.list(query.state ? { state: query.state } : {});
-    return { approvals: rows.map(view) };
+    const names = await this.approvals.staffNames(rows.flatMap((r) => (r.checkerId ? [r.makerId, r.checkerId] : [r.makerId])));
+    return { approvals: rows.map((r) => view(r, names)) };
   }
 
   /** Submitting needs the per-type permission, which the service checks against the maker. */

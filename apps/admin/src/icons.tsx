@@ -1,0 +1,233 @@
+import type { ReactNode } from 'react';
+
+/** Admin icons, drawn exactly as in the Admin* boards (24 grid, 1.75 stroke, round caps). */
+function Svg({ size = 20, children }: { size?: number | undefined; children: ReactNode }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {children}
+    </svg>
+  );
+}
+
+type IconProps = { size?: number | undefined };
+
+export const DashboardIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
+    <rect x="3" y="3" width="7" height="7" rx="2" />
+    <rect x="14" y="3" width="7" height="7" rx="2" />
+    <rect x="3" y="14" width="7" height="7" rx="2" />
+    <rect x="14" y="14" width="7" height="7" rx="2" />
+  </Svg>
+);
+export const DeskIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
+    <path d="M8 4v15" />
+    <path d="M4.5 7.5 8 4l3.5 3.5" />
+    <path d="M16 20V5" />
+    <path d="M12.5 16.5 16 20l3.5-3.5" />
+  </Svg>
+);
+export const OrdersIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
+    <path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2z" />
+    <path d="M9 8h6M9 11.5h6M9 15h3.5" />
+  </Svg>
+);
+export const PricingIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
+    <path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z" />
+    <circle cx="8" cy="8" r="1.5" />
+  </Svg>
+);
+export const MarketIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7v5l3 2" />
+  </Svg>
+);
+export const HedgeIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
+    <path d="M12 4v16" />
+    <path d="M8 20h8" />
+    <path d="M5 7h14" />
+    <path d="M5 7 2.5 13.5a2.5 2.5 0 0 0 5 0z" />
+    <path d="M19 7l-2.5 6.5a2.5 2.5 0 0 0 5 0z" />
+  </Svg>
+);
+export const CounterpartiesIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
+    <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+    <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+  </Svg>
+);
+export const TreasuryIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
+    <rect x="3" y="3" width="18" height="16" rx="3" />
+    <circle cx="12" cy="11" r="4" />
+    <path d="M12 7v1.5M12 13.5V15M8 11h1.5M14.5 11H16" />
+    <path d="M7 19v2M17 19v2" />
+  </Svg>
+);
+export const DepositsIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
+    <path d="M12 4v10.5" />
+    <path d="M7.5 10 12 14.5 16.5 10" />
+    <path d="M4 16.5v2A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-2" />
+  </Svg>
+);
+export const WithdrawalsIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
+    <path d="M12 14.5V4" />
+    <path d="M7.5 8.5 12 4l4.5 4.5" />
+    <path d="M4 16.5v2A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-2" />
+  </Svg>
+);
+export const DeliveryIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
+    <path d="M12 3 4 7v10l8 4 8-4V7z" />
+    <path d="M4 7l8 4 8-4" />
+    <path d="M12 11v10" />
+  </Svg>
+);
+export const ReconcileIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
+    <path d="M7 4 3 8l4 4" />
+    <path d="M3 8h13" />
+    <path d="M17 12l4 4-4 4" />
+    <path d="M21 16H8" />
+  </Svg>
+);
+export const CustomersIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
+    <circle cx="9" cy="8" r="3.5" />
+    <path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5" />
+    <path d="M16 4.6a3.5 3.5 0 0 1 0 6.8" />
+    <path d="M18.5 14.8c1.7.7 2.7 2.4 3 5.2" />
+  </Svg>
+);
+export const KycIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
+    <rect x="3" y="5" width="18" height="14" rx="2.5" />
+    <circle cx="9" cy="11" r="2" />
+    <path d="M6 16a3 3 0 0 1 6 0" />
+    <path d="M14.5 10h3.5M14.5 13.5h3.5" />
+  </Svg>
+);
+export const SupportIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
+    <path d="M4.5 14v-2a7.5 7.5 0 0 1 15 0v2" />
+    <rect x="3.5" y="13.5" width="4" height="6" rx="1.5" />
+    <rect x="16.5" y="13.5" width="4" height="6" rx="1.5" />
+    <path d="M18.5 19.5a3 3 0 0 1-3 2H13" />
+  </Svg>
+);
+export const FinanceIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
+    <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H17a1 1 0 0 1 1 1v2" />
+    <path d="M4 7.5V18a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 1 4 7.5Z" />
+    <path d="M16 14h.5" />
+  </Svg>
+);
+export const ReportsIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
+    <path d="M3.5 17 9 11.5l4 4L20.5 8" />
+    <path d="M15 8h5.5v5.5" />
+  </Svg>
+);
+export const ApprovalsIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
+    <circle cx="9" cy="8" r="3.5" />
+    <path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5 1.6 0 3 .5 4.1 1.4" />
+    <path d="M15.5 18l2 2 4-4" />
+  </Svg>
+);
+export const BroadcastIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
+    <path d="M4 10v4a1 1 0 0 0 1 1h2l6 4V5L7 9H5a1 1 0 0 0-1 1z" />
+    <path d="M17 9a4 4 0 0 1 0 6" />
+  </Svg>
+);
+export const SettingsIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
+    <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+    <circle cx="15" cy="7" r="2" />
+    <circle cx="9" cy="17" r="2" />
+  </Svg>
+);
+export const StaffIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
+    <path d="M12 3 5 6v5.5c0 4.3 3 7.8 7 9.5 4-1.7 7-5.2 7-9.5V6z" />
+    <path d="m9 12 2.2 2.2L15.5 10" />
+  </Svg>
+);
+export const AuditIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
+    <path d="M9 6h11M9 12h11M9 18h11" />
+    <path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" />
+  </Svg>
+);
+export const LogoutIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
+    <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />
+    <path d="M10 8l-4 4 4 4" />
+    <path d="M6 12h10" />
+  </Svg>
+);
+export const SearchIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="m20 20-4.4-4.4" />
+  </Svg>
+);
+export const BellIcon = ({ size = 22 }: IconProps) => (
+  <Svg size={size}>
+    <path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15z" />
+    <path d="M10 20.5a2 2 0 0 0 4 0" />
+  </Svg>
+);
+export const PowerIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <path d="M12 3v8" />
+    <path d="M6.3 6.8a8 8 0 1 0 11.4 0" />
+  </Svg>
+);
+export const PencilIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <path d="M4 20h4L19 9l-4-4L4 16z" />
+    <path d="M13.5 6.5l4 4" />
+  </Svg>
+);
+export const CheckCircleIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="m8 12.5 3 3 5-6" />
+  </Svg>
+);
+export const CheckIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <path d="m5 12.5 4.5 4.5L19 7.5" />
+  </Svg>
+);
+export const CloseIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <path d="M6 6l12 12M18 6 6 18" />
+  </Svg>
+);
+export const InfoIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 11v5.5" />
+    <path d="M12 7.6v.2" />
+  </Svg>
+);

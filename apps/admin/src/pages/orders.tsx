@@ -1,7 +1,7 @@
 import { STAFF_ORDER_BUCKETS, type StaffOrderBucket, type StaffOrderDetail, type StaffOrderList, type StaffOrderRow } from '@sharghi/contracts';
 import { formatGramsFromMg, formatTehranJalali, formatToman, t, tDynamic, toPersianDigits } from '@sharghi/i18n';
 import { Alert, Button, SummaryRow, TextField, type StatusTone } from '@sharghi/ui';
-import { Link, useParams } from '@tanstack/react-router';
+import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { useState } from 'react';
 import { staffText, useStaffQuery, useStaffStream } from '../api.js';
 import { AdminPage, Badge, LoadError, TableSkeleton, toman, when } from './common.js';
@@ -39,8 +39,16 @@ export function OrdersPage() {
   const [side, setSide] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [q, setQ] = useState('');
-  const [search, setSearch] = useState('');
+  // the top-bar search lands here as ?q= (order number or tracking code)
+  const fromUrl = useSearch({ strict: false }).q ?? '';
+  const [q, setQ] = useState(fromUrl);
+  const [search, setSearch] = useState(fromUrl);
+  const [seen, setSeen] = useState(fromUrl);
+  if (fromUrl !== seen) {
+    setSeen(fromUrl);
+    setQ(fromUrl);
+    setSearch(fromUrl);
+  }
   const [offset, setOffset] = useState(0);
   const params = new URLSearchParams();
   if (bucket !== 'ALL') params.set('bucket', bucket);

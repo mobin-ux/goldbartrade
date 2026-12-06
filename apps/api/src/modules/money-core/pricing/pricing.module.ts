@@ -10,6 +10,7 @@ import { SettingsModule } from '../../platform/settings/settings.module.js';
 import { SettingsService } from '../../platform/settings/settings.service.js';
 import { LedgerModule } from '../ledger/ledger.module.js';
 import { PriceFeedPoller } from './application/price-feed-poller.service.js';
+import { PricingHistoryService } from './application/pricing-history.service.js';
 import { PricingService } from './application/pricing.service.js';
 import { SetManualPriceHandler } from './application/set-manual-price.handler.js';
 import { UpdateSpreadFeeHandler } from './application/update-spread-fee.handler.js';
@@ -20,7 +21,7 @@ import { StaffPricingController } from './http/staff-pricing.controller.js';
 @Module({
   imports: [ApprovalsModule, SettingsModule, LedgerModule, AdaptersModule, AuditModule, OutboxModule, IdempotencyModule, IdentityModule],
   controllers: [StaffPricingController, CustomerPricesController],
-  providers: [PricingService, PriceFeedPoller],
+  providers: [PricingService, PricingHistoryService, PriceFeedPoller],
   exports: [PricingService, PriceFeedPoller],
 })
 export class PricingModule implements OnModuleInit {

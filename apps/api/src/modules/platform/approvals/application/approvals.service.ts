@@ -223,6 +223,14 @@ export class ApprovalsService {
     return (await query.execute()).map(toRecord);
   }
 
+  /** Display names of staff users (makers and checkers shown next to requests). */
+  async staffNames(ids: readonly string[]): Promise<Map<string, string>> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return new Map();
+    const rows = await this.db.selectFrom('staff_users').select(['id', 'display_name']).where('id', 'in', unique).execute();
+    return new Map(rows.map((r) => [r.id, r.display_name]));
+  }
+
   /** Shared guards for approve/reject: permission, row lock, state, maker != checker. */
   private async lockForDecision(
     trx: Db,

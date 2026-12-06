@@ -9,11 +9,29 @@ import type { InstrumentCode, TradeSide } from '../../../../db/types.js';
 import { PRICE_FEED_PORT, type PriceFeedPort } from '../../../platform/adapters/ports.js';
 import { AuditService } from '../../../platform/audit/audit.service.js';
 import { OutboxService } from '../../../platform/outbox/outbox.service.js';
-import { SettingsService } from '../../../platform/settings/settings.service.js';
+import { SettingValueError, SettingsService } from '../../../platform/settings/settings.service.js';
 import { sellCapacity } from './sell-capacity.js';
 
 export const INSTRUMENTS: readonly InstrumentCode[] = ['GOLD_750', 'EMAMI_COIN'];
 export type PriceSourceCode = 'PRIMARY' | 'BACKUP' | 'MANUAL';
+
+/** Shared spread / fee keys; each instrument has its own `<key>.<instrument>` since 025 (UI-21). */
+export const SPREAD_FEE_KEYS = {
+  buySpreadPpm: 'pricing.buy_spread_ppm',
+  sellSpreadPpm: 'pricing.sell_spread_ppm',
+  feePpm: 'fees.commission_ppm',
+} as const;
+export type SpreadFeeField = keyof typeof SPREAD_FEE_KEYS;
+
+export function instrumentKey(base: string, instrument: InstrumentCode): string {
+  return `${base}.${instrument}`;
+}
+
+export interface SpreadFee {
+  buySpreadPpm: bigint;
+  sellSpreadPpm: bigint;
+  feePpm: bigint;
+}
 
 /** Feed call timeout; `PRICE_FEED_TIMEOUT_MS` overrides the 5 s default (operational, not money). */
 function feedTimeoutMs(): number {
@@ -272,9 +290,10 @@ export class PricingService {
     if (mid === null) {
       return fail(409, ErrorCode.PRICE_STALE, `No fresh mid price for ${input.instrument}; ingest from the feed first`);
     }
-    const buySpreadPpm = input.overrides?.buySpreadPpm ?? (await this.settings.getBigInt('pricing.buy_spread_ppm', trx));
-    const sellSpreadPpm = input.overrides?.sellSpreadPpm ?? (await this.settings.getBigInt('pricing.sell_spread_ppm', trx));
-    const feePpm = input.overrides?.feePpm ?? (await this.settings.getBigInt('fees.commission_ppm', trx));
+    const effective = await this.spreadFee(input.instrument, trx);
+    const buySpreadPpm = input.overrides?.buySpreadPpm ?? effective.buySpreadPpm;
+    const sellSpreadPpm = input.overrides?.sellSpreadPpm ?? effective.sellSpreadPpm;
+    const feePpm = input.overrides?.feePpm ?? effective.feePpm;
     const step = await this.priceStep(input.instrument, trx);
     let prices: CustomerPrices;
     try {
@@ -379,21 +398,45 @@ export class PricingService {
     return published.value;
   }
 
+  /** One spread / fee figure for an instrument: its own key, else the shared key. */
+  async instrumentSetting(field: SpreadFeeField, instrument: InstrumentCode, trx?: Db): Promise<bigint> {
+    const key = instrumentKey(SPREAD_FEE_KEYS[field], instrument);
+    const own = await this.settings.getEffective(key, trx);
+    if (own === undefined) {
+      return this.settings.getBigInt(SPREAD_FEE_KEYS[field], trx);
+    }
+    if (typeof own.value !== 'number' || !Number.isSafeInteger(own.value)) {
+      throw new SettingValueError(key, 'integer');
+    }
+    return BigInt(own.value);
+  }
+
+  async spreadFee(instrument: InstrumentCode, trx?: Db): Promise<SpreadFee> {
+    const [buySpreadPpm, sellSpreadPpm, feePpm] = await Promise.all([
+      this.instrumentSetting('buySpreadPpm', instrument, trx),
+      this.instrumentSetting('sellSpreadPpm', instrument, trx),
+      this.instrumentSetting('feePpm', instrument, trx),
+    ]);
+    return { buySpreadPpm, sellSpreadPpm, feePpm };
+  }
+
   async staffView(): Promise<StaffPricingView> {
     const [now, window, latest] = await Promise.all([this.dbNow(), this.stalenessSeconds(), this.getLatestPublished()]);
     const byInstrument = new Map(latest.map((r) => [r.instrumentCode, r]));
     const instruments = await Promise.all(
       INSTRUMENTS.map(async (instrument) => {
-        const [tick, manual, capacity, step] = await Promise.all([
+        const [tick, manual, capacity, step, own] = await Promise.all([
           this.latestTick(instrument),
           this.activeManualPrice(instrument),
           sellCapacity(this.db, instrument),
           this.priceStep(instrument),
+          this.spreadFee(instrument),
         ]);
         const row = byInstrument.get(instrument);
         return {
           instrument,
           priceStepToman: step.toString(),
+          settings: { buySpreadPpm: own.buySpreadPpm.toString(), sellSpreadPpm: own.sellSpreadPpm.toString(), feePpm: own.feePpm.toString() },
           latest: row ? this.staffPriceView(row, now, window) : null,
           latestTick: tick ? { midToman: tick.midToman.toString(), source: tick.source, observedAt: tick.observedAt.toISOString() } : null,
           manual: manual ? { midToman: manual.midToman.toString(), effectiveUntil: manual.effectiveUntil.toISOString() } : null,
@@ -408,14 +451,23 @@ export class PricingService {
         };
       }),
     );
-    const [buy, sell, fee] = await Promise.all([
-      this.settings.getBigInt('pricing.buy_spread_ppm'),
-      this.settings.getBigInt('pricing.sell_spread_ppm'),
-      this.settings.getBigInt('fees.commission_ppm'),
+    const [buy, sell, fee, spike, quoteValidity] = await Promise.all([
+      this.settings.getBigInt(SPREAD_FEE_KEYS.buySpreadPpm),
+      this.settings.getBigInt(SPREAD_FEE_KEYS.sellSpreadPpm),
+      this.settings.getBigInt(SPREAD_FEE_KEYS.feePpm),
+      this.settings.getInt('pricing.spike_ppm_per_minute'),
+      this.settings.getInt('trading.quote_validity_seconds'),
     ]);
     return {
       instruments,
-      settings: { buySpreadPpm: buy.toString(), sellSpreadPpm: sell.toString(), feePpm: fee.toString(), stalenessSeconds: window },
+      settings: {
+        buySpreadPpm: buy.toString(),
+        sellSpreadPpm: sell.toString(),
+        feePpm: fee.toString(),
+        stalenessSeconds: window,
+        spikePpmPerMinute: spike,
+        quoteValiditySeconds: quoteValidity,
+      },
       now: now.toISOString(),
     };
   }

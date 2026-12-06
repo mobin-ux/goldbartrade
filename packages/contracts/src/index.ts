@@ -185,6 +185,22 @@ export const approvalRejectSchema = z.object({
 });
 export type ApprovalReject = z.infer<typeof approvalRejectSchema>;
 
+/** A maker-checker request as staff see it (`GET /v1/staff/approvals`). */
+export const staffApprovalViewSchema = z.object({
+  id: z.string().uuid(),
+  type: z.enum(APPROVAL_TYPES),
+  state: z.enum(['PENDING', 'APPROVED', 'REJECTED']),
+  payload: z.record(z.string(), z.unknown()),
+  makerId: z.string().uuid(),
+  makerName: z.string(),
+  checkerId: z.string().uuid().nullable(),
+  checkerName: z.string().nullable(),
+  outcome: z.string().nullable(),
+  createdAt: z.string(),
+  decidedAt: z.string().nullable(),
+});
+export type StaffApprovalView = z.infer<typeof staffApprovalViewSchema>;
+
 export const updateSettingMoneyPayloadSchema = z.object({
   key: z.string().min(1).max(128),
   value: z.unknown(),
@@ -528,11 +544,20 @@ export const sellCapacityViewSchema = z.object({
 });
 export type SellCapacityView = z.infer<typeof sellCapacityViewSchema>;
 
+/** Spreads and fee that apply to one instrument (UI-21: per instrument since 025). */
+export const instrumentSpreadFeeSchema = z.object({
+  buySpreadPpm: integerStringSchema,
+  sellSpreadPpm: integerStringSchema,
+  feePpm: integerStringSchema,
+});
+export type InstrumentSpreadFee = z.infer<typeof instrumentSpreadFeeSchema>;
+
 export const staffPricingViewSchema = z.object({
   instruments: z.array(
     z.object({
       instrument: instrumentCodeSchema,
       priceStepToman: integerStringSchema,
+      settings: instrumentSpreadFeeSchema,
       latest: staffPublishedPriceSchema.nullable(),
       latestTick: z.object({ midToman: integerStringSchema, source: z.enum(PRICE_SOURCE_CODES), observedAt: z.string() }).nullable(),
       manual: z.object({ midToman: integerStringSchema, effectiveUntil: z.string() }).nullable(),
@@ -544,10 +569,70 @@ export const staffPricingViewSchema = z.object({
     sellSpreadPpm: integerStringSchema,
     feePpm: integerStringSchema,
     stalenessSeconds: z.number().int(),
+    /** Spike filter: a tick moving more than this (ppm) within a minute is refused. */
+    spikePpmPerMinute: z.number().int(),
+    /** How long a customer quote stays valid (seconds). */
+    quoteValiditySeconds: z.number().int(),
   }),
   now: z.string(),
 });
 export type StaffPricingView = z.infer<typeof staffPricingViewSchema>;
+
+/** Today's mid (Tehran day), the last accepted tick of each hour, oldest first. */
+export const staffPricingIntradaySchema = z.object({
+  instrument: instrumentCodeSchema,
+  points: z.array(z.object({ at: z.string(), midToman: integerStringSchema })),
+});
+export type StaffPricingIntraday = z.infer<typeof staffPricingIntradaySchema>;
+
+export const PRICING_CHANGE_FIELDS = [
+  'buySpreadPpm',
+  'sellSpreadPpm',
+  'feePpm',
+  'stalenessSeconds',
+  'spikePpmPerMinute',
+  'quoteValiditySeconds',
+] as const;
+export type PricingChangeField = (typeof PRICING_CHANGE_FIELDS)[number];
+export const PRICING_CHANGE_STATES = ['PENDING', 'PUBLISHED', 'REJECTED', 'ACTIVE', 'EXPIRED'] as const;
+export type PricingChangeState = (typeof PRICING_CHANGE_STATES)[number];
+
+/** One row of AdminPricing's change history (an approval request about prices). */
+export const staffPricingChangeSchema = z.object({
+  id: uuidSchema,
+  at: z.string(),
+  kind: z.enum(['SPREAD_FEE', 'MANUAL_PRICE', 'RULE']),
+  /** null = every instrument (a shared spread / fee change) or a rule. */
+  instrument: instrumentCodeSchema.nullable(),
+  fields: z.array(z.object({ field: z.enum(PRICING_CHANGE_FIELDS), from: integerStringSchema.nullable(), to: integerStringSchema })),
+  manual: z.object({ midToman: integerStringSchema, effectiveUntil: z.string(), minutes: z.number().int() }).nullable(),
+  makerName: z.string(),
+  checkerName: z.string().nullable(),
+  state: z.enum(PRICING_CHANGE_STATES),
+});
+export type StaffPricingChange = z.infer<typeof staffPricingChangeSchema>;
+
+/** Everything the admin shell shows on every page (side menu badges, top bar). */
+export const staffShellSchema = z.object({
+  staff: z.object({ id: uuidSchema, displayName: z.string(), roleNameFa: z.string() }),
+  counts: z.object({
+    desk: z.number().int(),
+    deposits: z.number().int(),
+    withdrawals: z.number().int(),
+    kyc: z.number().int(),
+    approvals: z.number().int(),
+  }),
+  market: z.object({ open: z.boolean(), closesAt: z.string().nullable(), nextOpenAt: z.string().nullable() }),
+  prices: z.array(
+    z.object({
+      instrument: instrumentCodeSchema,
+      customerBuyToman: integerStringSchema,
+      customerSellToman: integerStringSchema,
+      stale: z.boolean(),
+    }),
+  ),
+});
+export type StaffShell = z.infer<typeof staffShellSchema>;
 
 export const pricingPublishSchema = z.object({
   /** Omitted = publish every enabled instrument. */
@@ -570,6 +655,8 @@ export const updateSpreadFeePayloadSchema = z
     feePpm: ppmStringSchema.optional(),
     /** When set, republish this instrument from the latest fresh tick inside the approval. */
     instrumentCode: instrumentCodeSchema.optional(),
+    /** When set, the figures apply to this instrument only; otherwise to every instrument. */
+    scope: instrumentCodeSchema.optional(),
   })
   .refine((p) => p.buySpreadPpm !== undefined || p.sellSpreadPpm !== undefined || p.feePpm !== undefined, {
     message: 'at least one of buySpreadPpm, sellSpreadPpm, feePpm is required',

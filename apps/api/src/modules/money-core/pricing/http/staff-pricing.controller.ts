@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Inject, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
-import { pricingPreviewQuerySchema, pricingPublishSchema } from '@sharghi/contracts';
+import { instrumentCodeSchema, pricingPreviewQuerySchema, pricingPublishSchema } from '@sharghi/contracts';
+import { z } from 'zod';
 import type { FastifyReply } from 'fastify';
 import { ApiException, getRequestMeta, parseBody } from '../../../../common/http.js';
 import type { InstrumentCode, JsonValue } from '../../../../db/types.js';
@@ -7,7 +8,10 @@ import { idempotentWithPrepare } from '../../../platform/idempotency/http-helper
 import { IdempotencyService } from '../../../platform/idempotency/idempotency.service.js';
 import type { AuthedRequest, StaffPrincipal } from '../../../platform/identity-access/domain/principal.js';
 import { CurrentStaff, RequirePermission, StaffGuard } from '../../../platform/identity-access/http/auth.guards.js';
+import { PricingHistoryService } from '../application/pricing-history.service.js';
 import { INSTRUMENTS, PricingService, type FeedObservation } from '../application/pricing.service.js';
+
+const intradayQuery = z.object({ instrument: instrumentCodeSchema });
 
 /**
  * Staff pricing desk (AdminPricing). Spread / fee / manual-price changes go through
@@ -19,6 +23,7 @@ import { INSTRUMENTS, PricingService, type FeedObservation } from '../applicatio
 export class StaffPricingController {
   constructor(
     @Inject(PricingService) private readonly pricing: PricingService,
+    @Inject(PricingHistoryService) private readonly history: PricingHistoryService,
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
   ) {}
 
@@ -26,6 +31,21 @@ export class StaffPricingController {
   @RequirePermission('view_dashboard_reports')
   async view(): Promise<JsonValue> {
     return { pricing: await this.pricing.staffView() };
+  }
+
+  /** Today's mid for the AdminPricing chart (first accepted tick of each hour, then the latest). */
+  @Get('intraday')
+  @RequirePermission('view_dashboard_reports')
+  async intraday(@Query() raw: unknown): Promise<JsonValue> {
+    const q = parseBody(intradayQuery, raw);
+    return { intraday: await this.history.intraday(q.instrument) };
+  }
+
+  /** AdminPricing's change history: price-related approval requests with before / after figures. */
+  @Get('changes')
+  @RequirePermission('view_dashboard_reports')
+  async changes(): Promise<JsonValue> {
+    return { changes: await this.history.changes() };
   }
 
   @Get('preview')

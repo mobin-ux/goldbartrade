@@ -512,6 +512,260 @@ export const messages = {
   'admin.pricing.none': 'هنوز قیمتی منتشر نشده است.',
   /** PROVISIONAL — percent label for ppm inputs */
   'admin.pricing.ppmHint': 'به ppm (۵۰۰۰ = ۰٫۵٪)',
+  // ---- Admin slice A — shell (all Admin* boards)
+  'admin.brand.first': 'شرقی',
+  'admin.brand.second': 'گلد',
+  'admin.brand.tag': 'مدیریت',
+  'admin.brand.aria': 'شرقی گلد — داشبورد',
+  'admin.nav.aria': 'منوی پنل مدیریت',
+  'admin.nav.group.trading': 'معاملات',
+  'admin.nav.group.money': 'دارایی و پرداخت',
+  'admin.nav.group.customers': 'مشتریان',
+  'admin.nav.group.finance': 'مالی',
+  'admin.nav.group.system': 'سیستم',
+  'admin.nav.dashboard': 'داشبورد',
+  'admin.nav.desk': 'میز معاملات',
+  'admin.nav.orders': 'سفارش‌ها',
+  'admin.nav.pricing': 'قیمت‌گذاری',
+  'admin.nav.market': 'بازار و ساعات معامله',
+  'admin.nav.hedge': 'پوشش ریسک',
+  'admin.nav.counterparties': 'همکاران تجاری',
+  'admin.nav.treasury': 'خزانه و موجودی',
+  'admin.nav.deposits': 'واریزها',
+  'admin.nav.withdrawals': 'برداشت‌ها',
+  'admin.nav.delivery': 'تحویل فیزیکی',
+  'admin.nav.reconcile': 'تطبیق روزانه',
+  'admin.nav.customers': 'مشتریان',
+  'admin.nav.kyc': 'احراز هویت',
+  'admin.nav.support': 'پشتیبانی',
+  'admin.nav.finance': 'مالی و حسابداری',
+  'admin.nav.reports': 'گزارش‌ها',
+  'admin.nav.approvals': 'تأیید دوم',
+  'admin.nav.broadcast': 'اطلاع‌رسانی',
+  'admin.nav.settings': 'تنظیمات معاملات',
+  'admin.nav.staff': 'کارکنان و دسترسی‌ها',
+  'admin.nav.audit': 'گزارش فعالیت',
+  'admin.nav.logout': 'خروج',
+  'admin.nav.logoutAria': 'خروج از پنل',
+  'admin.top.search': 'جستجوی مشتری، شماره سفارش یا کد پیگیری',
+  'admin.top.searchAria': 'جستجو در پنل',
+  'admin.top.prices': 'قیمت‌های منتشرشده',
+  'admin.top.gold': 'طلای ۱۸ · گرم',
+  'admin.top.coin': 'سکه امامی',
+  'admin.top.buy': 'خرید',
+  'admin.top.sell': 'فروش',
+  'admin.top.open': 'بازار باز',
+  /** PROVISIONAL */
+  'admin.top.closed': 'بازار بسته',
+  'admin.top.until': 'تا {time}',
+  /** PROVISIONAL */
+  'admin.top.reopens': 'بازگشایی {time}',
+  'admin.top.bellAria': 'اعلان‌ها و موارد منتظر تأیید ({n})',
+  'admin.top.accountAria': 'حساب کاربری: {name}، {role}',
+  /** PROVISIONAL — pages of later admin slices and Phase 6 */
+  'admin.soon': 'این بخش در مرحله‌های بعدی ساخته می‌شود.',
+  'admin.approvals.subtitle': 'کارهای حساس پولی و قیمتی با دو نفر انجام می‌شود: یکی ثبت می‌کند و دیگری تأیید.',
+  'admin.approvals.waiting': '{n} در انتظار شما',
+  /** PROVISIONAL */
+  'admin.approvals.none': 'درخواستی در انتظار تأیید نیست.',
+  'admin.approvals.reject': 'رد',
+  'admin.approvals.approve': 'تأیید و اجرا',
+  'admin.approvals.maker': 'ثبت‌کننده: {name}',
+  /** PROVISIONAL */
+  'admin.approvals.mid': 'قیمت مرجع: {amount} تومان',
+  /** PROVISIONAL */
+  'admin.approvals.settingKey': 'تنظیم: {key}',
+  /** PROVISIONAL */
+  'admin.approvals.own': 'درخواست خودتان است؛ نفر دیگری باید آن را تأیید کند.',
+  'admin.approvals.recent': 'تصمیم‌های اخیر',
+  'admin.approvals.recentAria': 'تصمیم‌های اخیر تأیید دوم',
+  /** PROVISIONAL */
+  'admin.approvals.recentEmpty': 'هنوز تصمیمی گرفته نشده است.',
+  'admin.approvals.col.request': 'درخواست',
+  'admin.approvals.col.maker': 'ثبت‌کننده',
+  'admin.approvals.col.checker': 'تأییدکننده',
+  'admin.approvals.col.result': 'نتیجه',
+  'admin.approvals.col.time': 'زمان',
+  'admin.approvals.result.APPROVED': 'تأیید',
+  'admin.approvals.result.REJECTED': 'رد',
+  'admin.approvals.rules': 'چه کارهایی تأیید دوم می‌خواهند',
+  'admin.approvals.rule.price': 'تغییر اسپرد، کارمزد یا قیمت دستی',
+  'admin.approvals.rule.payment': 'برداشت و واریز بیشتر از ۳۰۰ میلیون تومان',
+  'admin.approvals.rule.journal': 'سند اصلاحی و برگشت سند',
+  'admin.approvals.rule.customer': 'تغییر موجودی یا محدودیت مشتری',
+  'admin.approvals.rule.kill': 'توقف کامل معاملات',
+  'admin.approvals.rule.counterparty': 'تعلیق همکار و تغییر سقف اعتبار',
+  'admin.approvals.rule.staff': 'افزودن کارمند یا تغییر نقش',
+  'admin.approvals.rulesNote': 'ثبت‌کننده هیچ‌وقت نمی‌تواند درخواست خودش را تأیید کند.',
+  /** PROVISIONAL */
+  'admin.approvals.approveTitle': 'درخواست تأیید و اجرا شود؟',
+  /** PROVISIONAL */
+  'admin.approvals.approveText': 'با تأیید شما، تغییر همین حالا اجرا می‌شود.',
+  /** PROVISIONAL */
+  'admin.approvals.rejectTitle': 'درخواست رد شود؟',
+  /** PROVISIONAL */
+  'admin.approvals.rejectReason': 'دلیل رد',
+  /** PROVISIONAL */
+  'admin.approvals.approved': 'درخواست تأیید و اجرا شد',
+  /** PROVISIONAL */
+  'admin.approvals.rejected': 'درخواست رد شد',
+  'admin.approvals.tag.price': 'تغییر قیمت',
+  /** PROVISIONAL */
+  'admin.approvals.tag.setting': 'تغییر تنظیمات',
+  'admin.approvals.tag.journal': 'سند اصلاحی',
+  'admin.approvals.tag.payment': 'پرداخت بزرگ',
+  /** PROVISIONAL */
+  'admin.approvals.tag.staff': 'کارکنان',
+  /** PROVISIONAL */
+  'admin.approvals.tag.counterparty': 'همکار تجاری',
+  /** PROVISIONAL */
+  'admin.approvals.tag.treasury': 'خزانه و مالی',
+  /** PROVISIONAL */
+  'admin.approvals.type.UPDATE_SPREAD_FEE': 'تغییر اسپرد و کارمزد',
+  /** PROVISIONAL */
+  'admin.approvals.type.SET_MANUAL_PRICE': 'قیمت دستی',
+  /** PROVISIONAL */
+  'admin.approvals.type.CREATE_STAFF': 'افزودن کارمند',
+  /** PROVISIONAL */
+  'admin.approvals.type.CHANGE_STAFF_ROLE': 'تغییر نقش کارمند',
+  /** PROVISIONAL */
+  'admin.approvals.type.UPDATE_SETTING_MONEY': 'تغییر تنظیمات پولی',
+  /** PROVISIONAL */
+  'admin.approvals.type.REVERSE_JOURNAL': 'برگشت سند',
+  /** PROVISIONAL */
+  'admin.approvals.type.DEPOSIT_SECOND_APPROVAL': 'تأیید دوم واریز',
+  /** PROVISIONAL */
+  'admin.approvals.type.WITHDRAWAL_SECOND_APPROVAL': 'تأیید دوم برداشت',
+  /** PROVISIONAL */
+  'admin.approvals.type.SUSPEND_COUNTERPARTY': 'تعلیق همکار تجاری',
+  /** PROVISIONAL */
+  'admin.approvals.type.UPDATE_COUNTERPARTY_CREDIT': 'تغییر سقف اعتبار همکار',
+  /** PROVISIONAL */
+  'admin.approvals.type.HEDGE_DISCREPANCY_SETTLE': 'تسویه اختلاف پوشش ریسک',
+  /** PROVISIONAL */
+  'admin.approvals.type.TREASURY_TRANSFER': 'انتقال خزانه',
+  /** PROVISIONAL */
+  'admin.approvals.type.RECORD_EXPENSE': 'ثبت هزینه',
+  /** PROVISIONAL */
+  'admin.approvals.type.CAPITAL_MOVEMENT': 'جابه‌جایی سرمایه',
+  /** PROVISIONAL */
+  'admin.approvals.type.CORRECTING_JOURNAL': 'سند اصلاحی',
+  /** PROVISIONAL */
+  'admin.approvals.type.CARRY_FORWARD_CASE': 'انتقال مورد تطبیق به روز بعد',
+  /** PROVISIONAL */
+  'admin.approvals.type.CLOSE_BUSINESS_DAY': 'بستن روز کاری',
+  'admin.pricing.historyAria': 'تاریخچه تغییرات قیمت',
+
+  // ---- Admin slice A — AdminPricing
+  'admin.pricing.subtitle': 'قیمت منتشرشده = قیمت مرجع ± اسپرد. مشتری در هر صفحه فقط یک قیمت می‌بیند؛ در خرید قیمت خرید و در فروش قیمت فروش.',
+  'admin.pricing.stop': 'توقف قیمت‌دهی',
+  /** PROVISIONAL */
+  'admin.pricing.resume': 'ادامه قیمت‌دهی',
+  /** PROVISIONAL */
+  'admin.pricing.stopTitle': 'قیمت‌دهی متوقف شود؟',
+  /** PROVISIONAL */
+  'admin.pricing.stopText': 'دکمه خرید و فروش برای همه مشتریان غیرفعال می‌شود و پیام بازار بسته نمایش داده می‌شود. سفارش‌های در میز ادامه دارند.',
+  /** PROVISIONAL */
+  'admin.pricing.resumeTitle': 'قیمت‌دهی ادامه پیدا کند؟',
+  /** PROVISIONAL */
+  'admin.pricing.resumeText': 'دکمه خرید و فروش طبق ساعات معامله دوباره فعال می‌شود.',
+  'admin.pricing.perGram': 'هر گرم · گرد به {step} تومان',
+  'admin.pricing.perCoin': 'هر عدد · گرد به {step} تومان',
+  'admin.pricing.liveAgo': 'زنده · {ago}',
+  /** PROVISIONAL */
+  'admin.pricing.staleAgo': 'قدیمی · {ago}',
+  /** PROVISIONAL */
+  'admin.pricing.manualUntil': 'دستی · تا {time}',
+  'admin.pricing.noChange': 'بدون تغییر',
+  'admin.pricing.delta': '{sign}{n} نسبت به فعلی',
+  'admin.pricing.gap': 'فاصله دو قیمت {gap} تومان · گرد به نزدیک‌ترین {step} تومان',
+  'admin.pricing.manualOpen': 'قیمت دستی…',
+  /** PROVISIONAL */
+  'admin.pricing.percentInvalid': 'درصد را درست وارد کنید.',
+  /** PROVISIONAL */
+  'admin.pricing.nothingChanged': 'چیزی تغییر نکرده است.',
+  'admin.pricing.chartTitle': 'قیمت میانه امروز و محدوده منتشرشده',
+  'admin.pricing.legendMid': 'قیمت میانه',
+  'admin.pricing.legendRange': 'محدوده بین قیمت فروش و خرید فعلی',
+  /** PROVISIONAL */
+  'admin.pricing.chartEmpty': 'امروز هنوز قیمتی از منبع نیامده است.',
+  'admin.pricing.sources': 'منابع قیمت',
+  /** PROVISIONAL — the board promises automatic failover; no backup source exists yet (UI-23) */
+  'admin.pricing.sourcesHint': 'منبع پشتیبان هنوز وصل نشده است؛ اگر منبع اصلی قطع شود، با قیمت دستی ادامه دهید.',
+  'admin.pricing.col.source': 'منبع',
+  'admin.pricing.col.role': 'نقش',
+  'admin.pricing.col.last': 'آخرین قیمت',
+  'admin.pricing.col.diff': 'اختلاف با میانه',
+  'admin.pricing.col.updated': 'به‌روزرسانی',
+  'admin.pricing.col.status': 'وضعیت',
+  'admin.pricing.src.primary': 'منبع اصلی · سرویس قیمت بازار',
+  'admin.pricing.src.backup': 'منبع پشتیبان · سرویس دوم',
+  'admin.pricing.src.manual': 'قیمت دستی',
+  'admin.pricing.role.primary': 'اصلی',
+  'admin.pricing.role.backup': 'پشتیبان',
+  'admin.pricing.role.manual': 'اضطراری',
+  'admin.pricing.status.active': 'فعال',
+  'admin.pricing.status.ready': 'آماده',
+  'admin.pricing.status.off': 'خاموش',
+  /** PROVISIONAL */
+  'admin.pricing.status.notConnected': 'وصل نشده',
+  /** PROVISIONAL */
+  'admin.pricing.status.stale': 'قطع',
+  'admin.pricing.history': 'تاریخچه تغییرات',
+  'admin.pricing.col.time': 'زمان',
+  'admin.pricing.col.change': 'تغییر',
+  'admin.pricing.col.maker': 'ثبت‌کننده',
+  'admin.pricing.col.checker': 'تأییدکننده',
+  'admin.pricing.state.PUBLISHED': 'منتشر شد',
+  'admin.pricing.state.PENDING': 'در انتظار تأیید دوم',
+  /** PROVISIONAL */
+  'admin.pricing.state.REJECTED': 'رد شد',
+  /** PROVISIONAL */
+  'admin.pricing.state.ACTIVE': 'فعال',
+  'admin.pricing.state.EXPIRED': 'منقضی شد',
+  'admin.pricing.field.buySpreadPpm': 'اسپرد خرید',
+  'admin.pricing.field.sellSpreadPpm': 'اسپرد فروش',
+  'admin.pricing.field.feePpm': 'کارمزد',
+  /** PROVISIONAL */
+  'admin.pricing.field.stalenessSeconds': 'توقف قیمت‌دهی پس از',
+  /** PROVISIONAL */
+  'admin.pricing.field.spikePpmPerMinute': 'فیلتر جهش قیمت',
+  /** PROVISIONAL */
+  'admin.pricing.field.quoteValiditySeconds': 'اعتبار قیمت',
+  'admin.pricing.short.GOLD_750': 'طلا',
+  'admin.pricing.short.EMAMI_COIN': 'سکه',
+  'admin.pricing.manualFor': 'قیمت دستی {instrument} برای {n} دقیقه',
+  /** PROVISIONAL */
+  'admin.pricing.historyEmpty': 'هنوز تغییری ثبت نشده است.',
+  'admin.pricing.rules': 'قواعد قیمت‌دهی',
+  'admin.pricing.rule.stale': 'توقف قیمت‌دهی اگر قیمت کهنه‌تر شد از',
+  'admin.pricing.rule.staleHint': 'بعد از این زمان دکمه خرید و فروش در اپ غیرفعال می‌شود',
+  'admin.pricing.rule.spike': 'فیلتر جهش قیمت',
+  'admin.pricing.rule.spikeHint': 'تغییر بیشتر از این مقدار در یک دقیقه نادیده گرفته و هشدار داده می‌شود',
+  'admin.pricing.rule.quote': 'اعتبار قیمت در صفحه مشتری',
+  'admin.pricing.rule.quoteHint': 'پس از آن، مشتری قیمت تازه را می‌بیند و دوباره تأیید می‌کند',
+  'admin.pricing.rule.extra': 'اسپرد اضافه در ساعات خاص',
+  'admin.pricing.rule.extraHint': 'جمعه‌ها و ساعت‌های کوتاه — در «بازار و ساعات معامله»',
+  'admin.pricing.rule.edit': 'ویرایش',
+  'admin.pricing.seconds': 'ثانیه',
+  /** PROVISIONAL */
+  'admin.pricing.rule.invalid': 'عدد را درست وارد کنید.',
+  /** PROVISIONAL */
+  'admin.pricing.rule.submitted': 'تغییر قواعد ثبت شد و پس از تأیید نفر دوم اعمال می‌شود',
+  /** PROVISIONAL */
+  'admin.pricing.manualTitle': 'قیمت دستی {instrument}',
+  /** PROVISIONAL */
+  'admin.pricing.manualText': 'تا پایان مدت، قیمت مرجع به‌جای منبع از این عدد گرفته می‌شود. پس از تأیید نفر دوم منتشر می‌شود.',
+  /** PROVISIONAL */
+  'admin.pricing.manualDuration': 'مدت اعتبار',
+  /** PROVISIONAL */
+  'admin.pricing.minutes': '{n} دقیقه',
+  /** PROVISIONAL */
+  'admin.pricing.manualPreview': 'خرید {buy} · فروش {sell} تومان',
+  /** PROVISIONAL */
+  'admin.pricing.midInvalid': 'قیمت مرجع را درست وارد کنید.',
+  /** PROVISIONAL */
+  'admin.pricing.manualSubmitted': 'قیمت دستی ثبت شد و پس از تأیید نفر دوم منتشر می‌شود',
 
   // ---- Phase 3 — trade shell (BuyGold, BuyCoin, SellGold, SellCoin, *Confirm, BuyPending, *Receipt, BuyRejected, TradeClosed)
   'trade.title.BUY.GOLD_750': 'خرید طلای ۱۸ عیار',
