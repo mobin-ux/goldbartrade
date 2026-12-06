@@ -293,7 +293,7 @@ describe.skipIf(ctx === null)('Phase 3 slice 1: pricing and market calendar on r
       const cleared = await patch({ kill: { scope: 'INSTRUMENT_SIDE', instrument: 'GOLD_750', side: 'BUY', enabled: false } });
       expect(cleared.json['changed']).toBe(true);
       expect((await status()).disabledSides).toEqual([]);
-      const actions = await ctx!.db.selectFrom('audit_events').select('action').where('action', 'like', 'market.kill%').execute();
+      const actions = await ctx!.db.selectFrom('audit_events').select('action').where('action', 'like', 'market.kill%').orderBy('seq').execute();
       expect(actions.map((a) => a.action)).toEqual(['market.kill_set', 'market.kill_cleared']);
     });
 
