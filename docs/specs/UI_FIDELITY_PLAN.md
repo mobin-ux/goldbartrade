@@ -171,3 +171,27 @@ Each slice: typecheck, lint, tests, an empty probe diff per board, then a PR.
   holidays flag and the closed message with a preview.
 - Checking: the fixture API serves the boards' desk, orders, order 48217 and market figures. Above
   the shell the probe diffs are empty apart from UI-27…UI-40 and the boards' 0.8px borders.
+
+## Admin slice C built
+
+- AdminDeposits: four cards, the receipt queue with one chip per request, the review panel (the
+  receipt drawn from its fields, the uploaded image in an audited viewer, card / statement /
+  tracking / second-approver checks, recheck), approve with confirmation and reject with short
+  reasons, from `GET /v1/staff/deposits` and `GET /v1/staff/deposits/{id}/receipt`.
+- AdminWithdrawals: cards, the payable list with selection, pay with tracking codes, the receiving
+  account and the rules, the table with pinned columns.
+- AdminCustomers: cards, chips with counts, search, level and sort filters, status cells, the pager
+  and CSV export, from `StaffCustomersView` (`GET /v1/staff/customers`, `…/export.csv`).
+- AdminCustomer: head with status and level, block / unblock with a reason, five balance cards,
+  tabs (orders, transactions, deposits and withdrawals, delivery placeholder, notes), activity,
+  KYC, limits against today's use, sign-in and security with sign-out everywhere. New: append-only
+  customer notes (migration 026) and `POST …/sessions/revoke`.
+- AdminKyc: cards (waiting and oldest, approved today auto / manual, rejected today and the most
+  common reason, average review time), the queue with chips, the levels table from
+  `kyc.tier_limits`, and the review panel (masked identifiers, the birth date read on its own and
+  audited, each inquiry with its time, level 3 documents in an audited viewer, reject / request
+  correction with a reason, approve with confirmation), from `StaffKycView`. Level 1 inquiries are
+  now kept one by one (migration 027).
+- Checking: the fixture API serves the boards' deposits, withdrawals, customers, Sara's file and
+  the KYC queue. Above the shell the probe diffs are empty apart from UI-41…UI-53, real dates in
+  place of "امروز", and the panels being shorter where a check or document does not exist.

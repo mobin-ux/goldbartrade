@@ -134,9 +134,42 @@ describe.skipIf(ctx === null)('KYC tiers, bank accounts and staff customer contr
     expect(res.json['level']).toBe('L0');
 
     const queue = await t.request('GET', '/v1/staff/kyc?state=UNDER_REVIEW', { cookie: supportCookie });
-    expect((queue.json['requests'] as Array<{ id: string }>).map((r) => r.id)).toContain(req.id);
+    const row = (queue.json['requests'] as Array<Record<string, unknown>>).find((r) => r['id'] === req.id);
+    // AdminKyc: each inquiry on its own, masked identifiers, no bank account yet
+    expect(row).toMatchObject({ level: 'L1', customerLevel: 'L0', checkResult: 'mismatch', bank: null, documents: [] });
+    expect(row!['checks']).toMatchObject({ mobile: 'mismatch', registry: 'mismatch', bank: 'none', bankCheckedAt: null });
+    expect(String(row!['mobileMasked'])).toContain('***');
+    expect(String(row!['nationalIdMasked'])).not.toContain(mismatch.slice(3, 7));
+    const kpis = queue.json['kpis'] as { pending: number; oldestPendingAt: string | null; approvedTodayManual: number };
+    expect(kpis.pending).toBeGreaterThanOrEqual(1);
+    expect(kpis.oldestPendingAt).not.toBeNull();
+    expect((queue.json['tiers'] as { L2: { dailyBuyToman: string } }).L2.dailyBuyToman).toMatch(/^[0-9]+$/);
+    expect((await t.request('GET', '/v1/staff/kyc?state=NOPE', { cookie: supportCookie })).status).toBe(400);
+
+    // the birth date is decrypted for the reviewer, and every reading is audited
+    const who = await t.request('GET', `/v1/staff/kyc/${req.id}`, { cookie: supportCookie });
+    expect(who.json).toEqual({ id: req.id, birthDate: '1370/01/01' });
+    const viewed = await ctx!.db.selectFrom('audit_events').select('action').where('entity_id', '=', req.id).where('action', '=', 'kyc.identity_viewed').execute();
+    expect(viewed).toHaveLength(1);
+    expect((await t.request('GET', `/v1/staff/kyc/${req.id}`, { cookie: c.cookie })).status).toBe(401);
+
     const approved = await t.request('POST', `/v1/staff/kyc/${req.id}/approve`, { cookie: supportCookie, body: {} });
     expect(approved.status).toBe(200);
+    const after = await t.request('GET', '/v1/staff/kyc', { cookie: supportCookie });
+    expect((after.json['requests'] as Array<{ id: string }>).map((r) => r.id)).not.toContain(req.id);
+    expect((after.json['kpis'] as { approvedTodayManual: number }).approvedTodayManual).toBe(kpis.approvedTodayManual + 1);
+
+    // a rejection with a written reason is counted, and its reason is the most common today
+    const r2 = await signIn();
+    const res2 = await t.request('POST', '/v1/kyc/l1', { cookie: r2.cookie, body: { nationalId: nationalIdEndingWith(700, (d) => d === 9), birthDate: '1371/02/02' } });
+    const req2 = res2.json['request'] as { id: string };
+    const q2 = await t.request('GET', '/v1/staff/kyc', { cookie: supportCookie });
+    expect((q2.json['requests'] as Array<{ id: string; checks: unknown }>).find((r) => r.id === req2.id)?.checks).toMatchObject({ mobile: 'unknown', registry: 'unknown' });
+    expect((await t.request('POST', `/v1/staff/kyc/${req2.id}/reject`, { cookie: supportCookie, body: { reason: 'کارت ملی ناخوانا' } })).status).toBe(200);
+    const k2 = (await t.request('GET', '/v1/staff/kyc', { cookie: supportCookie })).json['kpis'] as { rejectedToday: number; topRejectReasonToday: string | null; avgReviewSeconds: number | null };
+    expect(k2.rejectedToday).toBeGreaterThanOrEqual(1);
+    expect(k2.topRejectReasonToday).toBe('کارت ملی ناخوانا');
+    expect(k2.avgReviewSeconds).not.toBeNull();
     expect((await t.request('GET', '/v1/kyc', { cookie: c.cookie })).json['level']).toBe('L1');
     const again = await t.request('POST', `/v1/staff/kyc/${req.id}/reject`, { cookie: supportCookie, body: { reason: 'late' } });
     expect(again.status).toBe(409);
@@ -201,6 +234,21 @@ describe.skipIf(ctx === null)('KYC tiers, bank accounts and staff customer contr
     expect(spoofed.json['code']).toBe('UPLOAD_REJECTED');
     const doc2 = await t.request('POST', '/v1/kyc/l3/documents', { cookie: c.cookie, body: { kind: 'SELFIE_VIDEO', contentType: 'video/mp4', dataBase64: MP4 } });
     expect(doc2.json['state']).toBe('UNDER_REVIEW');
+    const l3 = doc2.json['requestId'] as string;
+    const q3 = await t.request('GET', '/v1/staff/kyc', { cookie: supportCookie });
+    const r3 = (q3.json['requests'] as Array<Record<string, unknown>>).find((r) => r['id'] === l3);
+    expect(r3).toMatchObject({ level: 'L3', customerLevel: 'L2', bank: { kind: 'IBAN', masked: ib.masked } });
+    expect(r3!['checks']).toMatchObject({ mobile: 'match', registry: 'match', bank: 'match' });
+    expect((r3!['documents'] as Array<{ kind: string }>).map((d) => d.kind).sort()).toEqual(['NATIONAL_ID_CARD', 'SELFIE_VIDEO']);
+    const image = await t.request('GET', `/v1/staff/kyc/${l3}/documents/NATIONAL_ID_CARD`, { cookie: supportCookie });
+    expect(image.status).toBe(200);
+    expect(image.headers['content-type']).toBe('image/png');
+    expect(image.headers['cache-control']).toBe('no-store');
+    const video = await t.request('GET', `/v1/staff/kyc/${l3}/documents/SELFIE_VIDEO`, { cookie: supportCookie });
+    expect(video.headers['content-type']).toBe('video/mp4');
+    expect((await t.request('GET', `/v1/staff/kyc/${l3}/documents/PASSPORT`, { cookie: supportCookie })).status).toBe(400);
+    const docViews = await ctx!.db.selectFrom('audit_events').select('action').where('entity_id', '=', l3).where('action', '=', 'kyc.document_viewed').execute();
+    expect(docViews).toHaveLength(2);
     const approve = await t.request('POST', `/v1/staff/kyc/${doc2.json['requestId'] as string}/approve`, { cookie: supportCookie, body: {} });
     expect(approve.status).toBe(200);
     expect((await t.request('GET', '/v1/kyc', { cookie: c.cookie })).json['level']).toBe('L3');
@@ -219,6 +267,100 @@ describe.skipIf(ctx === null)('KYC tiers, bank accounts and staff customer contr
     const blocked = await t.request('POST', `/v1/staff/customers/${c.id}/status`, { cookie: gmCookie, body: { status: 'BLOCKED', reason: 'fraud' } });
     expect(blocked.status).toBe(200);
     expect((await t.request('GET', '/v1/wallet', { cookie: c.cookie })).status).toBe(401);
+  });
+
+  it('lists customers for AdminCustomers: chip partition, level, search, sort and figures', async () => {
+    const c = await signIn();
+    const ledger = t.app.get(LedgerService);
+    await ledger.postJournal({
+      idempotencyKey: '01900000-0000-7000-8000-0000000000c1',
+      type: 'DEPOSIT',
+      actor: { type: 'system' },
+      lines: [
+        { accountId: await ledger.getCompanyAccountId('customer_funds_bank', 'IRR'), unit: 'IRR', side: 'debit', amount: 987_650_000n },
+        { accountId: await ledger.getCustomerAccountId(c.id, 'available', 'IRR'), unit: 'IRR', side: 'credit', amount: 987_650_000n },
+      ],
+    });
+    type Row = { id: string; level: string; status: string; watched: boolean; walletIrr: string; goldMg: string; coins: string; mobileMasked: string; lastActivityAt: string };
+    const get = async (qs: string) => {
+      const res = await t.request('GET', `/v1/staff/customers?${qs}`, { cookie: supportCookie });
+      expect(res.status, JSON.stringify(res.json)).toBe(200);
+      return res.json as { customers: Row[]; total: number; counts: Record<string, number>; kpis: Record<string, number> };
+    };
+
+    const all = await get('limit=200');
+    expect(all.customers.find((x) => x.id === c.id)).toMatchObject({ level: 'L0', status: 'ACTIVE', watched: false, walletIrr: '987650000', goldMg: '0', coins: '0' });
+    expect(all.counts['all']).toBe(all.counts['verified']! + all.counts['pending']! + all.counts['blocked']!);
+    expect(all.kpis['total']).toBe(all.counts['all']);
+    expect(all.kpis['signupsToday']).toBeGreaterThanOrEqual(1);
+    expect(all.total).toBe(all.counts['all']);
+
+    // an L0 customer sits under "pending", never "verified"
+    expect((await get('group=pending&limit=200')).customers.some((x) => x.id === c.id)).toBe(true);
+    expect((await get('group=verified&limit=200')).customers.some((x) => x.id === c.id)).toBe(false);
+    expect((await get('level=L2&limit=200')).customers.every((x) => x.level === 'L2')).toBe(true);
+
+    // the richest wallet first
+    const rich = await get('sort=toman&limit=5');
+    const wallets = rich.customers.map((x) => BigInt(x.walletIrr));
+    expect(wallets).toEqual([...wallets].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0)));
+    expect(BigInt(rich.customers[0]!.walletIrr)).toBeGreaterThanOrEqual(987_650_000n);
+
+    // search by the mobile, typed as the customer would (0913…), also in Persian digits
+    const { mobile_e164: mobile } = await ctx!.db.selectFrom('customers').select('mobile_e164').where('id', '=', c.id).executeTakeFirstOrThrow();
+    const local = `0${mobile.slice(3)}`;
+    const found = await get(`q=${encodeURIComponent(local)}`);
+    expect(found.customers.map((x) => x.id)).toEqual([c.id]);
+    const persian = local.replace(/[0-9]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]!);
+    expect((await get(`q=${encodeURIComponent(persian)}`)).customers.map((x) => x.id)).toEqual([c.id]);
+
+    // watched customers are counted and flagged
+    const watch = await t.request('POST', `/v1/staff/customers/${c.id}/watch`, { cookie: gmCookie, body: { watched: true, reason: 'aml' } });
+    expect(watch.status, JSON.stringify(watch.json)).toBe(200);
+    const after = await get(`q=${encodeURIComponent(local)}`);
+    expect(after.customers[0]!.watched).toBe(true);
+    expect(after.kpis['watched']).toBeGreaterThanOrEqual(1);
+
+    // AdminCustomer: the file, a note, then signing the customer out everywhere
+    const detail = await t.request('GET', `/v1/staff/customers/${c.id}`, { cookie: supportCookie });
+    expect(detail.status).toBe(200);
+    expect(detail.json['watched']).toBe(true);
+    expect(detail.json['memberSince']).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(detail.json['limitsUsedToday']).toEqual({ buyIrr: '0', sellIrr: '0', withdrawalIrr: '0' });
+    expect(detail.json['orderCount']).toBe(0);
+    const security = detail.json['security'] as { lastLoginAt: string | null; activeSessions: number; lastLoginDevice: string | null };
+    expect(security.activeSessions).toBeGreaterThanOrEqual(1);
+    expect(security.lastLoginAt).not.toBeNull();
+    expect((detail.json['activity'] as Array<{ kind: string }>).some((a) => a.kind === 'login')).toBe(true);
+    expect(JSON.stringify(detail.json)).not.toContain(mobile);
+
+    const note = await t.request('POST', `/v1/staff/customers/${c.id}/notes`, { cookie: supportCookie, body: { text: '  تماس گرفت؛ رسید را دوباره می‌فرستد  ' } });
+    expect(note.status, JSON.stringify(note.json)).toBe(201);
+    const blank = await t.request('POST', `/v1/staff/customers/${c.id}/notes`, { cookie: supportCookie, body: { text: '   ' } });
+    expect(blank.status).toBe(400);
+    const notes = (await t.request('GET', `/v1/staff/customers/${c.id}`, { cookie: supportCookie })).json['notes'] as Array<{ text: string; authorName: string }>;
+    expect(notes).toHaveLength(1);
+    expect(notes[0]!.text).toBe('تماس گرفت؛ رسید را دوباره می‌فرستد');
+    await expect(sql`UPDATE customer_notes SET text = 'x'`.execute(ctx!.db)).rejects.toThrow();
+
+    const supportRevoke = await t.request('POST', `/v1/staff/customers/${c.id}/sessions/revoke`, { cookie: supportCookie, body: {} });
+    expect(supportRevoke.status).toBe(403);
+    const revoke = await t.request('POST', `/v1/staff/customers/${c.id}/sessions/revoke`, { cookie: gmCookie, body: {} });
+    expect(revoke.status, JSON.stringify(revoke.json)).toBe(200);
+    expect((await t.request('GET', '/v1/wallet', { cookie: c.cookie })).status).toBe(401);
+    expect(((await t.request('GET', `/v1/staff/customers/${c.id}`, { cookie: supportCookie })).json['security'] as { activeSessions: number }).activeSessions).toBe(0);
+
+    const csv = await t.app.inject({ method: 'GET', url: `/v1/staff/customers/export.csv?q=${encodeURIComponent(local)}`, headers: { cookie: supportCookie } });
+    expect(csv.statusCode).toBe(200);
+    expect(csv.headers['content-type']).toContain('text/csv');
+    const [head, line, extra] = csv.body.split('\n');
+    expect(head).toBe('customer_id,name,mobile_masked,level,status,watched,wallet_irr,gold_mg,coins,last_activity_at,created_at');
+    expect(line).toContain(`${c.id},,0913`);
+    expect(line).toContain(',L0,ACTIVE,yes,987650000,0,0,');
+    expect(extra).toBeUndefined();
+
+    expect((await t.request('GET', '/v1/staff/customers?sort=nope', { cookie: supportCookie })).status).toBe(400);
+    expect((await t.request('GET', '/v1/staff/customers?group=nope', { cookie: supportCookie })).status).toBe(400);
   });
 
   it('marks notifications read', async () => {

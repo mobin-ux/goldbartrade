@@ -231,6 +231,7 @@ export const KYC_LEVELS = ['L0', 'L1', 'L2', 'L3'] as const;
 export type KycLevelCode = (typeof KYC_LEVELS)[number];
 export const KYC_REQUEST_STATES = ['SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'CORRECTION_REQUESTED'] as const;
 export const KYC_DOCUMENT_KINDS = ['NATIONAL_ID_CARD', 'SELFIE_VIDEO'] as const;
+export type KycDocumentKind = (typeof KYC_DOCUMENT_KINDS)[number];
 
 export const kycL1SubmitSchema = z.object({
   nationalId: nationalIdSchema,
@@ -383,6 +384,49 @@ export const depositRejectSchema = z.object({
 });
 export type DepositReject = z.infer<typeof depositRejectSchema>;
 
+/** AdminDeposits: the three chips of the queue. */
+export const STAFF_DEPOSIT_GROUPS = ['pending', 'approved', 'rejected'] as const;
+export type StaffDepositGroup = (typeof STAFF_DEPOSIT_GROUPS)[number];
+
+export const staffDepositRowSchema = depositViewSchema.extend({
+  /** Short display reference ("D-" + the id's last six hex digits); the id stays the key. */
+  ref: z.string(),
+  customerId: uuidSchema,
+  customerName: z.string().nullable(),
+  customerLevel: z.string(),
+  customerMobileMasked: z.string(),
+  firstApprovedBy: uuidSchema.nullable(),
+  firstApprovedByName: z.string().nullable(),
+  approvedBy: uuidSchema.nullable(),
+  approvedByName: z.string().nullable(),
+  rejectNote: z.string().nullable(),
+  /** The company account the customer says they paid into. */
+  receivingAccount: z.object({ bankNameFa: z.string(), ibanMasked: z.string() }),
+  hasReceipt: z.boolean(),
+  /** The bank-statement credit matched to this deposit, if any. */
+  statementRow: z.object({ occurredAt: z.string(), amountIrr: integerStringSchema }).nullable(),
+});
+export type StaffDepositRow = z.infer<typeof staffDepositRowSchema>;
+
+export const staffDepositListSchema = z.object({
+  deposits: z.array(staffDepositRowSchema),
+  counts: z.object({ pending: z.number().int(), approved: z.number().int(), rejected: z.number().int() }),
+  kpis: z.object({
+    pendingCount: z.number().int(),
+    pendingIrr: integerStringSchema,
+    /** Tehran calendar day. */
+    approvedTodayCount: z.number().int(),
+    approvedTodayIrr: integerStringSchema,
+    rejectedTodayCount: z.number().int(),
+    topRejectReasonToday: z.enum(DEPOSIT_REJECT_REASONS).nullable(),
+    /** Mean time from submission to staff approval, over today's approvals. */
+    avgReviewSeconds: z.number().int().nullable(),
+  }),
+  /** Above this a second, different approver is needed (`payments.single_approver_cap_toman`). */
+  singleApproverCapToman: integerStringSchema,
+});
+export type StaffDepositList = z.infer<typeof staffDepositListSchema>;
+
 export const statementImportSchema = z.object({
   csv: z.string().min(1).max(500_000),
 });
@@ -429,6 +473,51 @@ export const withdrawalViewSchema = z.object({
 });
 export type WithdrawalView = z.infer<typeof withdrawalViewSchema>;
 
+/** AdminWithdrawals: the three chips of the list. */
+export const STAFF_WITHDRAWAL_GROUPS = ['pending', 'paid', 'returned'] as const;
+export type StaffWithdrawalGroup = (typeof STAFF_WITHDRAWAL_GROUPS)[number];
+
+export const staffWithdrawalRowSchema = withdrawalViewSchema.extend({
+  /** Short display reference ("W-" + the id's last six hex digits). */
+  ref: z.string(),
+  customerId: uuidSchema,
+  customerName: z.string().nullable(),
+  customerMobileMasked: z.string(),
+  /** Holder name the bank returned for the destination IBAN. */
+  holderName: z.string().nullable(),
+  holdUntil: z.string().nullable(),
+  firstApprovedBy: uuidSchema.nullable(),
+  firstApprovedByName: z.string().nullable(),
+  paidByName: z.string().nullable(),
+  returnReason: z.string().nullable(),
+  /** More than the single-approver cap: a first approval and a different payer. */
+  needsSecondApproval: z.boolean(),
+});
+export type StaffWithdrawalRow = z.infer<typeof staffWithdrawalRowSchema>;
+
+export const staffWithdrawalListSchema = z.object({
+  withdrawals: z.array(staffWithdrawalRowSchema),
+  counts: z.object({ pending: z.number().int(), paid: z.number().int(), returned: z.number().int() }),
+  kpis: z.object({
+    pendingCount: z.number().int(),
+    pendingIrr: integerStringSchema,
+    onHoldCount: z.number().int(),
+    /** Sum of the customers' `reserved_withdrawal` ledger balances. */
+    reservedIrr: integerStringSchema,
+    /** Tehran calendar day. */
+    paidTodayCount: z.number().int(),
+    paidTodayIrr: integerStringSchema,
+  }),
+  /** The customer-funds account payouts leave from, and its ledger balance. */
+  payoutAccount: z.object({ bankNameFa: z.string(), ibanMasked: z.string(), balanceIrr: integerStringSchema }).nullable(),
+  rules: z.object({
+    singleApproverCapToman: integerStringSchema,
+    noTradeRule: z.enum(['manual_review', 'hold_24h', 'none']),
+    noTradeHoldHours: z.number().int(),
+  }),
+});
+export type StaffWithdrawalList = z.infer<typeof staffWithdrawalListSchema>;
+
 export const withdrawalPaySchema = z.object({ trackingNumber: trackingNumberSchema });
 export const withdrawalReturnSchema = z.object({ reason: z.string().min(1).max(500) });
 export const payoutBatchCreateSchema = z.object({ withdrawalIds: z.array(uuidSchema).min(1).max(500) });
@@ -439,10 +528,124 @@ export const customerStatusChangeSchema = z.object({
   reason: z.string().min(1).max(500),
 });
 /** Trade watch list: watched customers never auto-approve (Phase 3). */
+/** An internal note on a customer's file (AdminCustomer). */
+export const customerNoteSchema = z.object({ text: z.string().trim().min(1).max(1000) });
 export const customerTradeWatchSchema = z.object({
   watched: z.boolean(),
   reason: z.string().min(1).max(500).optional(),
 });
+
+/**
+ * AdminCustomers. The chips partition the directory: blocked, then "verified" (level L2 or above:
+ * a bank account in the customer's own name) and "pending" (L0 / L1). See UI-41.
+ */
+export const STAFF_CUSTOMER_GROUPS = ['all', 'verified', 'pending', 'blocked'] as const;
+export type StaffCustomerGroup = (typeof STAFF_CUSTOMER_GROUPS)[number];
+export const STAFF_CUSTOMER_SORTS = ['activity', 'gold', 'toman', 'newest'] as const;
+export type StaffCustomerSort = (typeof STAFF_CUSTOMER_SORTS)[number];
+
+export const staffCustomerRowSchema = z.object({
+  id: uuidSchema,
+  name: z.string().nullable(),
+  mobileMasked: z.string(),
+  level: z.enum(KYC_LEVELS),
+  status: z.enum(['ACTIVE', 'RESTRICTED', 'BLOCKED']),
+  /** On the trade watch list: every order goes to the desk. */
+  watched: z.boolean(),
+  /** Available balances, read from the ledger. */
+  walletIrr: integerStringSchema,
+  goldMg: integerStringSchema,
+  coins: integerStringSchema,
+  /** Latest of sign-up, a session seen, or an order placed. */
+  lastActivityAt: z.string(),
+  createdAt: z.string(),
+});
+export type StaffCustomerRow = z.infer<typeof staffCustomerRowSchema>;
+
+export const staffCustomerListSchema = z.object({
+  customers: z.array(staffCustomerRowSchema),
+  /** Rows matching the chip, level and search (for the pager). */
+  total: z.number().int(),
+  offset: z.number().int(),
+  limit: z.number().int(),
+  /** Per chip, under the current level and search. */
+  counts: z.object({ all: z.number().int(), verified: z.number().int(), pending: z.number().int(), blocked: z.number().int() }),
+  /** Whole directory, regardless of filters. */
+  kpis: z.object({
+    total: z.number().int(),
+    verified: z.number().int(),
+    /** Customers with a completed order since the start of this Jalali month (Tehran). */
+    activeThisMonth: z.number().int(),
+    signupsToday: z.number().int(),
+    /** Of today's sign-ups, those that finished level 1. */
+    signupsTodayL1: z.number().int(),
+    blocked: z.number().int(),
+    watched: z.number().int(),
+  }),
+});
+export type StaffCustomerList = z.infer<typeof staffCustomerListSchema>;
+
+/** An automatic check behind a KYC request: answered, still waiting, or (bank) no account yet. */
+export const KYC_CHECK_OUTCOMES = ['match', 'mismatch', 'unknown', 'pending', 'none'] as const;
+export type KycCheckOutcome = (typeof KYC_CHECK_OUTCOMES)[number];
+
+const tierLimitsViewSchema = z.object({
+  maxOrderMg: integerStringSchema.nullable(),
+  dailyBuyToman: integerStringSchema.nullable(),
+  /** null: the level may not withdraw. */
+  dailyWithdrawalToman: integerStringSchema.nullable(),
+});
+
+export const staffKycRequestRowSchema = z.object({
+  id: uuidSchema,
+  customerId: uuidSchema,
+  /** The level asked for, and the level the customer holds now. */
+  level: z.enum(['L1', 'L2', 'L3']),
+  customerLevel: z.enum(KYC_LEVELS),
+  state: z.enum(KYC_REQUEST_STATES),
+  checkResult: z.enum(['match', 'mismatch', 'unknown']).nullable(),
+  reason: z.string().nullable(),
+  name: z.string().nullable(),
+  mobileMasked: z.string(),
+  nationalIdMasked: z.string().nullable(),
+  createdAt: z.string(),
+  /** Level 1 inquiries (from the customer's latest level 1 request) and the bank-account inquiry. */
+  checks: z.object({
+    mobile: z.enum(KYC_CHECK_OUTCOMES),
+    registry: z.enum(KYC_CHECK_OUTCOMES),
+    bank: z.enum(KYC_CHECK_OUTCOMES),
+    inquiredAt: z.string().nullable(),
+    bankCheckedAt: z.string().nullable(),
+  }),
+  /** The customer's latest bank account (not deleted), masked. */
+  bank: z.object({ kind: z.enum(['CARD', 'IBAN']), masked: z.string(), holderName: z.string().nullable() }).nullable(),
+  documents: z.array(z.object({ kind: z.enum(KYC_DOCUMENT_KINDS), contentType: z.string(), sizeBytes: z.number().int() })),
+});
+export type StaffKycRequestRow = z.infer<typeof staffKycRequestRowSchema>;
+
+export const staffKycQueueSchema = z.object({
+  /** Newest first (the board's order). */
+  requests: z.array(staffKycRequestRowSchema),
+  kpis: z.object({
+    pending: z.number().int(),
+    oldestPendingAt: z.string().nullable(),
+    /** Tehran today; "auto" were decided by the inquiries, "manual" by a reviewer. */
+    approvedTodayAuto: z.number().int(),
+    approvedTodayManual: z.number().int(),
+    rejectedToday: z.number().int(),
+    /** The most common written reason among today's rejections. */
+    topRejectReasonToday: z.string().nullable(),
+    /** Reviewer decisions today, from request to decision. */
+    avgReviewSeconds: z.number().int().nullable(),
+  }),
+  /** From the kyc.tier_limits setting. */
+  tiers: z.object({ L1: tierLimitsViewSchema.nullable(), L2: tierLimitsViewSchema.nullable(), L3: tierLimitsViewSchema.nullable() }),
+});
+export type StaffKycQueue = z.infer<typeof staffKycQueueSchema>;
+
+/** The review panel's one sensitive field, read on its own so each viewing is audited. */
+export const staffKycIdentitySchema = z.object({ id: uuidSchema, birthDate: z.string().nullable() });
+export type StaffKycIdentity = z.infer<typeof staffKycIdentitySchema>;
 
 export const TRANSACTION_KINDS = ['deposit', 'withdraw'] as const;
 export const transactionViewSchema = z.object({

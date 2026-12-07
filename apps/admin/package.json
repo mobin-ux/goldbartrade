@@ -15,6 +15,7 @@
     "@sharghi/contracts": "workspace:*",
     "@sharghi/design-tokens": "workspace:*",
     "@sharghi/i18n": "workspace:*",
+    "@sharghi/money": "workspace:*",
     "@sharghi/ui": "workspace:*",
     "@tanstack/react-query": "5.108.2",
     "@tanstack/react-router": "1.170.46",

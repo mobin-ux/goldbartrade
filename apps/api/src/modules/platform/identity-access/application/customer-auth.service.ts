@@ -290,6 +290,28 @@ export class CustomerAuthService {
     return { before: current.status, after: input.status };
   }
 
+  /** Staff signs a customer out of every device (AdminCustomer "خروج از همه دستگاه‌ها"). False when the customer does not exist. */
+  async revokeAllSessions(trx: Db, input: { customerId: string; staffId: string }, meta: RequestMeta): Promise<boolean> {
+    const customer = await trx.selectFrom('customers').select('id').where('id', '=', input.customerId).forUpdate().executeTakeFirst();
+    if (!customer) {
+      return false;
+    }
+    await this.sessions.revokeAllFor('customer', input.customerId, trx);
+    await this.audit.append(
+      {
+        actorType: 'staff',
+        actorId: input.staffId,
+        action: 'customer.sessions_revoked',
+        entityType: 'customer',
+        entityId: input.customerId,
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+      },
+      trx,
+    );
+    return true;
+  }
+
   /** Serialise OTP operations per mobile number so counters and cooldowns are exact. */
   private async lockMobile(trx: Db, mobile: string): Promise<void> {
     await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`otp:${mobile}`}, 0))`.execute(trx);

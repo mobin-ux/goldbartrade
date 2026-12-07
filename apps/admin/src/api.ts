@@ -50,6 +50,11 @@ export async function staffText(path: string): Promise<string> {
   return (await request(path, {})).text();
 }
 
+/** A binary staff resource (a receipt image), for an object URL. */
+export async function staffBlob(path: string): Promise<Blob> {
+  return (await request(path, {})).blob();
+}
+
 export function useStaffQuery<T>(key: readonly unknown[], path: string, options: { refetchIntervalMs?: number; enabled?: boolean } = {}) {
   const navigate = useNavigate();
   const query = useQuery<T>({

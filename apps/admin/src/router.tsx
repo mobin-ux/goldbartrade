@@ -6,7 +6,8 @@ import {
 } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { CounterpartiesPage } from './pages/counterparties.js';
-import { CustomerDetailPage, CustomersPage } from './pages/customers.js';
+import { CustomerDetailPage } from './pages/customer.js';
+import { CustomersPage } from './pages/customers.js';
 import { HedgePage } from './pages/hedge.js';
 import { DashboardPage } from './pages/dashboard.js';
 import { DepositsPage } from './pages/deposits.js';

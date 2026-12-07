@@ -239,6 +239,48 @@ describe.skipIf(ctx === null)('Phase 2 exit: deposits, withdrawals, statement re
     await assertLedgerReconciles();
   });
 
+  it('1c. AdminDeposits list: groups, counts, today figures and the matched statement line', async () => {
+    const fin = await staffCookie(staff['fin']!);
+    const pendingOne = await onboard();
+    const submitted = await submitDeposit(pendingOne, '2500000', 'TRK-LIST-01');
+    const pendingId = (submitted.json['deposit'] as { id: string }).id;
+
+    const pending = await t.request('GET', '/v1/staff/deposits', { cookie: fin });
+    expect(pending.status).toBe(200);
+    const p = pending.json as {
+      deposits: Array<Record<string, unknown>>;
+      counts: { pending: number; approved: number };
+      kpis: Record<string, unknown>;
+      singleApproverCapToman: string;
+    };
+    const mine = p.deposits.find((d) => d['id'] === pendingId)!;
+    expect(mine).toMatchObject({
+      ref: `D-${pendingId.slice(-6).toUpperCase()}`,
+      customerId: pendingOne.id,
+      customerMobileMasked: `${pendingOne.mobile.slice(0, 6)}***${pendingOne.mobile.slice(-4)}`,
+      customerLevel: 'L2',
+      hasReceipt: false,
+      statementRow: null,
+    });
+    expect((mine['receivingAccount'] as { ibanMasked: string }).ibanMasked).toMatch(/^IR\d\d-\*{4}-\*{4}-\d{4}$/);
+    expect(p.deposits.every((d) => ['SUBMITTED', 'UNDER_REVIEW', 'AWAITING_STATEMENT', 'FIRST_APPROVED'].includes(d['state'] as string))).toBe(true);
+    expect(p.counts.pending).toBe(p.kpis['pendingCount']);
+    expect(p.singleApproverCapToman).toBe('300000000');
+
+    const approved = (await t.request('GET', '/v1/staff/deposits?group=approved', { cookie: fin })).json as typeof p;
+    expect(approved.deposits.length).toBeGreaterThanOrEqual(2);
+    const first = approved.deposits.find((d) => d['id'] === aliceDepositId)!;
+    expect(first).toMatchObject({ state: 'APPROVED', approvedByName: staff['fin']!.username, statementRow: { amountIrr: '15000000' } });
+    expect(approved.kpis['approvedTodayCount']).toBeGreaterThanOrEqual(2);
+    expect(BigInt(approved.kpis['approvedTodayIrr'] as string)).toBeGreaterThanOrEqual(4_015_000_000n);
+    expect(approved.kpis['avgReviewSeconds']).not.toBeNull();
+
+    expect((await t.request('GET', '/v1/staff/deposits?group=nope', { cookie: fin })).status).toBe(400);
+    expect((await t.request('GET', '/v1/staff/deposits', { cookie: await staffCookie(staff['support']!) })).status).toBe(403);
+    // no image was uploaded with this deposit
+    expect((await t.request('GET', `/v1/staff/deposits/${pendingId}/receipt`, { cookie: fin })).status).toBe(404);
+  });
+
   it('2. withdrawal -> (no-trade hold) -> payout batch -> pay with tracking: reserved cleared and reconciled', async () => {
     // step-up code is bound to the amount: a code for 500,000 cannot confirm 600,000
     const otp = await t.request('POST', '/v1/withdrawals/otp', { cookie: alice.cookie, body: { amountToman: '500000', ibanId: alice.ibanId } });
@@ -286,6 +328,32 @@ describe.skipIf(ctx === null)('Phase 2 exit: deposits, withdrawals, statement re
     expect((cancelled.json['withdrawal'] as { state: string }).state).toBe('CANCELLED');
     expect((await wallet(alice)).irr).toMatchObject({ available: '10000000', reservedWithdrawal: '0' });
     await assertLedgerReconciles();
+
+    // AdminWithdrawals: the paid one under "paid", the cancelled one under "returned", search by ref
+    const list = (group: string, q = '') =>
+      t.request('GET', `/v1/staff/withdrawals?group=${group}${q ? `&q=${encodeURIComponent(q)}` : ''}`, { cookie: fin });
+    const paidList = (await list('paid')).json as {
+      withdrawals: Array<Record<string, unknown>>;
+      counts: Record<string, number>;
+      kpis: Record<string, unknown>;
+      payoutAccount: { ibanMasked: string; balanceIrr: string } | null;
+      rules: Record<string, unknown>;
+    };
+    expect(paidList.withdrawals.find((x) => x['id'] === wd.id)).toMatchObject({
+      ref: `W-${wd.id.slice(-6).toUpperCase()}`,
+      customerId: alice.id,
+      paidTrackingNumber: 'PAY-0001',
+      paidByName: staff['fin']!.username,
+      needsSecondApproval: false,
+    });
+    expect(paidList.kpis['paidTodayCount']).toBeGreaterThanOrEqual(1);
+    expect(paidList.kpis['reservedIrr']).toBe('0');
+    expect(paidList.payoutAccount?.ibanMasked).toMatch(/^IR\d\d-\*{4}-\*{4}-\d{4}$/);
+    expect(paidList.rules).toMatchObject({ singleApproverCapToman: '300000000', noTradeRule: 'manual_review', noTradeHoldHours: 24 });
+    expect(((await list('returned')).json['withdrawals'] as Array<{ id: string }>).map((x) => x.id)).toContain(id2);
+    expect(((await list('paid', `W-${wd.id.slice(-6)}`)).json['withdrawals'] as Array<{ id: string }>).map((x) => x.id)).toEqual([wd.id]);
+    expect(((await list('pending')).json['withdrawals'] as Array<{ id: string }>).map((x) => x.id)).not.toContain(wd.id);
+    expect((await list('nope')).status).toBe(400);
   });
 
   it('3. a duplicate tracking number is refused (deposit, statement row and payout)', async () => {

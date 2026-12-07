@@ -4,7 +4,7 @@ import { sql } from 'kysely';
 import type { RequestMeta } from '../../../../common/http.js';
 import type { Db } from '../../../../db/kysely.js';
 import { KYSELY } from '../../../../db/tokens.js';
-import type { JsonValue, KycLevel, KycRequestLevel, KycRequestState } from '../../../../db/types.js';
+import type { JsonValue, KycLevel, KycRequestLevel } from '../../../../db/types.js';
 import {
   IDENTITY_INQUIRY_PORT,
   OBJECT_STORAGE_PORT,
@@ -222,6 +222,7 @@ export class KycService {
         level: 'L1',
         state: nextState,
         check_result: checkResult,
+        check_detail: JSON.stringify({ mobile: inquiry.mobileMatch, registry: registryResult }),
         ...(nextState === 'APPROVED' ? { decided_at: sql<Date>`now()` } : {}),
       })
       .returning(['id', 'level', 'state', 'check_result', 'reason', 'created_at', 'decided_at'])
@@ -361,30 +362,6 @@ export class KycService {
   // -------------------------------------------------------------------------
   // Staff review queue
   // -------------------------------------------------------------------------
-  async staffList(state: string | undefined): Promise<JsonValue[]> {
-    let q = this.db
-      .selectFrom('kyc_requests as r')
-      .leftJoin('customer_profiles as p', 'p.customer_id', 'r.customer_id')
-      .select(['r.id', 'r.customer_id', 'r.level', 'r.state', 'r.check_result', 'r.reason', 'r.created_at', 'r.decided_at', 'p.kyc_level', 'p.first_name', 'p.last_name', 'p.national_id_masked'])
-      .orderBy('r.created_at', 'asc')
-      .limit(200);
-    if (state) {
-      q = q.where('r.state', '=', state as KycRequestState);
-    }
-    const rows = await q.execute();
-    const docs = rows.length
-      ? await this.db.selectFrom('kyc_documents').select(['kyc_request_id', 'kind', 'content_type', 'size_bytes']).where('kyc_request_id', 'in', rows.map((r) => r.id)).execute()
-      : [];
-    return rows.map((r) => ({
-      ...(requestView(r) as Record<string, JsonValue>),
-      customerId: r.customer_id,
-      customerLevel: r.kyc_level ?? 'L0',
-      name: [r.first_name, r.last_name].filter(Boolean).join(' ') || null,
-      nationalIdMasked: r.national_id_masked,
-      documents: docs.filter((d) => d.kyc_request_id === r.id).map((d) => ({ kind: d.kind, contentType: d.content_type, sizeBytes: d.size_bytes })),
-    }));
-  }
-
   async staffDecide(
     trx: Db,
     staff: StaffActor,
