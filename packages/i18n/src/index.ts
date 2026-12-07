@@ -433,6 +433,8 @@ export const messages = {
   // ---- Phase 3 — pricing and market (AdminPricing, AdminMarket, TradeClosed) unless PROVISIONAL
   'instrument.GOLD_750': 'طلای ۱۸ عیار',
   'instrument.EMAMI_COIN': 'سکه امامی',
+  'instrument.short.GOLD_750': 'طلای ۱۸',
+  'instrument.short.EMAMI_COIN': 'سکه امامی',
   'unit.perGram': 'هر گرم',
   'unit.perCoin': 'هر عدد',
   'common.to': 'تا',
@@ -472,6 +474,49 @@ export const messages = {
   'admin.market.closedMessage': 'پیام بازار بسته در اپ',
   'admin.market.messageText': 'متن پیام',
   'admin.market.messageHint': 'مشتری به‌جای دکمه خرید و فروش این پیام را می‌بیند و می‌تواند هشدار بازگشایی بگیرد.',
+  'admin.market.killsTitle': 'کلیدهای توقف',
+  'admin.market.killsCaption': 'برای قطع اینترنت، اختلال درگاه یا نوسان شدید',
+  'admin.market.weeklyTitle': 'برنامه هفتگی',
+  'admin.market.rule': 'قاعده',
+  'admin.market.normal': 'عادی',
+  'admin.market.range': '{from} تا {to}',
+  'admin.market.spreadRule': 'اسپرد +{pct}',
+  'admin.market.capRule': 'سقف هر سفارش {qty} گرم',
+  'admin.market.dayCapRule': 'سقف سفارش {qty} گرم',
+  'admin.market.openSince': 'از {time}',
+  'admin.market.closesLine': 'بسته می‌شود ساعت {time}',
+  'admin.market.leftHm': '{h} ساعت و {m} دقیقه مانده',
+  'admin.market.leftM': '{m} دقیقه مانده',
+  /** PROVISIONAL */
+  'admin.market.reopensLine': 'بازگشایی {when}',
+  'admin.market.previewClosed': 'پیش‌نمایش پیام بسته‌بودن',
+  /** PROVISIONAL */
+  'admin.market.previewTitle': 'پیام بازار بسته در اپ مشتری',
+  /** PROVISIONAL */
+  'admin.market.stopAllHint': 'همه دکمه‌های خرید و فروش در اپ غیرفعال می‌شود؛ سفارش‌های در میز ادامه دارند.',
+  /** PROVISIONAL */
+  'admin.market.resumeAllHint': 'دکمه‌های خرید و فروش طبق برنامه ساعات دوباره فعال می‌شود.',
+  'admin.market.addDay': 'افزودن روز',
+  'admin.market.closedTag': 'بسته',
+  'admin.market.shortTag': 'کوتاه',
+  /** PROVISIONAL */
+  'admin.market.allDay': 'تمام روز بسته',
+  'admin.market.officialHolidays': 'تعطیلات رسمی',
+  'admin.market.officialHolidaysHint': 'از تقویم رسمی خوانده می‌شود و در آن روزها معامله بسته است',
+  /** PROVISIONAL */
+  'admin.market.deleteDay': 'حذف {day}',
+  /** PROVISIONAL */
+  'admin.market.dayGregorian': 'تاریخ (میلادی، مثل 2026-11-30)',
+  /** PROVISIONAL */
+  'admin.market.kind': 'نوع روز',
+  /** PROVISIONAL */
+  'admin.market.openTime': 'شروع',
+  /** PROVISIONAL */
+  'admin.market.closeTime': 'پایان',
+  /** PROVISIONAL */
+  'admin.market.capMg': 'سقف هر سفارش (میلی‌گرم)',
+  'admin.market.saved': 'تغییر ثبت شد',
+  'admin.close': 'بستن',
   /** PROVISIONAL */
   'admin.save': 'ذخیره',
   /** PROVISIONAL */
@@ -996,6 +1041,64 @@ export const messages = {
   'admin.order.EXPIRED': 'منقضی شد',
   /** PROVISIONAL */
   'admin.order.FAILED': 'ناموفق',
+  // AdminDesk board, drawn as designed (slice B)
+  'admin.desk.autoChip': 'تأیید خودکار تا {grams} گرم و {coins} سکه',
+  'admin.desk.autoSwitch': 'تأیید خودکار',
+  /** PROVISIONAL — UI-27: the switch only shows the state; it changes in the desk rules. */
+  'admin.desk.autoSwitchHint': 'تأیید خودکار از قوانین میز تغییر می‌کند',
+  'admin.desk.rules': 'قوانین میز',
+  'admin.desk.goldMid': 'قیمت میانگین طلا',
+  'admin.desk.coinCapacity': 'سکه: {n} عدد',
+  'admin.desk.queueWindow': 'مهلت هر سفارش {window} از ثبت',
+  'admin.desk.minutes': '{n} دقیقه',
+  'admin.desk.seconds': '{n} ثانیه',
+  'admin.desk.openCount': '{n} سفارش باز',
+  /** PROVISIONAL */
+  'admin.desk.emptyQueue': 'سفارشی در صف بررسی نیست.',
+  'admin.desk.orderNo': 'سفارش #{no}',
+  'admin.desk.lockedPrice': 'قیمت قفل‌شده {price} تومان',
+  'admin.desk.history': '{trades} معامله در {months} ماه',
+  'admin.desk.fee': 'کارمزد {fee}',
+  'admin.desk.totalBuy': 'مبلغ کل پرداختی مشتری',
+  'admin.desk.totalSell': 'خالص واریز به کیف پول مشتری',
+  'admin.desk.toleranceMark': 'حد مجاز',
+  'admin.desk.inTolerance': 'در محدوده مجاز {tol}',
+  'admin.desk.beyondTolerance': 'بیش از حد مجاز {tol} — تأیید فقط با مجوز مدیر ارشد',
+  'admin.desk.capSell': 'ظرفیت فروش شرکت',
+  'admin.desk.capLiquidity': 'نقدینگی آزاد شرکت',
+  'admin.desk.enough': 'کافی',
+  /** PROVISIONAL */
+  'admin.desk.notEnough': 'ناکافی',
+  'admin.desk.limitsOk': 'سقف روزانه و سطح احراز هویت مجاز است',
+  'admin.desk.supervisory': 'ثبت در سامانه ناظر: {state}',
+  'admin.desk.supervisoryOn': 'فعال',
+  'admin.desk.supervisoryOff': 'غیرفعال در تنظیمات',
+  'admin.desk.byOther': 'این سفارش در دست {name} است و فقط او می‌تواند تصمیم بگیرد.',
+  'admin.desk.largeOrder': 'سفارش بزرگ',
+  'admin.desk.detail': 'جزئیات سفارش انتخاب‌شده',
+  'admin.desk.recentTable': 'تصمیم‌های اخیر میز',
+  'admin.desk.allOrders': 'همه سفارش‌ها',
+  'admin.desk.decider': 'تصمیم‌گیرنده',
+  'admin.desk.decisionTime': 'زمان تصمیم',
+  'admin.desk.clock': 'ساعت',
+  'admin.desk.system': 'سیستم',
+  'admin.desk.secondsShort': '{n} ث',
+  'admin.desk.resultApproved': 'تأیید',
+  'admin.desk.resultRejected': 'رد · {reason}',
+  'admin.desk.resultExpired': 'منقضی · پایان مهلت',
+  'admin.desk.rejectTitle': 'رد سفارش #{no}',
+  'admin.desk.reason': 'دلیل رد',
+  'admin.desk.notePlaceholder': 'برای سابقه؛ به مشتری نمایش داده نمی‌شود',
+  'admin.desk.approvedToast': 'سفارش {no} تأیید شد و در حساب مشتری ثبت شد',
+  'admin.desk.rejectedToast': 'رد شد: {reason} — مبلغ رزروشده آزاد شد',
+  'orderReject.short.PRICE_MOVE': 'جابه‌جایی قیمت',
+  /** PROVISIONAL */
+  'orderReject.short.CAPACITY_OR_LIQUIDITY': 'ظرفیت یا نقدینگی',
+  /** PROVISIONAL */
+  'orderReject.short.ACCOUNT_RESTRICTION': 'محدودیت حساب',
+  /** PROVISIONAL */
+  'orderReject.short.SUSPECTED_FRAUD': 'مشکوک به تقلب',
+  'orderReject.short.OTHER': 'سایر',
   'orderReject.PRICE_MOVE': 'جابه‌جایی قیمت بیش از حد مجاز',
   'orderReject.CAPACITY_OR_LIQUIDITY': 'ظرفیت یا نقدینگی کافی نیست',
   'orderReject.ACCOUNT_RESTRICTION': 'محدودیت حساب یا مغایرت اطلاعات',
@@ -1047,8 +1150,36 @@ export const messages = {
   'admin.orders.from': 'از تاریخ',
   /** PROVISIONAL */
   'admin.orders.toDate': 'تا تاریخ',
+  'admin.orders.search': 'شماره سفارش، نام یا موبایل',
+  // AdminOrders board, drawn as designed (slice B)
+  'admin.orders.filter': 'فیلتر',
+  'admin.orders.sideFilter': 'نوع سفارش',
+  'admin.orders.range': 'بازه زمانی',
+  'admin.orders.range.today': 'امروز',
+  'admin.orders.range.7': '۷ روز اخیر',
+  'admin.orders.range.30': '۳۰ روز اخیر',
+  'admin.orders.range.custom': 'بازه دلخواه…',
+  /** PROVISIONAL — UI-31: a search from the top bar looks at every day */
+  'admin.orders.range.all': 'همه تاریخ‌ها',
   /** PROVISIONAL */
-  'admin.orders.search': 'شماره سفارش یا شناسه مشتری',
+  'admin.orders.inRange': 'سفارش در این بازه',
+  'admin.orders.buysSells': '{buys} خرید · {sells} فروش',
+  /** PROVISIONAL — UI-30: the board's average per order needs a rounding rule */
+  'admin.orders.completedCount': '{n} سفارش تکمیل‌شده',
+  'admin.orders.netBuy': 'خالص خرید مشتریان',
+  'admin.orders.netBuyHint': 'خرید {buy} − فروش {sell}',
+  'admin.orders.notDoneRate': 'نرخ انجام‌نشده',
+  'admin.orders.notDoneHint': 'رد {rejected} · منقضی {expired} · ناظر {supervisory}',
+  /** PROVISIONAL */
+  'admin.orders.failedHint': 'ناموفق {n}',
+  'admin.orders.listLabel': 'فهرست سفارش‌ها',
+  'admin.orders.showingLine': 'نمایش {from} تا {to} از {total} {what}',
+  'admin.orders.whatToday': 'سفارش امروز',
+  'admin.orders.what': 'سفارش',
+  'admin.orders.page': '{page} از {pages}',
+  'admin.orders.prevPage': 'صفحه قبل',
+  'admin.orders.nextPage': 'صفحه بعد',
+  'admin.orders.exported': 'فایل سفارش‌های فیلترشده ساخته شد',
   'admin.orderDetail.title': 'سفارش',
   'admin.orderDetail.summary': 'خلاصه سفارش',
   'admin.orderDetail.typeAsset': 'نوع و دارایی',
@@ -1071,6 +1202,45 @@ export const messages = {
   'admin.orderDetail.internalNote': 'یادداشت داخلی',
   /** PROVISIONAL */
   'admin.orderDetail.noJournal': 'هنوز سندی ثبت نشده است.',
+  'admin.orderDetail.heading': 'سفارش {no}',
+  'admin.orderDetail.completed': 'تکمیل‌شده',
+  'admin.orderDetail.print': 'چاپ رسید',
+  'admin.orderDetail.printed': 'رسید برای چاپ آماده شد',
+  'admin.orderDetail.correction': 'ثبت اصلاحیه',
+  'admin.orderDetail.lockedPrice.BUY': 'قیمت قفل‌شده (قیمت خرید منتشرشده)',
+  'admin.orderDetail.lockedPrice.SELL': 'قیمت قفل‌شده (قیمت فروش منتشرشده)',
+  'admin.orderDetail.feeRate': 'کارمزد {rate}',
+  /** PROVISIONAL — the board only shows the SELL line */
+  'admin.orderDetail.netDebit': 'مبلغ کل برداشت‌شده از کیف پول',
+  'admin.orderDetail.validity': 'اعتبار {secs} ثانیه',
+  'admin.orderDetail.idemKey': 'کلید یکتایی درخواست',
+  'admin.orderDetail.journalNo': 'سند حسابداری {no}',
+  'admin.orderDetail.balanced': 'تراز',
+  'admin.orderDetail.unbalanced': 'ناتراز',
+  'admin.orderDetail.memberSince': 'عضو از {date}',
+  'admin.orderDetail.walletIrr': 'موجودی کیف پول',
+  'admin.orderDetail.checks': 'بررسی‌ها در لحظه تأیید',
+  'admin.orderDetail.checkLiquidity': 'نقدینگی آزاد شرکت {amount} تومان؛ {verdict} برای خرید',
+  /** PROVISIONAL — the BUY counterpart of the board's liquidity line */
+  'admin.orderDetail.checkCapacity': 'ظرفیت فروش شرکت {qty}؛ {verdict} برای فروش',
+  'admin.orderDetail.checkMoveIn': 'جابه‌جایی قیمت {move}؛ داخل حد {tol}',
+  /** PROVISIONAL */
+  'admin.orderDetail.checkMoveOut': 'جابه‌جایی قیمت {move}؛ بیش از حد {tol} — با مجوز تأیید خارج از محدوده',
+  /** PROVISIONAL */
+  'admin.orderDetail.checkAuto': 'تأیید خودکار؛ همه شرط‌های تأیید خودکار برقرار بود',
+  /** PROVISIONAL */
+  'admin.orderDetail.checkNone': 'این سفارش از میز تأیید نشده است.',
+  'admin.orderDetail.noteLabel': 'یادداشت جدید',
+  'admin.orderDetail.notePlaceholder': 'یادداشت برای همکاران؛ به مشتری نمایش داده نمی‌شود',
+  'admin.orderDetail.addNote': 'افزودن یادداشت',
+  'admin.orderDetail.noteAdded': 'یادداشت ثبت شد',
+  'admin.orderDetail.tl.quote': '{time} · قیمت {price} برای {secs} ثانیه قفل شد',
+  'admin.orderDetail.tl.reserved': 'سفارش ثبت شد و {amount} رزرو شد',
+  'admin.orderDetail.tl.deadline': '{time} · مهلت تصمیم تا {deadline}',
+  'admin.orderDetail.tl.claim': '{name} سفارش را برداشت',
+  'admin.orderDetail.tl.after': '{secs} ثانیه پس از ثبت',
+  'admin.orderDetail.tl.move': 'جابه‌جایی قیمت {move}',
+  'admin.orderDetail.tl.journal': 'سند {no} · در همان تراکنش تأیید',
   /** PROVISIONAL — timeline event names */
   'orderEvent.quote_locked': 'استعلام قیمت صادر شد',
   'orderEvent.reserved': 'سفارش ثبت شد و رزرو شد',
@@ -1088,6 +1258,9 @@ export const messages = {
   /** PROVISIONAL — ledger account names for the ledger preview */
   'ledgerAccount.customer.available': 'کیف پول مشتری',
   'ledgerAccount.customer.reserved_order': 'رزرو سفارش مشتری',
+  'ledgerAccount.customer.reserved_order.XAU750_MG': 'طلای رزروشده مشتری',
+  /** PROVISIONAL */
+  'ledgerAccount.customer.reserved_order.EMAMI_PC': 'سکه رزروشده مشتری',
   'ledgerAccount.company.trading_position_xau': 'موقعیت معاملاتی طلا',
   'ledgerAccount.company.trading_position_emami': 'موقعیت معاملاتی سکه',
   'ledgerAccount.company.trading_position_irr': 'موقعیت معاملاتی ریال',
@@ -1144,6 +1317,9 @@ export const messages = {
   'admin.dashboardPage.noTarget': 'هدفی تعیین نشده',
   'admin.dashboardPage.companyCoins': 'سکه متعلق به شرکت',
   'admin.dashboardPage.coverageShort': 'پوشش',
+  /** PROVISIONAL: accessible name of the dark positions strip */
+  'admin.dashboardPage.positions': 'وضعیت دارایی شرکت',
+  'admin.dashboardPage.volumeUnit': 'گرم طلای ۱۸ عیار',
   'admin.dashboardPage.volume': 'حجم معاملات مشتریان',
   'admin.dashboardPage.days14': '۱۴ روز',
   'admin.dashboardPage.days30': '۳۰ روز',
@@ -2197,6 +2373,12 @@ export function tomanInWords(toman: bigint): string {
   }
   if (rest > 0n) parts.push(toPersianDigits(rest));
   return `${parts.join(' و ')} ${messages['common.toman']}`;
+}
+
+/** The server's masked mobile ("+98912***4510") as the boards write it: "۰۹۱۲ ••• ۴۵۱۰". Render inside `dir="ltr"`. */
+export function formatMaskedMobile(masked: string): string {
+  const m = /^\+98(\d{3})\*+(\d{4})$/.exec(masked);
+  return toPersianDigits(m ? `0${m[1]!} ••• ${m[2]!}` : masked);
 }
 
 /** Replaces `{name}` placeholders in a message. */

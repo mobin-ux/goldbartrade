@@ -41,7 +41,7 @@ states. `design/` stays read-only.
 | 5 | Login, Otp, Kyc, Verification, Profile, PersonalInfo, Notifications, Logout, HomeNew, QuickActions | auth, profile, `/notifications`, first-run home | HomeNew is the home state with nothing held yet. |
 | 6 (Phase 6) | Delivery, DeliveryDone, PriceDetail, PriceCoin, PriceAlert, Security, Passcode, Settings, Support | new routes | Need Phase 6 backend (delivery, alerts, passcode, support); built with that phase. |
 | A ✅ | (admin shell), AdminPricing, AdminApprovals | admin `/pricing`, `/approvals` + shell | Shell on every admin page. Manual price, per-instrument spreads, rules, history. Probe diffs empty apart from UI-20…UI-26. |
-| B | AdminDashboard, AdminDesk, AdminDeskReject, AdminOrders, AdminOrderDetail, AdminMarket | admin trading pages | Next admin slice. |
+| B ✅ | AdminDashboard, AdminDesk, AdminDeskReject, AdminOrders, AdminOrderDetail, AdminMarket | admin `/`, `/desk`, `/orders`, `/orders/$id`, `/market` | Desk queue and detail, reject dialog, orders cards and filters, order detail with notes, market switches. Probe diffs empty apart from UI-27…UI-40. |
 | C | AdminDeposits, AdminWithdrawals, AdminCustomers, AdminCustomer, AdminKyc | admin money and customer pages | |
 | D | AdminTreasury, AdminHedge, AdminCounterparties, AdminReconcile, AdminFinance, AdminReports | admin back-office pages | |
 | E | AdminLogin, AdminSettings, AdminStaff, AdminAudit | sign-in and system pages | Settings, staff and audit need their own APIs. |
@@ -147,3 +147,27 @@ Each slice: typecheck, lint, tests, an empty probe diff per board, then a PR.
 - Checking: the fixture API serves the staff endpoints with the boards' figures; the admin app runs
   on 5174 (`.claude/launch.json` "admin"). Above the tables the probe diff is empty; the rest differs
   only where UI-20…UI-26 say so.
+
+## Admin slice B built
+
+- AdminDashboard: the boards' strip, queues, market, capacity and position cards, alerts and the
+  14-day volume chart, from `GET /v1/staff/dashboard` and `GET /v1/staff/reports/volume`.
+- AdminDesk / AdminDeskReject: the five-figure strip (gold mid and source, open position against
+  its band, capacity, free liquidity, tolerance), the queue with countdowns and flags, the detail
+  panel (customer, figures, price-move bar against the tolerance mark, capacity or liquidity,
+  supervisory line), claim / approve / approve out of tolerance / release, recent decisions, and the
+  reject dialog (short reasons, internal note). The desk view carries the customer's trades and
+  account age, decisions and the strip figures.
+- AdminOrders: four cards (count, completed value, net grams, not-done rate) from the list's KPIs,
+  bucket chips with counts, search by order code, mobile digits (Persian too) or name, side /
+  asset / date filters, the masked mobile under the name, CSV export and the pager.
+- AdminOrderDetail: summary (fee rate, quote validity, the customer's Idempotency-Key), every
+  journal of the order with its balance tag, the timeline in the board's wording, the customer card
+  with available balances, checks at approval (a snapshot the approve event now keeps) and internal
+  notes (`POST /v1/staff/orders/{id}/notes`, append-only `note` order events, never relayed to the
+  customer).
+- AdminMarket: status banner with the session and time left, stop / resume all (confirm), per-side
+  switches, the weekly schedule grouped by day, special days (add dialog, remove), the official
+  holidays flag and the closed message with a preview.
+- Checking: the fixture API serves the boards' desk, orders, order 48217 and market figures. Above
+  the shell the probe diffs are empty apart from UI-27…UI-40 and the boards' 0.8px borders.

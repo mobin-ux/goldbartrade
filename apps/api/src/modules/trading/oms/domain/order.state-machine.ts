@@ -108,3 +108,6 @@ export function parseExpiryAction(value: unknown): ExpiryAction {
 export function orderHumanCode(id: string): string {
   return `SG-${id.replace(/-/g, '').slice(-12).toUpperCase()}`;
 }
+
+/** The order-event kind of an internal staff note (AdminOrderDetail); it never changes state. */
+export const NOTE_EVENT = 'note';

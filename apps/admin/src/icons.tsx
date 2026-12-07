@@ -231,3 +231,85 @@ export const InfoIcon = ({ size = 18 }: IconProps) => (
     <path d="M12 7.6v.2" />
   </Svg>
 );
+export const DownloadIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <path d="M12 4v11" />
+    <path d="M7 10l5 5 5-5" />
+    <path d="M5 20h14" />
+  </Svg>
+);
+export const WarningIcon = ({ size = 20 }: IconProps) => (
+  <Svg size={size}>
+    <path d="M10.3 4.2 2.6 17.5a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z" />
+    <path d="M12 9.5v4" />
+    <path d="M12 16.8v.2" />
+  </Svg>
+);
+export const AlertCircleIcon = ({ size = 20 }: IconProps) => (
+  <Svg size={size}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7.5v5.5" />
+    <path d="M12 16.4v.2" />
+  </Svg>
+);
+/** Points to the reading direction's end (left in RTL). */
+export const ChevronIcon = ({ size = 16 }: IconProps) => (
+  <Svg size={size}>
+    <path d="m14.5 6-6 6 6 6" />
+  </Svg>
+);
+export const LockIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <rect x="5" y="10.5" width="14" height="10" rx="2" />
+    <path d="M8 10.5v-3a4 4 0 0 1 8 0v3" />
+  </Svg>
+);
+export const XCircleIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="m9.2 9.2 5.6 5.6M14.8 9.2l-5.6 5.6" />
+  </Svg>
+);
+/** Chevron pointing to the start side in RTL (the boards' "previous page"). */
+export const ChevronStartIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <path d="m9.5 6 6 6-6 6" />
+  </Svg>
+);
+export const ChevronDownIcon = ({ size = 16 }: IconProps) => (
+  <Svg size={size}>
+    <path d="m6 9 6 6 6-6" />
+  </Svg>
+);
+/** AdminOrderDetail back link (points to the start side in RTL). */
+export const BackIcon = ({ size = 16 }: IconProps) => (
+  <Svg size={size}>
+    <path d="M5 12h14" />
+    <path d="M13 6l6 6-6 6" />
+  </Svg>
+);
+export const PrintIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <path d="M7 9V3h10v6" />
+    <path d="M7 14h10v7H7z" />
+    <rect x="3" y="9" width="18" height="8" rx="2" />
+  </Svg>
+);
+export const EyeIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" />
+    <circle cx="12" cy="12" r="3" />
+  </Svg>
+);
+export const PlusIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <path d="M12 5v14M5 12h14" />
+  </Svg>
+);
+export const CalendarIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+    <path d="M3.5 10h17" />
+    <path d="M8 3v4M16 3v4" />
+  </Svg>
+);

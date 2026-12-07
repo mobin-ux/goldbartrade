@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.js';
@@ -309,6 +309,10 @@ describe('admin staff screens', () => {
       reviewDeadline: new Date(Date.now() + 60_000).toISOString(),
       claimedAt: null,
       decidedBy: null,
+      decidedByName: null,
+      decidedAt: null,
+      customerTrades: 14,
+      customerSince: '2026-05-01T08:00:00.000Z',
       rejectReasonCode: null,
       riskFlags: { OVER_AUTO_CAP: true, adverseMovePpm: '0' },
       autoApproved: false,
@@ -335,7 +339,18 @@ describe('admin staff screens', () => {
             },
           ],
           recent: [
-            { ...base, id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f1003', humanCode: 'SG-000000001003', state: 'REJECTED', rejectReasonCode: 'PRICE_MOVE', claimedBy: null, claimedByName: null },
+            {
+              ...base,
+              id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f1003',
+              humanCode: 'SG-000000001003',
+              state: 'REJECTED',
+              rejectReasonCode: 'PRICE_MOVE',
+              claimedBy: null,
+              claimedByName: null,
+              decidedBy: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f00aa',
+              decidedByName: 'نیما',
+              decidedAt: '2026-11-23T08:01:04.000Z',
+            },
           ],
           strip: {
             capacity: [
@@ -348,6 +363,9 @@ describe('admin staff screens', () => {
             autoApprovalCapCoins: '1',
             reviewWindowSeconds: 120,
             exposureBreached: false,
+            goldMid: { midToman: '24717000', source: 'PRIMARY', publishedAt: new Date().toISOString() },
+            goldOpen: { open: '37205', band: '20000', inBand: false },
+            supervisoryEnabled: false,
           },
           now: new Date().toISOString(),
         },
@@ -355,12 +373,24 @@ describe('admin staff screens', () => {
     });
     render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/desk'] }))} />);
     expect(await screen.findByText('SG-000000001001')).toBeTruthy();
+    // the first order is selected: it is free, so the panel offers to claim it
     expect(screen.getByText('برداشتن سفارش برای بررسی')).toBeTruthy();
+    expect(screen.getByText('۲ سفارش باز')).toBeTruthy();
+    expect(screen.getByText(/۱۴ معامله در/)).toBeTruthy();
+    expect(screen.getByText('ثبت در سامانه ناظر: غیرفعال در تنظیمات')).toBeTruthy();
     expect(await screen.findByText('در دست شما')).toBeTruthy();
-    expect(screen.getByText('تأیید خارج از محدوده')).toBeTruthy();
-    expect(screen.getAllByText('رد سفارش').length).toBeGreaterThan(0);
-    expect(screen.getByText(/۱۳۴٫۷۰۵/)).toBeTruthy();
-    expect(screen.getByText('رد شد · جابه‌جایی قیمت بیش از حد مجاز')).toBeTruthy();
+    expect(screen.getByText('۱۳۴٫۷۰۵ گرم')).toBeTruthy();
+    expect(screen.getByText('ظرفیت فروش شرکت: ۱۳۴٫۷۰۵ گرم · کافی')).toBeTruthy();
+    expect(screen.getByText(/بیرون از محدوده/)).toBeTruthy();
+    // my claimed order, out of tolerance: reject or approve out of tolerance
+    fireEvent.click(screen.getByText('SG-000000001002').closest('button')!);
+    expect(await screen.findByText('تأیید خارج از محدوده')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('بیش از حد مجاز');
+    fireEvent.click(screen.getByRole('button', { name: 'رد سفارش' }));
+    expect(await screen.findByRole('radiogroup', { name: 'دلیل رد' })).toBeTruthy();
+    expect(screen.getByText('ثبت رد و آزاد کردن رزرو')).toBeTruthy();
+    expect(screen.getByText('رد · جابه‌جایی قیمت')).toBeTruthy();
+    expect(screen.getByText('۶۴ ث')).toBeTruthy();
   });
 
   it('shows market status, per-side kill switches and the weekly schedule', async () => {
@@ -385,16 +415,33 @@ describe('admin staff screens', () => {
           kills: [{ scope: 'INSTRUMENT_SIDE', instrument: 'GOLD_750', side: 'BUY', reason: null, setAt: '2026-11-23T07:00:00.000Z' }],
           closedMessageFa: 'بازار بسته است',
           tradingHours: { timezone: 'Asia/Tehran', weekly, closedOnOfficialHolidays: true },
-          specialDays: [],
+          specialDays: [
+            { id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f8001', day: '2026-11-26', kind: 'SPECIAL', openTime: '09:00', closeTime: '14:00', extraSpreadPpm: null, orderCapMg: '100000', messageFa: 'ساعت کوتاه' },
+          ],
         },
       },
     });
     render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/market'] }))} />);
     expect(await screen.findByText('بازار باز است')).toBeTruthy();
+    // 11:30 Tehran on a Monday: the Monday session and the time left
+    expect(screen.getByText('از ۹:۰۰ · بسته می‌شود ساعت ۲۲:۰۰ · ۱۰ ساعت و ۳۰ دقیقه مانده')).toBeTruthy();
     expect(screen.getAllByText('موقتاً متوقف')).toHaveLength(1);
     expect(screen.getAllByText('فعال')).toHaveLength(3);
+    // consecutive days with the same hours are grouped; Friday carries its rule
+    expect(screen.getByText('شنبه تا پنجشنبه')).toBeTruthy();
     expect(screen.getByText('جمعه')).toBeTruthy();
+    expect(screen.getByText('اسپرد +۰٫۲۰٪ · سقف هر سفارش ۵۰ گرم')).toBeTruthy();
+    expect(screen.getByText('۵ آذر · ساعت کوتاه')).toBeTruthy();
+    expect(screen.getByText('۹:۰۰ تا ۱۴:۰۰ · سقف سفارش ۱۰۰ گرم')).toBeTruthy();
+    expect(screen.getByText('تعطیلات رسمی')).toBeTruthy();
     expect(screen.getByText('توقف همه معاملات')).toBeTruthy();
+    // resuming customer buys of gold is one switch away
+    fireEvent.click(screen.getByRole('switch', { name: 'خرید طلای ۱۸ عیار' }));
+    await waitFor(() => {
+      const calls = (fetch as unknown as { mock: { calls: Array<[string, RequestInit | undefined]> } }).mock.calls;
+      const patch = calls.find(([url, init]) => url.endsWith('/v1/staff/market') && init?.method === 'PATCH');
+      expect(patch?.[1]?.body).toBe(JSON.stringify({ kill: { scope: 'INSTRUMENT_SIDE', instrument: 'GOLD_750', side: 'BUY', enabled: false } }));
+    });
   });
 
   const orderRow = (over: Record<string, unknown> = {}) => ({
@@ -426,6 +473,9 @@ describe('admin staff screens', () => {
     adverseMovePpm: null,
     withinTolerance: null,
     journalId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f3001',
+    customerMobileMasked: '+98913***2287',
+    customerTrades: 12,
+    customerSince: '2026-03-01T08:00:00.000Z',
     version: 4,
     createdAt: '2026-11-23T08:00:00.000Z',
     ...over,
@@ -439,7 +489,19 @@ describe('admin staff screens', () => {
         offset: 0,
         limit: 50,
         counts: { all: 2, DESK: 0, COMPLETED: 2, NOT_DONE: 0, MANUAL_REVIEW: 0 },
-        kpis: { completedValueIrr: '2000000000', completedBuys: 1, completedSells: 1 },
+        kpis: {
+          completedValueIrr: '2000000000',
+          completedBuys: 1,
+          completedSells: 1,
+          buys: 1,
+          sells: 1,
+          completedBuyMg: '0',
+          completedSellMg: '8000',
+          rejected: 0,
+          expired: 0,
+          failed: 0,
+          supervisoryEscalations: 0,
+        },
       },
     });
     render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/orders'] }))} />);
@@ -447,7 +509,8 @@ describe('admin staff screens', () => {
     expect(screen.getByText('نیما احمدی')).toBeTruthy();
     expect(within(screen.getByRole('main')).getByText('سیستم')).toBeTruthy();
     expect(screen.getByText('تکمیل · خودکار')).toBeTruthy();
-    expect(screen.getByText('در انتظار میز ۰')).toBeTruthy();
+    expect(screen.getByText('در انتظار میز')).toBeTruthy();
+    expect(screen.getAllByText('۰۹۱۳ ••• ۲۲۸۷').length).toBe(2);
     expect(screen.getByText('خروجی اکسل')).toBeTruthy();
   });
 
@@ -470,20 +533,44 @@ describe('admin staff screens', () => {
             createdAt: '2026-11-23T08:01:00.000Z',
             lines: [
               { ownerType: 'customer', accountKind: 'reserved_order', unit: 'XAU750_MG', side: 'debit', amount: '8000' },
+              { ownerType: 'company', accountKind: 'trading_position_xau', unit: 'XAU750_MG', side: 'credit', amount: '8000' },
+              { ownerType: 'company', accountKind: 'trading_position_irr', unit: 'IRR', side: 'debit', amount: '9837200' },
               { ownerType: 'company', accountKind: 'fee_revenue', unit: 'IRR', side: 'credit', amount: '9837200' },
             ],
           },
         ],
         supervisoryEnabled: false,
+        idempotencyKey: '7f3a91c2-5b0e-7d41-9a3c-2e8f10b45c21',
+        wallet: { irr: '4125502800', goldMg: '14250', coins: '2' },
+        approvalChecks: { adverseMovePpm: '800', tolerancePpm: '5500', outOfTolerance: false, capacity: null, freeLiquidityIrr: '21400000000' },
+        notes: [{ authorName: 'نیما احمدی', text: 'مشتری قدیمی؛ فروش در محدوده عادی رفتارش است.', createdAt: '2026-11-23T08:02:00.000Z' }],
       },
+      [`/v1/staff/orders/${id}/notes`]: { ok: true },
     });
     render(<App router={createAppRouter(createMemoryHistory({ initialEntries: [`/orders/${id}`] }))} />);
     expect(await screen.findByText('سفارش SG-000000002001')).toBeTruthy();
     expect(screen.getByText('Q-000000088213')).toBeTruthy();
-    expect(screen.getByText(/سفارش را برداشت/)).toBeTruthy();
+    expect(screen.getByText('نیما احمدی سفارش را برداشت')).toBeTruthy();
+    expect(screen.getByText('سند حسابداری ۲۰۴۴۱۸')).toBeTruthy();
+    expect(screen.getByText('تراز')).toBeTruthy();
+    expect(screen.getByText('طلای رزروشده مشتری · امیر صادقی')).toBeTruthy();
     expect(screen.getByText('درآمد کارمزد')).toBeTruthy();
-    expect(screen.getByText('۹٬۸۳۷٬۲۰۰')).toBeTruthy();
+    expect(screen.getAllByText('۹٬۸۳۷٬۲۰۰')).toHaveLength(2);
     expect(screen.getByText('غیرفعال در تنظیمات — بعداً قابل روشن‌شدن است')).toBeTruthy();
+    // the customer card, the desk's checks at approval and the internal notes
+    expect(screen.getByText('۴۱۲٬۵۵۰٬۲۸۰ تومان')).toBeTruthy();
+    expect(screen.getByText('۱۴٫۲۵۰ گرم')).toBeTruthy();
+    expect(screen.getByText('جابه‌جایی قیمت –۰٫۰۸٪؛ داخل حد ۰٫۵۵٪')).toBeTruthy();
+    expect(screen.getByText('7f3a91c2…5c21')).toBeTruthy();
+    expect(screen.getByText('مشتری قدیمی؛ فروش در محدوده عادی رفتارش است.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('یادداشت جدید'), { target: { value: 'تماس گرفته شد' } });
+    fireEvent.click(screen.getByText('افزودن یادداشت'));
+    await waitFor(() => {
+      const calls = (fetch as unknown as { mock: { calls: Array<[string, RequestInit | undefined]> } }).mock.calls;
+      const post = calls.find(([url, init]) => url.endsWith(`/v1/staff/orders/${id}/notes`) && init?.method === 'POST');
+      expect(post?.[1]?.body).toBe(JSON.stringify({ text: 'تماس گرفته شد' }));
+    });
+    expect(await screen.findByText('یادداشت ثبت شد')).toBeTruthy();
   });
 
   it('treasury: KPIs, piece table, open count difference and the dual-control safe log', async () => {

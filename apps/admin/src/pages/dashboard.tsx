@@ -1,14 +1,14 @@
 import type { DashboardAlert, ReportRunView, ReportVolumeView, StaffDashboard, StaffOrderList } from '@sharghi/contracts';
 import { formatGramsFromMg, formatPpmPercent, formatTehranJalali, formatToman, t, tDynamic, toPersianDigits } from '@sharghi/i18n';
-import { Alert, Button, SegmentedControl, type AlertTone } from '@sharghi/ui';
 import { Link } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { useStaffAction, useStaffQuery, useStaffStream } from '../api.js';
-import { AdminPage, Badge, LoadError, TableSkeleton, toman } from './common.js';
+import * as I from '../icons.js';
+import { AdmCard, AdmPageHead, Flash, LoadError, mmss, StatusDot, TableSkeleton, toman, useFlash, useServerNow } from './common.js';
 import { saveCsv } from './csv.js';
 import { addDays, jalali } from './jalali.js';
-import { orderQty, orderStateBadge } from './orders.js';
-import { bucketVolume, VolumeChart } from './reports.js';
+import { orderQty, orderStatus, SideChip } from './orders.js';
+import { axisTop, bucketVolume, type VolumeBucket } from './reports.js';
 
 const KEY = ['staff-dashboard'] as const;
 const PPM = 1_000_000n;
@@ -40,52 +40,54 @@ const clock = (iso: string): string => formatTehranJalali(new Date(iso), 'HH:mm'
 // Page
 // ---------------------------------------------------------------------------
 
-/** AdminDashboard (Phase 5 slice 7a, P5-33): the complete design. Every figure comes from `GET /v1/staff/dashboard`. */
+/** AdminDashboard (Phase 5 slice 7a, P5-33), drawn as the board. Every figure comes from `GET /v1/staff/dashboard`. */
 export function DashboardPage() {
   const q = useStaffQuery<{ dashboard: StaffDashboard }>([...KEY], '/v1/staff/dashboard', { refetchIntervalMs: 15_000 });
   useStaffStream({ desk: [[...KEY], ['staff-dashboard-orders']], price: [[...KEY]] });
-  if (q.isPending) return <AdminPage title={t('admin.dashboard')}><TableSkeleton /></AdminPage>;
-  if (q.isError || !q.data?.dashboard) return <AdminPage title={t('admin.dashboard')}><LoadError /></AdminPage>;
+  const flash = useFlash();
+  if (q.isPending || q.isError || !q.data?.dashboard) {
+    return (
+      <>
+        <AdmPageHead title={t('admin.dashboard')} />
+        {q.isPending ? <TableSkeleton /> : <LoadError />}
+      </>
+    );
+  }
   const d = q.data.dashboard;
-
-  const actions = (
-    <div className="admin__actions">
-      <DayReportButton today={d.today.date} />
-      <Link to="/market" className="sg-t-body-strong">{t('admin.dashboardPage.emergencyStop')}</Link>
-    </div>
-  );
+  const kills = d.kills
+    .map((k) => (k.scope === 'GLOBAL' ? t('admin.market.globalKill') : `${t(`instrument.${k.instrument!}` as const)} · ${k.side === 'BUY' ? t('admin.market.customerBuy') : t('admin.market.customerSell')}`))
+    .join('، ');
 
   return (
-    <AdminPage title={t('admin.dashboard')} actions={actions}>
-      <p className="sg-t-caption admin__muted">
-        {formatTehranJalali(new Date(d.now), 'EEEE d MMMM yyyy')} · {t('admin.dashboardPage.updated')} {clock(d.now)}
-      </p>
-      <p className="sg-t-body">
-        {t('admin.market.status')}:{' '}
-        {d.market.open ? <Badge tone="success">{t('admin.market.active')}</Badge> : <Badge tone="danger">{t('market.closedTitle')}</Badge>}
-      </p>
-      {d.kills.length > 0 ? (
-        <Alert
-          tone="warning"
-          title={`${t('admin.dashboardPage.killsActive')}: ${d.kills
-            .map((k) => (k.scope === 'GLOBAL' ? t('admin.market.globalKill') : `${t(`instrument.${k.instrument!}` as const)} · ${k.side === 'BUY' ? t('admin.market.customerBuy') : t('admin.market.customerSell')}`))
-            .join('، ')}`}
-        />
-      ) : null}
+    <>
+      <AdmPageHead
+        title={t('admin.dashboard')}
+        subtitle={`${formatTehranJalali(new Date(d.now), 'EEEE d MMMM yyyy')} · ${t('admin.dashboardPage.updated')} ${clock(d.now)}`}
+        extra={d.kills.length > 0 ? <StatusDot tone="danger">{`${t('admin.dashboardPage.killsActive')}: ${kills}`}</StatusDot> : null}
+      >
+        <DayReportButton today={d.today.date} onFlash={flash.show} />
+        <Link to="/market" className="adm-btn adm-btn--danger-soft">
+          <I.PowerIcon />
+          <span>{t('admin.dashboardPage.emergencyStop')}</span>
+        </Link>
+      </AdmPageHead>
 
-      <Queues d={d} />
+      <Queues d={d} fetchedAt={q.dataUpdatedAt} />
       <Positions d={d} />
 
-      <div className="reports__split">
-        <VolumeCard today={d.today.date} />
-        <MidPriceCard d={d} />
-      </div>
-      <div className="reports__split">
-        <TodayCard d={d} />
-        <AlertsCard alerts={d.alerts} />
+      <div className="adm-split">
+        <div className="adm-stack">
+          <VolumeCard today={d.today.date} />
+          <MidPriceCard d={d} />
+        </div>
+        <div className="adm-stack">
+          <TodayCard d={d} />
+          <AlertsCard alerts={d.alerts} />
+        </div>
       </div>
       <LatestOrdersCard />
-    </AdminPage>
+      <Flash message={flash.message} />
+    </>
   );
 }
 
@@ -93,66 +95,73 @@ export function DashboardPage() {
 // Needs action
 // ---------------------------------------------------------------------------
 
-function QueueCard({ to, count, label, hint }: { to?: string; count: number; label: string; hint?: ReactNode | undefined }) {
-  const body = (
-    <>
-      <span className="sg-t-title">{toPersianDigits(count)}</span>
-      <span className="sg-t-body-strong">{label}</span>
-      {hint ? <span className="sg-t-caption admin__muted">{hint}</span> : null}
-    </>
-  );
-  return to ? (
-    <Link to={to} className="admin__panel sg-focusable">
-      {body}
+function QueueCard({ to, count, label, hint, icon, urgent = false }: { to: string; count: number; label: string; hint?: ReactNode | undefined; icon: ReactNode; urgent?: boolean }) {
+  return (
+    <Link to={to} className={`adm-qi${urgent ? ' adm-qi--urgent' : ''}`}>
+      <span className="adm-qi__top">
+        <span className="adm-qi__icon">{icon}</span>
+        <span className="adm-qi__count">{toPersianDigits(count)}</span>
+      </span>
+      <span className="adm-qi__text">
+        <span className="adm-qi__label">{label}</span>
+        {hint ? <span className="adm-caption">{hint}</span> : null}
+      </span>
     </Link>
-  ) : (
-    <div className="admin__panel">{body}</div>
   );
 }
 
-function Queues({ d }: { d: StaffDashboard }) {
+function Queues({ d, fetchedAt }: { d: StaffDashboard; fetchedAt: number }) {
   const qs = d.queues;
+  const serverNow = useServerNow(d.now, fetchedAt);
   const desk = qs.deskOpen + qs.manualReview;
   const total = desk + qs.depositsPending + qs.withdrawalsPending + qs.kycPending + qs.approvalsPending;
   const oldest = (at: string | null) => (at ? `${t('admin.dashboardPage.oldest')} ${ago(at, d.now)}` : undefined);
   const waiting = (n: number, irr: string) => (n > 0 ? `${tomanText(irr)} ${t('admin.dashboardPage.waiting')}` : undefined);
   return (
-    <section aria-labelledby="dashboard-queues" className="admin__stack">
-      <div>
-        <h2 id="dashboard-queues" className="sg-t-title">{t('admin.dashboardPage.needsAction')}</h2>
-        <p className="sg-t-caption admin__muted">
+    <section aria-labelledby="att-t" className="adm-att">
+      <div className="adm-att__head">
+        <h2 id="att-t" className="adm-att__title">
+          {t('admin.dashboardPage.needsAction')}
+        </h2>
+        <span className="adm-caption">
           {toPersianDigits(total)} {t('admin.dashboardPage.openTotal')}
-        </p>
+        </span>
       </div>
-      <div className="dashboard__queues">
+      <div className="adm-att__grid">
         <QueueCard
           to="/desk"
+          urgent={desk > 0}
+          icon={<I.DeskIcon size={18} />}
           count={desk}
           label={t('admin.dashboardPage.deskOrders')}
-          hint={qs.nearestDeadline ? `${t('admin.dashboardPage.nearestDeadline')} ${formatTehranJalali(new Date(qs.nearestDeadline), 'HH:mm:ss')}` : undefined}
+          hint={qs.nearestDeadline ? `${t('admin.dashboardPage.nearestDeadline')} ${mmss((Date.parse(qs.nearestDeadline) - serverNow) / 1000)}` : undefined}
         />
-        <QueueCard to="/deposits" count={qs.depositsPending} label={t('admin.dashboardPage.deposits')} hint={waiting(qs.depositsPending, qs.depositsPendingIrr)} />
-        <QueueCard to="/withdrawals" count={qs.withdrawalsPending} label={t('admin.dashboardPage.withdrawals')} hint={waiting(qs.withdrawalsPending, qs.withdrawalsPendingIrr)} />
-        <QueueCard to="/kyc" count={qs.kycPending} label={t('admin.dashboardPage.kyc')} hint={oldest(qs.kycOldestAt)} />
-        <QueueCard to="/settings" count={qs.approvalsPending} label={t('admin.dashboardPage.approvals')} hint={oldest(qs.approvalsOldestAt)} />
+        <QueueCard to="/deposits" icon={<I.DepositsIcon size={18} />} count={qs.depositsPending} label={t('admin.dashboardPage.deposits')} hint={waiting(qs.depositsPending, qs.depositsPendingIrr)} />
+        <QueueCard to="/withdrawals" icon={<I.WithdrawalsIcon size={18} />} count={qs.withdrawalsPending} label={t('admin.dashboardPage.withdrawals')} hint={waiting(qs.withdrawalsPending, qs.withdrawalsPendingIrr)} />
+        <QueueCard to="/kyc" icon={<I.KycIcon size={18} />} count={qs.kycPending} label={t('admin.dashboardPage.kyc')} hint={oldest(qs.kycOldestAt)} />
+        <QueueCard to="/approvals" icon={<I.ApprovalsIcon size={18} />} count={qs.approvalsPending} label={t('admin.dashboardPage.approvals')} hint={oldest(qs.approvalsOldestAt)} />
         {/* Phase 6 owns physical delivery and support; until then they stay at zero */}
-        <QueueCard count={0} label={t('admin.dashboardPage.delivery')} hint={t('admin.reports.phase6')} />
-        <QueueCard count={0} label={t('admin.dashboardPage.support')} hint={t('admin.reports.phase6')} />
+        <QueueCard to="/delivery" icon={<I.DeliveryIcon size={18} />} count={0} label={t('admin.dashboardPage.delivery')} hint={t('admin.reports.phase6')} />
+        <QueueCard to="/support" icon={<I.SupportIcon size={18} />} count={0} label={t('admin.dashboardPage.support')} hint={t('admin.reports.phase6')} />
       </div>
     </section>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Positions
+// Positions (the dark strip)
 // ---------------------------------------------------------------------------
 
-function Kpi({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: ReactNode | undefined; tone?: 'ok' | 'bad' | undefined }) {
+export function StripItem({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: ReactNode | undefined; tone?: 'up' | 'gold' | 'down' | undefined }) {
   return (
-    <div className="admin__panel finance__kpi">
-      <span className="sg-t-caption admin__muted">{label}</span>
-      <span className="sg-t-title finance__num">{value}</span>
-      {hint ? <span className={`sg-t-caption${tone === 'bad' ? ' reconcile__bad' : tone === 'ok' ? ' reconcile__ok' : ''}`}>{hint}</span> : null}
+    <div className="adm-strip__item">
+      <span className="adm-strip__label">{label}</span>
+      <span className="adm-strip__value">{value}</span>
+      {hint ? (
+        <span className="adm-strip__hint">
+          {tone ? <span className={`adm-strip__tone--${tone}`}>{hint}</span> : hint}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -171,28 +180,28 @@ function Positions({ d }: { d: StaffDashboard }) {
     .filter(Boolean)
     .join(' · ');
   return (
-    <div className="finance__kpis">
-      <Kpi
+    <div className="adm-strip" role="group" aria-label={t('admin.dashboardPage.positions')}>
+      <StripItem
         label={t('admin.dashboardPage.coverage')}
         value={gold?.coveragePpm ? formatPpmPercent(gold.coveragePpm) : '—'}
         hint={covered === null ? undefined : covered ? t('admin.dashboardPage.coverageHint') : t('admin.dashboardPage.coverageLow')}
-        tone={covered === false ? 'bad' : undefined}
+        tone={covered === null ? undefined : covered ? 'up' : 'down'}
       />
-      <Kpi label={t('admin.dashboardPage.companyGold')} value={grams(d.positions.gold.companyOwned)} hint={t('admin.dashboardPage.companyGoldHint')} />
-      <Kpi label={t('admin.dashboardPage.sellCapacity')} value={gold ? grams(gold.capacity) : '—'} hint={t('admin.dashboardPage.sellCapacityHint')} />
-      <Kpi
+      <StripItem label={t('admin.dashboardPage.companyGold')} value={grams(d.positions.gold.companyOwned)} hint={t('admin.dashboardPage.companyGoldHint')} />
+      <StripItem label={t('admin.dashboardPage.sellCapacity')} value={gold ? grams(gold.capacity) : '—'} hint={t('admin.dashboardPage.sellCapacityHint')} />
+      <StripItem
         label={t('admin.dashboardPage.goldOpen')}
         value={open.open === null ? '—' : signedGrams(open.open)}
         hint={band(open.inBand, open.band, grams)}
-        tone={open.inBand === false ? 'bad' : undefined}
+        tone={open.inBand === false ? 'gold' : undefined}
       />
-      <Kpi
+      <StripItem
         label={t('admin.dashboardPage.companyCoins')}
         value={`${toPersianDigits(d.positions.coins.companyOwned)} ${t('unit.coins')}`}
         hint={coinHint || undefined}
-        tone={d.positions.coins.inBand === false ? 'bad' : undefined}
+        tone={d.positions.coins.inBand === false ? 'gold' : undefined}
       />
-      <Kpi label={t('admin.dashboardPage.liquidity')} value={tomanText(d.freeLiquidityIrr)} hint={t('admin.dashboardPage.liquidityHint')} />
+      <StripItem label={t('admin.dashboardPage.liquidity')} value={tomanText(d.freeLiquidityIrr)} hint={t('admin.dashboardPage.liquidityHint')} />
     </div>
   );
 }
@@ -202,6 +211,21 @@ function Positions({ d }: { d: StaffDashboard }) {
 // ---------------------------------------------------------------------------
 
 type VolumeDays = '14' | '30' | '90';
+const VOLUME_DAYS: readonly VolumeDays[] = ['14', '30', '90'];
+
+/** Pill radios (the boards' `data-choice="chip"`). */
+export function ChipGroup<T extends string>({ name, label, value, options, onChange }: { name: string; label: string; value: T; options: readonly { id: T; label: string }[]; onChange: (id: T) => void }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="adm-chips">
+      {options.map((o) => (
+        <label key={o.id} className="adm-chip">
+          <input type="radio" name={name} value={o.id} checked={value === o.id} onChange={() => onChange(o.id)} />
+          <span>{o.label}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
 
 function VolumeCard({ today }: { today: string }) {
   const [days, setDays] = useState<VolumeDays>('14');
@@ -210,28 +234,109 @@ function VolumeCard({ today }: { today: string }) {
   // the same query as AdminReports, so the two screens share one cache entry
   const q = useStaffQuery<{ volume: ReportVolumeView }>(['staff-reports', 'volume', qs], `/v1/staff/reports/volume?${qs}`);
   return (
-    <section className="admin__panel" aria-labelledby="dashboard-volume">
-      <div className="reconcile__card-head">
-        <h2 id="dashboard-volume" className="sg-t-body-strong">{t('admin.dashboardPage.volume')}</h2>
-        <SegmentedControl
-          aria-label={t('admin.reports.range')}
+    <AdmCard
+      titleId="vol-t"
+      title={t('admin.dashboardPage.volume')}
+      actions={
+        <ChipGroup
+          name="rng"
+          label={t('admin.reports.range')}
           value={days}
-          onChange={(id) => setDays(id as VolumeDays)}
-          options={[
-            { id: '14', label: t('admin.dashboardPage.days14') },
-            { id: '30', label: t('admin.dashboardPage.days30') },
-            { id: '90', label: t('admin.dashboardPage.days90') },
-          ]}
+          onChange={setDays}
+          options={VOLUME_DAYS.map((id) => ({ id, label: t(`admin.dashboardPage.days${id}` as const) }))}
         />
+      }
+    >
+      <div className="adm-card__body">
+        {q.isPending ? (
+          <TableSkeleton />
+        ) : q.isError ? (
+          <LoadError />
+        ) : (
+          <VolumeBars
+            buckets={bucketVolume(q.data.volume.days, days === '90' ? 'week' : 'day')}
+            top={boardAxisTop}
+            caption={`${t('admin.dashboardPage.volumeUnit')} · ${jalaliSpan(range.from, range.to)}`}
+          />
+        )}
       </div>
-      {q.isPending ? (
-        <TableSkeleton />
-      ) : q.isError ? (
-        <LoadError />
-      ) : (
-        <VolumeChart buckets={bucketVolume(q.data.volume.days, days === '90' ? 'week' : 'day')} range={range} />
-      )}
-    </section>
+    </AdmCard>
+  );
+}
+
+/** "11 to 24 Aban", or "28 Mehr to 10 Aban" across months. */
+export function jalaliSpan(from: string, to: string): string {
+  const sameMonth = jalali(from, 'yyyy/MM') === jalali(to, 'yyyy/MM');
+  return `${jalali(from, sameMonth ? 'd' : 'd MMMM')} ${t('admin.reports.until')} ${jalali(to, 'd MMMM')}`;
+}
+
+/** The dashboard board's axis: three steps of 1, 1.5, 2, 2.5 or 5 × 10ⁿ grams at or above `max` (412 → 450). */
+export function boardAxisTop(max: number): number {
+  if (max <= 0) return 3;
+  const raw = max / 3;
+  const pow = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 1.5, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= raw)!;
+  return step * 3;
+}
+
+/** Customer buy / sell bars per bucket (AdminDashboard, AdminReports): 210px plot, axis in whole grams. */
+export function VolumeBars({ buckets, caption, top: axis = axisTop }: { buckets: VolumeBucket[]; caption: string; top?: (maxGrams: number) => number }) {
+  const maxMg = buckets.reduce((m, b) => (b.buyMg > m ? b.buyMg : b.sellMg > m ? b.sellMg : m), 0n);
+  // the axis is in whole grams; heights are presentation only
+  const top = axis(Math.ceil(Number(maxMg) / 1000));
+  const pct = (mg: bigint): string => `${Math.min(100, (Number(mg) / 1000 / top) * 100).toFixed(1)}%`;
+  const every = Math.max(1, Math.ceil(buckets.length / 16));
+  const ticks = [0, top / 3, (top * 2) / 3, top];
+  return (
+    <>
+      <div className="adm-legend">
+        <span className="adm-legend__item">
+          <span className="adm-legend__swatch adm-legend__swatch--buy" />
+          <span>{t('admin.reports.customerBuy')}</span>
+        </span>
+        <span className="adm-legend__item">
+          <span className="adm-legend__swatch adm-legend__swatch--sell" />
+          <span>{t('admin.reports.customerSell')}</span>
+        </span>
+      </div>
+      {maxMg === 0n ? <p className="adm-empty">{t('admin.reports.volumeEmpty')}</p> : null}
+      <div className="adm-vol" dir="ltr">
+        <div className="adm-vol__col">
+          <div className="adm-vol__plot">
+            {[0, 33.3, 66.7, 100].map((b) => (
+              <span key={b} className={`adm-vol__grid${b === 0 ? ' adm-vol__grid--base' : ''}`} style={{ bottom: `${b}%` }} />
+            ))}
+            <div className="adm-vol__bars">
+              {buckets.map((b) => {
+                const label = `${b.label} · ${t('admin.reports.customerBuy')}: ${formatGramsFromMg(b.buyMg)} ${t('admin.reports.grams')} · ${t('admin.reports.customerSell')}: ${formatGramsFromMg(b.sellMg)} ${t('admin.reports.grams')}`;
+                return (
+                  <div key={b.start} className="adm-vol__bucket" role="img" tabIndex={0} aria-label={label}>
+                    <span className="adm-vol__bar adm-vol__bar--buy" style={{ height: pct(b.buyMg) }} />
+                    <span className="adm-vol__bar adm-vol__bar--sell" style={{ height: pct(b.sellMg) }} />
+                    <span className="adm-chart__tip adm-vol__tip" dir="rtl" aria-hidden="true">
+                      {label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          <div className="adm-vol__labels" aria-hidden="true">
+            {buckets.map((b, k) => (
+              <span key={b.start}>{k % every === 0 ? b.label : ''}</span>
+            ))}
+          </div>
+        </div>
+        <div className="adm-vol__axis" aria-hidden="true">
+          {ticks.map((v, k) => (
+            <span key={k} style={{ bottom: `calc(${[0, 33.3, 66.7, 100][k]}% - 9px)` }}>
+              {formatToman(BigInt(Math.round(v)))}
+            </span>
+          ))}
+        </div>
+      </div>
+      <p className="adm-caption">{caption}</p>
+    </>
   );
 }
 
@@ -239,79 +344,90 @@ function MidPriceCard({ d }: { d: StaffDashboard }) {
   const points = d.goldPrice.hourly;
   const latest = d.goldPrice.latest;
   return (
-    <section className="admin__panel" aria-labelledby="dashboard-mid">
-      <div className="reconcile__card-head">
-        <div>
-          <h2 id="dashboard-mid" className="sg-t-body-strong">{t('admin.dashboardPage.mid')}</h2>
-          <p className="sg-t-caption admin__muted">{t('admin.dashboardPage.midHint')}</p>
-        </div>
-        <Link to="/pricing" className="sg-t-caption">{t('admin.pricing')}</Link>
+    <AdmCard
+      titleId="px-t"
+      title={t('admin.dashboardPage.mid')}
+      caption={t('admin.dashboardPage.midHint')}
+      actions={
+        <Link to="/pricing" className="adm-btn adm-btn--ghost adm-btn--sm">
+          <I.PricingIcon size={18} />
+          <span>{t('admin.pricing')}</span>
+        </Link>
+      }
+    >
+      <div className="adm-card__body">
+        {points.length === 0 ? <p className="adm-empty">{t('admin.dashboardPage.midEmpty')}</p> : <DayMidChart points={points} />}
+        {latest ? (
+          <dl className="adm-facts">
+            <div>
+              <dt className="adm-caption">{t('admin.dashboardPage.publishedBuy')}</dt>
+              <dd className="adm-facts__value">{formatToman(BigInt(latest.customerBuyToman))}</dd>
+            </div>
+            <div>
+              <dt className="adm-caption">{t('admin.dashboardPage.publishedSell')}</dt>
+              <dd className="adm-facts__value">{formatToman(BigInt(latest.customerSellToman))}</dd>
+            </div>
+            <div>
+              <dt className="adm-caption">{t('admin.dashboardPage.source')}</dt>
+              <dd className="adm-facts__value">
+                {tDynamic(`admin.pricing.source.${latest.source}`)} · {ago(latest.publishedAt, d.now)}
+              </dd>
+            </div>
+          </dl>
+        ) : null}
       </div>
-      {points.length === 0 ? <p className="sg-t-body admin__muted">{t('admin.dashboardPage.midEmpty')}</p> : <MidChart points={points} />}
-      {latest ? (
-        <dl className="dashboard__facts">
-          <div>
-            <dt className="sg-t-caption admin__muted">{t('admin.dashboardPage.publishedBuy')}</dt>
-            <dd className="sg-t-body-strong finance__num">{formatToman(BigInt(latest.customerBuyToman))}</dd>
-          </div>
-          <div>
-            <dt className="sg-t-caption admin__muted">{t('admin.dashboardPage.publishedSell')}</dt>
-            <dd className="sg-t-body-strong finance__num">{formatToman(BigInt(latest.customerSellToman))}</dd>
-          </div>
-          <div>
-            <dt className="sg-t-caption admin__muted">{t('admin.dashboardPage.source')}</dt>
-            <dd className="sg-t-body">
-              {tDynamic(`admin.pricing.source.${latest.source}`)} · {ago(latest.publishedAt, d.now)}
-            </dd>
-          </div>
-        </dl>
-      ) : null}
-    </section>
+    </AdmCard>
   );
 }
 
-function MidChart({ points }: { points: StaffDashboard['goldPrice']['hourly'] }) {
+/** Today's hourly mids: lowest at 88.5%, highest at 11.5%, as on the board. */
+function DayMidChart({ points }: { points: StaffDashboard['goldPrice']['hourly'] }) {
+  const mids = points.map((p) => BigInt(p.midToman));
+  const lo = mids.reduce((a, b) => (b < a ? b : a));
+  const hi = mids.reduce((a, b) => (b > a ? b : a));
+  const middle = (lo + hi) / 2n;
   // presentation only: positions on the chart, never a price figure
-  const mids = points.map((p) => Number(p.midToman));
-  const lo = Math.min(...mids);
-  const hi = Math.max(...mids);
-  const span = hi - lo || 1;
-  const x = (i: number): number => (points.length === 1 ? 50 : (i / (points.length - 1)) * 100);
-  const y = (v: number): number => 90 - ((v - lo) / span) * 80;
-  const line = points.map((p, i) => `${x(i)},${y(Number(p.midToman))}`).join(' ');
-  const every = Math.max(1, Math.ceil(points.length / 6));
+  const span = Number(hi - lo);
+  const y = (v: bigint): number => (span === 0 ? 50 : 88.46 - (Number(v - lo) / span) * 76.92);
+  const x = (k: number): number => (points.length === 1 ? 500 : (k / (points.length - 1)) * 1000);
+  const path = mids.map((v, k) => `${k === 0 ? 'M' : 'L'}${x(k).toFixed(1)} ${y(v).toFixed(2)}`).join(' ');
+  const labels = points.filter((_, k) => k % 2 === 0 && (k < points.length - 1 || points.length === 1));
   return (
-    <div className="reports__chart">
-      <div className="reports__plot" dir="ltr">
-        <div className="reports__yaxis" aria-hidden="true">
-          {[hi, lo].map((v, i) => (
-            <span key={i}>{formatToman(BigInt(v))}</span>
+    <div dir="ltr" className="adm-chart">
+      <div className="adm-chart__plot-col">
+        <div className="adm-chart__plot adm-chart__plot--day">
+          {[88.5, 50, 11.5].map((top) => (
+            <span key={top} className="adm-chart__grid" style={{ top: `${top}%` }} />
           ))}
-        </div>
-        <div className="reports__line">
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" className="reports__svg">
-            <polyline points={line} fill="none" vectorEffect="non-scaling-stroke" className="reports__polyline" />
+          <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true" className="adm-chart__svg">
+            <path d={path} fill="none" stroke="var(--text-primary)" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
           </svg>
-          <div className="reports__points">
-            {points.map((p, i) => {
-              const label = `${clock(p.at)} · ${formatToman(BigInt(p.midToman))}`;
+          <div className="adm-chart__hits">
+            {points.map((p, k) => {
+              const label = `${clock(p.at)} · ${formatToman(mids[k]!)}`;
               return (
-                <span
-                  key={p.at}
-                  className="reports__point"
-                  role="img"
-                  tabIndex={0}
-                  aria-label={label}
-                  title={label}
-                  style={{ insetInlineStart: `${x(i)}%`, insetBlockStart: `${y(Number(p.midToman))}%` }}
-                />
+                <div key={p.at} className="adm-chart__hit" tabIndex={0} aria-label={`${clock(p.at)} · ${t('admin.pricing.legendMid')}: ${formatToman(mids[k]!)}`}>
+                  <span className="adm-chart__dot" style={{ top: `calc(${y(mids[k]!).toFixed(2)}% - 4px)` }} />
+                  <span className="adm-chart__tip" dir="rtl" style={{ top: `calc(${y(mids[k]!).toFixed(2)}% - 40px)` }}>
+                    {label}
+                  </span>
+                </div>
               );
             })}
           </div>
-          <div className="reports__xaxis" aria-hidden="true">
-            {points.map((p, i) => (i % every === 0 ? <span key={p.at} style={{ insetInlineStart: `${x(i)}%` }}>{clock(p.at)}</span> : null))}
-          </div>
         </div>
+        <div className="adm-chart__hours">
+          {labels.map((p) => (
+            <span key={p.at} className="adm-caption">
+              {toPersianDigits(formatTehranJalali(new Date(p.at), 'H:mm'))}
+            </span>
+          ))}
+        </div>
+      </div>
+      <div className="adm-chart__axis adm-chart__axis--day">
+        <span style={{ top: 'calc(88.5% - 9px)' }}>{formatToman(lo)}</span>
+        <span style={{ top: 'calc(50% - 9px)' }}>{formatToman(middle)}</span>
+        <span style={{ top: 'calc(11.5% - 9px)' }}>{formatToman(hi)}</span>
       </div>
     </div>
   );
@@ -323,11 +439,11 @@ function MidChart({ points }: { points: StaffDashboard['goldPrice']['hourly'] })
 
 function GlanceRow({ label, value, note }: { label: string; value: ReactNode; note?: string }) {
   return (
-    <div className="dashboard__glance-row">
-      <dt className="sg-t-body admin__muted">{label}</dt>
-      <dd className="sg-t-body-strong finance__num">
+    <div className="adm-glance__row">
+      <dt>{label}</dt>
+      <dd>
         {value}
-        {note ? <span className="sg-t-caption admin__muted"> · {note}</span> : null}
+        {note ? <span className="adm-glance__note"> · {note}</span> : null}
       </dd>
     </div>
   );
@@ -338,40 +454,48 @@ function TodayCard({ d }: { d: StaffDashboard }) {
   const auto = shareOf(td.autoApproved, td.orders);
   const notDone = shareOf(td.rejected + td.expired, td.orders);
   return (
-    <section className="admin__panel" aria-labelledby="dashboard-today">
-      <div className="reconcile__card-head">
-        <h2 id="dashboard-today" className="sg-t-body-strong">{t('admin.dashboardPage.today')}</h2>
-        <Link to="/reports" className="sg-t-caption">{t('admin.dashboardPage.fullReport')}</Link>
+    <AdmCard
+      titleId="today-t"
+      title={t('admin.dashboardPage.today')}
+      actions={
+        <Link to="/reports" className="adm-btn adm-btn--ghost adm-btn--sm">
+          <span>{t('admin.dashboardPage.fullReport')}</span>
+        </Link>
+      }
+    >
+      <div className="adm-card__body">
+        <dl className="adm-glance">
+          <GlanceRow
+            label={t('admin.dashboardPage.orders')}
+            value={toPersianDigits(td.orders)}
+            note={`${toPersianDigits(td.buys)} ${t('admin.dashboardPage.buyAnd')} ${toPersianDigits(td.sells)} ${t('trade.sell')}`}
+          />
+          <GlanceRow label={t('admin.reports.customerBuy')} value={grams(td.customerBuyMg)} />
+          <GlanceRow label={t('admin.reports.customerSell')} value={grams(td.customerSellMg)} />
+          <GlanceRow label={t('admin.dashboardPage.coinTrades')} value={`${toPersianDigits(td.coinBuys)} ${t('trade.buy')} · ${toPersianDigits(td.coinSells)} ${t('trade.sell')}`} />
+          <GlanceRow label={t('admin.dashboardPage.value')} value={tomanText(td.completedValueIrr)} />
+          <GlanceRow label={t('admin.dashboardPage.income')} value={tomanText((BigInt(td.spreadIrr) + BigInt(td.commissionIrr)).toString())} />
+          <GlanceRow
+            label={t('admin.dashboardPage.autoApproval')}
+            value={auto === null ? '—' : formatPpmPercent(auto)}
+            note={`${toPersianDigits(td.autoApproved)} ${t('admin.dashboardPage.of')} ${toPersianDigits(td.orders)}`}
+          />
+          <GlanceRow
+            label={t('admin.dashboardPage.rejectedExpired')}
+            value={`${toPersianDigits(td.rejected)} / ${toPersianDigits(td.expired)}`}
+            {...(notDone === null ? {} : { note: formatPpmPercent(notDone) })}
+          />
+          <GlanceRow
+            label={t('admin.dashboardPage.deskTime')}
+            value={td.avgDeskDecisionSeconds === null ? '—' : `${toPersianDigits(td.avgDeskDecisionSeconds)} ${t('admin.dashboardPage.seconds')}`}
+          />
+        </dl>
       </div>
-      <dl className="dashboard__glance">
-        <GlanceRow
-          label={t('admin.dashboardPage.orders')}
-          value={toPersianDigits(td.orders)}
-          note={`${toPersianDigits(td.buys)} ${t('admin.dashboardPage.buyAnd')} ${toPersianDigits(td.sells)} ${t('trade.sell')}`}
-        />
-        <GlanceRow label={t('admin.reports.customerBuy')} value={grams(td.customerBuyMg)} />
-        <GlanceRow label={t('admin.reports.customerSell')} value={grams(td.customerSellMg)} />
-        <GlanceRow label={t('admin.dashboardPage.coinTrades')} value={`${toPersianDigits(td.coinBuys)} ${t('trade.buy')} · ${toPersianDigits(td.coinSells)} ${t('trade.sell')}`} />
-        <GlanceRow label={t('admin.dashboardPage.value')} value={tomanText(td.completedValueIrr)} />
-        <GlanceRow label={t('admin.dashboardPage.income')} value={tomanText((BigInt(td.spreadIrr) + BigInt(td.commissionIrr)).toString())} />
-        <GlanceRow
-          label={t('admin.dashboardPage.autoApproval')}
-          value={auto === null ? '—' : formatPpmPercent(auto)}
-          note={`${toPersianDigits(td.autoApproved)} ${t('admin.dashboardPage.of')} ${toPersianDigits(td.orders)}`}
-        />
-        <GlanceRow
-          label={t('admin.dashboardPage.rejectedExpired')}
-          value={`${toPersianDigits(td.rejected)} / ${toPersianDigits(td.expired)}`}
-          {...(notDone === null ? {} : { note: formatPpmPercent(notDone) })}
-        />
-        <GlanceRow
-          label={t('admin.dashboardPage.deskTime')}
-          value={td.avgDeskDecisionSeconds === null ? '—' : `${toPersianDigits(td.avgDeskDecisionSeconds)} ${t('admin.dashboardPage.seconds')}`}
-        />
-      </dl>
-    </section>
+    </AdmCard>
   );
 }
+
+type AlertTone = 'danger' | 'warning' | 'info';
 
 /** What an alert says, how serious it is and where it is handled. */
 export function alertView(a: DashboardAlert): { tone: AlertTone; title: string; detail: string | null; to: string | null } {
@@ -417,70 +541,107 @@ export function alertView(a: DashboardAlert): { tone: AlertTone; title: string; 
   }
 }
 
+/** The board's icons: danger → circle, warning or a price-source note → triangle, a reminder → clock. */
+function AlertIcon({ a, tone }: { a: DashboardAlert; tone: AlertTone }) {
+  if (tone === 'danger') return <span className="adm-alert__icon adm-alert__icon--danger"><I.AlertCircleIcon size={20} /></span>;
+  if (a.code === 'VAULT_COUNT_PENDING') return <span className="adm-alert__icon adm-alert__icon--muted"><I.MarketIcon size={20} /></span>;
+  return <span className="adm-alert__icon adm-alert__icon--warning"><I.WarningIcon size={20} /></span>;
+}
+
 function AlertsCard({ alerts }: { alerts: DashboardAlert[] }) {
   return (
-    <section className="admin__panel" aria-labelledby="dashboard-alerts">
-      <h2 id="dashboard-alerts" className="sg-t-body-strong">{t('admin.dashboardPage.alerts')}</h2>
-      {alerts.length === 0 ? (
-        <p className="sg-t-body admin__muted">{t('admin.dashboardPage.noAlerts')}</p>
-      ) : (
-        <ul className="dashboard__alerts">
-          {alerts.map((a, i) => {
+    <AdmCard titleId="al-t" title={t('admin.dashboardPage.alerts')}>
+      <div className="adm-card__body adm-card__body--flush">
+        {alerts.length === 0 ? (
+          <p className="adm-empty">{t('admin.dashboardPage.noAlerts')}</p>
+        ) : (
+          alerts.map((a, i) => {
             const v = alertView(a);
-            return (
-              <li key={`${a.code}-${i}`}>
-                <Alert tone={v.tone} title={v.to ? <Link to={v.to}>{v.title}</Link> : v.title}>
-                  {v.detail}
-                </Alert>
-              </li>
+            const body = (
+              <>
+                <AlertIcon a={a} tone={v.tone} />
+                <span className="adm-alert__text">
+                  <span className="adm-alert__title">{v.title}</span>
+                  {v.detail ? <span className="adm-caption">{v.detail}</span> : null}
+                </span>
+              </>
             );
-          })}
-        </ul>
-      )}
-    </section>
+            return v.to ? (
+              <Link key={`${a.code}-${i}`} to={v.to} className="adm-alert" aria-label={v.title}>
+                {body}
+                <span className="adm-alert__chev">
+                  <I.ChevronIcon size={16} />
+                </span>
+              </Link>
+            ) : (
+              <div key={`${a.code}-${i}`} className="adm-alert">
+                {body}
+              </div>
+            );
+          })
+        )}
+      </div>
+    </AdmCard>
   );
 }
 
 function LatestOrdersCard() {
   const q = useStaffQuery<StaffOrderList>(['staff-dashboard-orders'], `/v1/staff/orders?limit=${LATEST_ORDERS}`, { refetchIntervalMs: 15_000 });
   return (
-    <section className="admin__panel" aria-labelledby="dashboard-orders">
-      <div className="reconcile__card-head">
-        <h2 id="dashboard-orders" className="sg-t-body-strong">{t('admin.dashboardPage.latestOrders')}</h2>
-        <Link to="/orders" className="sg-t-caption">{t('admin.dashboardPage.allOrders')}</Link>
-      </div>
+    <AdmCard
+      titleId="rec-t"
+      title={t('admin.dashboardPage.latestOrders')}
+      flushTable
+      actions={
+        <Link to="/orders" className="adm-btn adm-btn--ghost adm-btn--sm">
+          <span>{t('admin.dashboardPage.allOrders')}</span>
+        </Link>
+      }
+    >
       {q.isPending ? (
-        <TableSkeleton />
+        <div className="adm-card__body">
+          <TableSkeleton />
+        </div>
       ) : q.isError ? (
-        <LoadError />
+        <div className="adm-card__body">
+          <LoadError />
+        </div>
       ) : q.data.orders.length === 0 ? (
-        <p className="sg-t-body admin__muted">{t('common.empty')}</p>
+        <p className="adm-empty adm-card__body">{t('common.empty')}</p>
       ) : (
-        <div className="admin__table-wrap">
-          <table className="admin__table">
+        <div className="adm-hscroll">
+          <table className="adm-tbl" aria-label={t('admin.dashboardPage.latestOrders')}>
             <thead>
               <tr>
-                <th>{t('admin.desk.number')}</th>
-                <th>{t('admin.customer')}</th>
-                <th>{t('admin.desk.type')}</th>
-                <th>{t('admin.desk.asset')}</th>
-                <th>{t('admin.desk.quantity')}</th>
-                <th>{t('admin.orders.hour')}</th>
-                <th>{t('admin.status')}</th>
+                <th scope="col">{t('admin.desk.number')}</th>
+                <th scope="col">{t('admin.customer')}</th>
+                <th scope="col">{t('admin.desk.type')}</th>
+                <th scope="col" className="adm-o2">{t('admin.desk.asset')}</th>
+                <th scope="col" className="adm-tbl__end">{t('admin.desk.quantity')}</th>
+                <th scope="col" className="adm-tbl__end adm-o1">{t('admin.orders.hour')}</th>
+                <th scope="col">{t('admin.status')}</th>
               </tr>
             </thead>
             <tbody>
               {q.data.orders.map((o) => {
-                const b = orderStateBadge(o);
+                const s = orderStatus(o);
                 return (
                   <tr key={o.id}>
-                    <td className="sg-ltr"><Link to="/orders/$id" params={{ id: o.id }}>{o.humanCode}</Link></td>
+                    <td>
+                      <Link to="/orders/$id" params={{ id: o.id }} className="adm-tbl__link">
+                        {o.humanCode}
+                      </Link>
+                    </td>
                     <td>{o.customerName ?? o.customerId.slice(-8)}</td>
-                    <td>{o.side === 'BUY' ? t('trade.buy') : t('trade.sell')}</td>
-                    <td>{t(`instrument.${o.instrument}` as const)}</td>
-                    <td>{orderQty(o)}</td>
-                    <td>{clock(o.createdAt)}</td>
-                    <td><Badge tone={b.tone}>{b.label}</Badge></td>
+                    <td>
+                      <SideChip side={o.side} />
+                    </td>
+                    <td className="adm-o2">{t(`instrument.short.${o.instrument}` as const)}</td>
+                    <td className="adm-tbl__end">{orderQty(o)}</td>
+                    <td className="adm-tbl__end adm-o1">{clock(o.createdAt)}</td>
+                    <td>
+                      <StatusDot tone={s.tone}>{s.label}</StatusDot>
+                    </td>
                   </tr>
                 );
               })}
@@ -488,7 +649,7 @@ function LatestOrdersCard() {
           </table>
         </div>
       )}
-    </section>
+    </AdmCard>
   );
 }
 
@@ -497,34 +658,35 @@ function LatestOrdersCard() {
 // ---------------------------------------------------------------------------
 
 /** "Export the day's report": a fresh daily-trades file for today (P5-32), then its download. */
-function DayReportButton({ today }: { today: string }) {
+function DayReportButton({ today, onFlash }: { today: string; onFlash: (m: string) => void }) {
   const action = useStaffAction(['staff-reports', 'ready']);
-  const [status, setStatus] = useState<'made' | 'failed' | null>(null);
+  const [failed, setFailed] = useState(false);
   async function exportDay(): Promise<void> {
-    setStatus(null);
+    setFailed(false);
     const res = await action.run('/v1/staff/reports/DAILY_TRADES/export', { from: today, to: today });
     if (!res) {
-      setStatus('failed');
+      setFailed(true);
       return;
     }
     const run = res['run'] as ReportRunView;
     try {
       await saveCsv(`/v1/staff/reports/runs/${run.id}/download`, `daily_trades-${run.period.from}-${run.period.to}.csv`);
-      setStatus('made');
+      onFlash(t('admin.dashboardPage.dayReportMade'));
     } catch {
-      setStatus('failed');
+      setFailed(true);
     }
   }
   return (
     <>
-      <Button size="sm" variant="ghost" loading={action.busy} onPress={() => void exportDay()}>
-        {t('admin.dashboardPage.dayReport')}
-      </Button>
-      {status === 'made' ? (
-        <span role="status" className="sg-t-caption">{t('admin.dashboardPage.dayReportMade')}</span>
-      ) : status === 'failed' ? (
-        <span role="alert" className="sg-t-caption reconcile__bad">{action.error ?? t('common.error')}</span>
+      {failed ? (
+        <span role="alert" className="adm-error-text">
+          {action.error ?? t('common.error')}
+        </span>
       ) : null}
+      <button type="button" className="adm-btn adm-btn--secondary" disabled={action.busy} onClick={() => void exportDay()}>
+        <I.DownloadIcon />
+        <span>{t('admin.dashboardPage.dayReport')}</span>
+      </button>
     </>
   );
 }

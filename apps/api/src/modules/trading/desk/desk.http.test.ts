@@ -57,6 +57,17 @@ describe.skipIf(ctx === null)('Phase 3 slice 4: desk and sweeper on real Postgre
     expect(queue.orders[0]).toMatchObject({ customerName: 'نیما احمدی 1', kycLevel: 'L3', riskFlags: { OVER_AUTO_CAP: true }, withinTolerance: true });
     expect(queue.strip.capacity).toHaveLength(2);
     expect(queue.strip.priceTolerancePpm).toBe('5500');
+    // AdminDesk board: the customer card, the mid with its source, the open position and the supervisory line
+    const first = res.json['desk'] as {
+      orders: Array<{ customerTrades: number; customerSince: string; decidedByName: string | null; decidedAt: string | null }>;
+      strip: { goldMid: { midToman: string; source: string } | null; goldOpen: { open: string | null }; supervisoryEnabled: boolean };
+    };
+    expect(first.orders[0]).toMatchObject({ customerTrades: 0, decidedByName: null, decidedAt: null });
+    expect(Number.isNaN(Date.parse(first.orders[0]!.customerSince))).toBe(false);
+    expect(first.strip.goldMid).toMatchObject({ source: 'PRIMARY' });
+    expect(BigInt(first.strip.goldMid!.midToman)).toBeGreaterThan(0n);
+    expect(first.strip.goldOpen).toHaveProperty('open');
+    expect(first.strip.supervisoryEnabled).toBe(false);
     expect((await t.request('GET', '/v1/staff/desk', { cookie: trader.cookie })).status).toBe(401);
   });
 
@@ -156,7 +167,10 @@ describe.skipIf(ctx === null)('Phase 3 slice 4: desk and sweeper on real Postgre
       const gmApproved = await f.desk(gm.cookie, order.id, 'approve');
       expect(gmApproved.status, JSON.stringify(gmApproved.json)).toBe(200);
       const events = await ctx!.db.selectFrom('order_events').select(['kind', 'data_json']).where('order_id', '=', order.id).where('kind', '=', 'approve').execute();
-      expect(events[0]!.data_json).toMatchObject({ outOfTolerance: true });
+      // the checks the desk saw are kept for AdminOrderDetail
+      expect(events[0]!.data_json).toMatchObject({ outOfTolerance: true, tolerancePpm: expect.any(String), capacity: expect.any(String), freeLiquidityIrr: null });
+      const detail = (await t.request('GET', `/v1/staff/orders/${order.id}`, { cookie: gm.cookie })).json as { approvalChecks: Record<string, unknown> | null };
+      expect(detail.approvalChecks).toMatchObject({ outOfTolerance: true, freeLiquidityIrr: null });
       await f.tick('GOLD_750', 24_700_000n);
     });
 
