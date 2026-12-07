@@ -1,151 +1,212 @@
-import type { BankInstrumentView, DepositView, Profile, Wallet, WithdrawalView } from '@sharghi/contracts';
-import { formatGramsFromMg, t, tDynamic, toPersianDigits } from '@sharghi/i18n';
-import { Alert, SummaryRow, TextField } from '@sharghi/ui';
-import { Link, useParams, useSearch } from '@tanstack/react-router';
-import { useState } from 'react';
-import { useStaffAction, useStaffQuery } from '../api.js';
-import { AdminPage, Badge, ConfirmAction, LoadError, TableSkeleton, toman, when } from './common.js';
+import { STAFF_CUSTOMER_GROUPS, STAFF_CUSTOMER_SORTS, type StaffCustomerGroup, type StaffCustomerList, type StaffCustomerRow, type StaffCustomerSort } from '@sharghi/contracts';
+import { fillMessage, formatDayLabel, formatGramsFromMg, formatMaskedMobile, formatTehranJalali, t, tDynamic, toPersianDigits } from '@sharghi/i18n';
+import { Alert } from '@sharghi/ui';
+import { Link, useSearch } from '@tanstack/react-router';
+import { useDeferredValue, useState } from 'react';
+import { useStaffQuery } from '../api.js';
+import * as I from '../icons.js';
+import { AdmPageHead, Flash, LoadError, StatusDot, TableSkeleton, toman, useFlash, type StatusDotTone } from './common.js';
+import { saveCsv } from './csv.js';
+import { OrderCard, Select } from './orders.js';
 
-interface CustomerRow {
-  id: string;
-  mobileMasked: string;
-  status: 'ACTIVE' | 'RESTRICTED' | 'BLOCKED';
-  level: string;
-  name: string | null;
-  createdAt: string;
+const PER_PAGE = 10;
+
+/** The boards' status cell: blocked red, restricted / watched amber, below level 2 grey, else green. */
+export function customerStatus(c: Pick<StaffCustomerRow, 'status' | 'level' | 'watched'>): { tone: StatusDotTone; label: string } {
+  if (c.status === 'BLOCKED') return { tone: 'danger', label: t('admin.cust.st.blocked') };
+  if (c.status === 'RESTRICTED') return { tone: 'warning', label: t('admin.cust.st.restricted') };
+  if (c.level === 'L0' || c.level === 'L1') return { tone: 'neutral', label: t('admin.cust.st.pending') };
+  if (c.watched) return { tone: 'warning', label: t('admin.cust.st.watched') };
+  return { tone: 'success', label: t('admin.cust.st.active') };
 }
 
-const statusTone = (s: string) => (s === 'ACTIVE' ? 'success' : s === 'BLOCKED' ? 'danger' : 'warning') as 'success' | 'danger' | 'warning';
-const statusLabel = (s: string) => (s === 'ACTIVE' ? t('admin.customers.active') : s === 'BLOCKED' ? t('admin.customers.blocked') : s);
+/** "امروز ۱۹:۳۸", "دیروز ۲۲:۱۰", older days without the time ("۲۰ آبان"). */
+export function lastSeen(iso: string): string {
+  const d = new Date(iso);
+  const day = formatDayLabel(d);
+  const recent = day === formatDayLabel(new Date()) || day === formatDayLabel(new Date(Date.now() - 86_400_000));
+  return recent ? `${day} ${formatTehranJalali(d, 'HH:mm')}` : day;
+}
 
+/** AdminCustomers, drawn as the board: four figures, chips, search / level / sort, ten rows a page, CSV export. */
 export function CustomersPage() {
-  // the top-bar search lands here as ?q= (a mobile number)
+  // the top-bar search lands here as ?q= (a mobile number or a name)
   const fromUrl = useSearch({ strict: false }).q ?? '';
   const [q, setQ] = useState(fromUrl);
-  const [query, setQuery] = useState(fromUrl);
   const [seen, setSeen] = useState(fromUrl);
+  const [group, setGroup] = useState<StaffCustomerGroup>('all');
+  const [level, setLevel] = useState('');
+  const [sort, setSort] = useState<StaffCustomerSort>('activity');
+  const [offset, setOffset] = useState(0);
   if (fromUrl !== seen) {
     setSeen(fromUrl);
     setQ(fromUrl);
-    setQuery(fromUrl);
+    setOffset(0);
   }
-  const list = useStaffQuery<{ customers: CustomerRow[] }>(['staff-customers', query], `/v1/staff/customers?limit=100${query ? `&q=${encodeURIComponent(query)}` : ''}`);
+  const search = useDeferredValue(q.trim());
+  const flash = useFlash();
+  const [exportError, setExportError] = useState(false);
+
+  const params = new URLSearchParams({ group, sort });
+  if (level) params.set('level', level);
+  if (search) params.set('q', search);
+  const filters = params.toString();
+  params.set('offset', String(offset));
+  params.set('limit', String(PER_PAGE));
+  const list = useStaffQuery<StaffCustomerList>(['staff-customers', params.toString()], `/v1/staff/customers?${params.toString()}`);
+  const d = list.data;
+  const reset = (fn: () => void) => {
+    fn();
+    setOffset(0);
+  };
+
+  async function exportCsv() {
+    setExportError(false);
+    try {
+      await saveCsv(`/v1/staff/customers/export.csv?${filters}`, 'customers.csv');
+      flash.show(t('admin.cust.exported'));
+    } catch {
+      setExportError(true);
+    }
+  }
+
   return (
-    <AdminPage title={t('admin.customers')}>
-      <form
-        className="admin__search"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setQuery(q.trim());
-        }}
-      >
-        <TextField aria-label={t('admin.customers')} value={q} onChange={setQ} placeholder={t('login.mobile')} />
-      </form>
-      {list.isPending ? <TableSkeleton /> : list.isError ? <LoadError /> : (
-        <div className="admin__table-wrap">
-          <table className="admin__table">
-            <thead>
-              <tr>
-                <th>{t('admin.customer')}</th>
-                <th>{t('admin.level')}</th>
-                <th>{t('admin.status')}</th>
-                <th>{t('deposit.paidAt')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.data.customers.map((c) => (
-                <tr key={c.id}>
-                  <td>
-                    <Link to="/customers/$id" params={{ id: c.id }}>{c.name ?? '—'}</Link>
-                    <div className="sg-t-caption sg-ltr">{toPersianDigits(c.mobileMasked)}</div>
-                  </td>
-                  <td>{tDynamic(`level.${c.level}`)}</td>
-                  <td><Badge tone={statusTone(c.status)}>{statusLabel(c.status)}</Badge></td>
-                  <td>{when(c.createdAt)}</td>
-                </tr>
+    <>
+      <AdmPageHead title={t('admin.customers')} subtitle={t('admin.cust.subtitle')}>
+        <button type="button" className="adm-btn adm-btn--secondary" onClick={() => void exportCsv()}>
+          <I.DownloadIcon />
+          <span>{t('admin.orders.export')}</span>
+        </button>
+      </AdmPageHead>
+      {exportError ? <Alert tone="danger" title={t('common.error')} /> : null}
+      {d ? (
+        <div className="adm-ocards">
+          <OrderCard label={t('admin.cust.kpi.all')} value={count(d.kpis.total)} hint={fillMessage(t('admin.cust.kpi.allHint'), { n: count(d.kpis.verified) })} />
+          <OrderCard label={t('admin.cust.kpi.active')} value={count(d.kpis.activeThisMonth)} hint={t('admin.cust.kpi.activeHint')} />
+          <OrderCard label={t('admin.cust.kpi.signups')} value={count(d.kpis.signupsToday)} hint={fillMessage(t('admin.cust.kpi.signupsHint'), { n: count(d.kpis.signupsTodayL1) })} />
+          <OrderCard label={t('admin.cust.kpi.blocked')} value={`${count(d.kpis.blocked)} / ${count(d.kpis.watched)}`} hint={t('admin.cust.kpi.blockedHint')} />
+        </div>
+      ) : null}
+
+      <section className="adm-card adm-card--list" aria-label={t('admin.cust.list')}>
+        <div className="adm-ofilters">
+          <div role="radiogroup" aria-label={t('admin.cust.filter')} className="adm-chips">
+            {STAFF_CUSTOMER_GROUPS.map((g) => (
+              <label key={g} className="adm-chip">
+                <input type="radio" name="cst" checked={group === g} onChange={() => reset(() => setGroup(g))} />
+                <span>
+                  {t(`admin.cust.tab.${g}`)}
+                  {d ? (
+                    <>
+                      {' '}
+                      <span className="adm-chip__count">{count(d.counts[g])}</span>
+                    </>
+                  ) : null}
+                </span>
+              </label>
+            ))}
+          </div>
+          <div className="adm-ofilters__tools">
+            <label className="adm-osearch">
+              <I.SearchIcon size={16} />
+              <input value={q} onChange={(e) => reset(() => setQ(e.target.value))} placeholder={t('admin.cust.search')} aria-label={t('admin.cust.search')} />
+            </label>
+            <Select width={130} label={t('admin.level')} value={level} onChange={(v) => reset(() => setLevel(v))}>
+              <option value="">{t('admin.cust.allLevels')}</option>
+              <option value="L1">{t('level.L1')}</option>
+              <option value="L2">{t('level.L2')}</option>
+              <option value="L3">{t('level.L3')}</option>
+            </Select>
+            <Select width={170} label={t('admin.cust.sort')} value={sort} onChange={(v) => reset(() => setSort(v as StaffCustomerSort))}>
+              {STAFF_CUSTOMER_SORTS.map((s) => (
+                <option key={s} value={s}>
+                  {t(`admin.cust.sort.${s}`)}
+                </option>
               ))}
-            </tbody>
-          </table>
-          {list.data.customers.length === 0 ? <p className="sg-t-body admin__muted">{t('common.empty')}</p> : null}
+            </Select>
+          </div>
         </div>
-      )}
-    </AdminPage>
+
+        {list.isPending ? (
+          <TableSkeleton />
+        ) : list.isError || !d ? (
+          <LoadError />
+        ) : (
+          <>
+            <div className="adm-hscroll">
+              <table className="adm-tbl adm-cust__tbl" aria-label={t('admin.cust.list')}>
+                <thead>
+                  <tr>
+                    <th scope="col">{t('admin.customer')}</th>
+                    <th scope="col">{t('admin.level')}</th>
+                    <th scope="col" className="adm-tbl__end">
+                      {t('admin.cust.col.wallet')}
+                    </th>
+                    <th scope="col" className="adm-tbl__end">
+                      {t('admin.cust.col.gold')}
+                    </th>
+                    <th scope="col" className="adm-tbl__end adm-o1">
+                      {t('admin.cust.col.coins')}
+                    </th>
+                    <th scope="col" className="adm-o2">
+                      {t('admin.cust.col.last')}
+                    </th>
+                    <th scope="col">{t('admin.status')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.customers.map((c) => {
+                    const st = customerStatus(c);
+                    return (
+                      <tr key={c.id}>
+                        <td>
+                          <span className="adm-who">
+                            <Link to="/customers/$id" params={{ id: c.id }} className="adm-who__name adm-wd__name">
+                              {c.name ?? formatMaskedMobile(c.mobileMasked)}
+                            </Link>
+                            <span className="adm-who__sub">
+                              <span dir="ltr">{formatMaskedMobile(c.mobileMasked)}</span>
+                            </span>
+                          </span>
+                        </td>
+                        <td>{tDynamic(`level.${c.level}`)}</td>
+                        <td className="adm-tbl__end">
+                          <span className="adm-tbl__mid">{toman(c.walletIrr)}</span>
+                        </td>
+                        <td className="adm-tbl__end">{formatGramsFromMg(BigInt(c.goldMg))}</td>
+                        <td className="adm-tbl__end adm-o1">{toPersianDigits(c.coins)}</td>
+                        <td className="adm-o2">{lastSeen(c.lastActivityAt)}</td>
+                        <td>
+                          <StatusDot tone={st.tone}>{st.label}</StatusDot>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {d.customers.length === 0 ? <p className="adm-empty adm-card__body">{t('common.empty')}</p> : null}
+            </div>
+            <div className="adm-pager">
+              <span className="adm-caption">{fillMessage(t('admin.cust.showing'), { n: count(d.customers.length), total: count(d.total) })}</span>
+              <div className="adm-pager__nav">
+                <button type="button" className="adm-iconbtn" aria-label={t('admin.orders.prevPage')} title={t('admin.orders.prevPage')} disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PER_PAGE))}>
+                  <I.ChevronStartIcon />
+                </button>
+                <span className="adm-pager__page">
+                  {fillMessage(t('admin.orders.page'), { page: count(Math.floor(offset / PER_PAGE) + 1), pages: count(Math.max(1, Math.ceil(d.total / PER_PAGE))) })}
+                </span>
+                <button type="button" className="adm-iconbtn" aria-label={t('admin.orders.nextPage')} title={t('admin.orders.nextPage')} disabled={offset + PER_PAGE >= d.total} onClick={() => setOffset(offset + PER_PAGE)}>
+                  <I.ChevronIcon />
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </section>
+      <Flash message={flash.message} />
+    </>
   );
 }
 
-interface CustomerDetail {
-  profile: Profile;
-  wallet: Wallet;
-  deposits: DepositView[];
-  withdrawals: WithdrawalView[];
-  instruments: BankInstrumentView[];
-}
-
-export function CustomerDetailPage() {
-  const { id } = useParams({ strict: false }) as { id: string };
-  const detail = useStaffQuery<CustomerDetail>(['staff-customer', id], `/v1/staff/customers/${id}`);
-  const action = useStaffAction(['staff-customer', id]);
-  const [reason, setReason] = useState('');
-
-  if (detail.isPending) return <AdminPage title={t('admin.customer')}><TableSkeleton /></AdminPage>;
-  if (detail.isError) return <AdminPage title={t('admin.customer')}><LoadError /></AdminPage>;
-  const { profile: p, wallet: w, deposits, withdrawals, instruments } = detail.data;
-  const name = [p.firstName, p.lastName].filter(Boolean).join(' ') || '—';
-  const nextStatus = p.status === 'BLOCKED' ? 'ACTIVE' : 'BLOCKED';
-
-  return (
-    <AdminPage
-      title={name}
-      actions={
-        <ConfirmAction
-          label={nextStatus === 'BLOCKED' ? t('admin.block') : t('admin.unblock')}
-          title={nextStatus === 'BLOCKED' ? t('admin.block') : t('admin.unblock')}
-          description={`${name} · ${toPersianDigits(p.mobileMasked)}`}
-          variant={nextStatus === 'BLOCKED' ? 'danger-soft' : 'secondary'}
-          busy={action.busy}
-          extra={<>
-            <TextField label={t('deposit.reason')} value={reason} onChange={setReason} />
-            {action.error ? <Alert tone="danger" title={action.error} /> : null}
-          </>}
-          onConfirm={async () => reason.trim() !== '' && (await action.run(`/v1/staff/customers/${id}/status`, { status: nextStatus, reason: reason.trim() })) !== null}
-        />
-      }
-    >
-      <div className="admin__grid">
-        <div className="admin__panel">
-          <SummaryRow label={t('personal.mobile')} value={<span className="sg-ltr">{toPersianDigits(p.mobileMasked)}</span>} />
-          <SummaryRow label={t('personal.nationalId')} value={<span className="sg-ltr">{p.nationalIdMasked ? toPersianDigits(p.nationalIdMasked) : '—'}</span>} />
-          <SummaryRow label={t('admin.level')} value={tDynamic(`level.${p.level}`)} />
-          <SummaryRow label={t('admin.status')} value={<Badge tone={statusTone(p.status)}>{statusLabel(p.status)}</Badge>} />
-        </div>
-        <div className="admin__panel">
-          <SummaryRow label={t('wallet.available')} value={`${toman(w.irr.available)} ${t('common.toman')}`} strong />
-          <SummaryRow label={t('wallet.pendingDeposit')} value={`${toman(w.irr.pendingDeposits)} ${t('common.toman')}`} />
-          <SummaryRow label={t('wallet.reservedWithdrawal')} value={`${toman(w.irr.reservedWithdrawal)} ${t('common.toman')}`} />
-          <SummaryRow label={t('wallet.gold')} value={`${formatGramsFromMg(BigInt(w.goldMg.available))} ${t('wallet.gram')}`} />
-          <SummaryRow label={t('wallet.coin')} value={`${toPersianDigits(w.coins.available)} ${t('wallet.piece')}`} />
-        </div>
-      </div>
-      <h2 className="sg-t-title">{t('bank.title')}</h2>
-      <ul className="admin__list">
-        {instruments.map((i) => (
-          <li key={i.id}>
-            <span className="sg-ltr">{toPersianDigits(i.masked)}</span> · {i.holderName ?? '—'} <Badge tone={i.status === 'VERIFIED' ? 'success' : 'warning'}>{i.status}</Badge>
-          </li>
-        ))}
-      </ul>
-      <h2 className="sg-t-title">{t('admin.deposits')}</h2>
-      <ul className="admin__list">
-        {deposits.map((d) => (
-          <li key={d.id}>{when(d.createdAt)} · {toman(d.amountIrr)} {t('common.toman')} · <span className="sg-ltr">{d.trackingNumber}</span> · <Badge tone="neutral">{d.state}</Badge></li>
-        ))}
-      </ul>
-      <h2 className="sg-t-title">{t('admin.withdrawals')}</h2>
-      <ul className="admin__list">
-        {withdrawals.map((x) => (
-          <li key={x.id}>{when(x.createdAt)} · {toman(x.amountIrr)} {t('common.toman')} · <Badge tone="neutral">{x.state}</Badge></li>
-        ))}
-      </ul>
-    </AdminPage>
-  );
-}
+/** A whole count with the Persian thousands separator ("۴٬۸۱۲"). */
+const count = (n: number): string => toPersianDigits(n.toLocaleString('en-US').replace(/,/g, '٬'));

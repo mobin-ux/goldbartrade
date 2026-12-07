@@ -209,3 +209,9 @@ export function initials(name: string | null): string {
   if (words.length === 0) return '—';
   return words.length === 1 ? words[0]!.charAt(0) : `${words[0]!.charAt(0)}‌${words[words.length - 1]!.charAt(0)}`;
 }
+
+/** The boards' short mask: "•••• ۴۲۱۸" from a server mask (card or IBAN); never more than the server shows. */
+export function tailMask(masked: string | null): string {
+  const digits = (masked ?? '').replace(/[^0-9]/g, '');
+  return digits.length >= 4 ? `•••• ${toPersianDigits(digits.slice(-4))}` : '—';
+}

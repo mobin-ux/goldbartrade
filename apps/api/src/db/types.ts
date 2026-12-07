@@ -300,6 +300,8 @@ export interface KycRequestsTable {
   level: KycRequestLevel;
   state: Generated<KycRequestState>;
   check_result: InquiryResult | null;
+  /** Each automatic check of the request, e.g. {"mobile":"match","registry":"unknown"} (migration 027). */
+  check_detail: NullableJsonColumn;
   reason: string | null;
   reviewed_by: string | null;
   version: Generated<number>;
@@ -581,6 +583,15 @@ export interface OrderEventsTable {
   actor_type: 'customer' | 'staff' | 'system';
   actor_id: string | null;
   data_json: ColumnType<JsonValue, string | undefined, string>;
+  created_at: Generated<Date>;
+}
+
+// 026_customer_notes.sql
+export interface CustomerNotesTable {
+  id: Generated<string>;
+  customer_id: string;
+  author_id: string;
+  text: string;
   created_at: Generated<Date>;
 }
 
@@ -1151,6 +1162,7 @@ export interface Database {
   orders: OrdersTable;
   order_events: OrderEventsTable;
   customer_trade_watch: CustomerTradeWatchTable;
+  customer_notes: CustomerNotesTable;
   safe_access_log: SafeAccessLogTable;
   inventory_code_counters: InventoryCodeCountersTable;
   inventory_pieces: InventoryPiecesTable;

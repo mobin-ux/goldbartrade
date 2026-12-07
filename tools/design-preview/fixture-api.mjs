@@ -572,6 +572,139 @@ const staffDesk = {
   },
 };
 
+// AdminDeposits board: seven receipts waiting, 1,284 million Toman
+const boardDeposit = (n, name, card, toman, hm, state, cardCheck, statementCheck, level = 'L2') => ({
+  id: id(700 + n), amountIrr: `${toman}0`, amountToman: toman, state, trackingNumber: `${11465585 - n * 37}`, bankCode: '012',
+  paidAt: staffAt(hm), sourceCardMasked: `6104-33**-****-${card}`, cardCheck, statementCheck, rejectReason: null, refundToMasked: null,
+  createdAt: staffAt(hm), decidedAt: null, ref: `D-77${String(215 - n).padStart(3, '0')}`, customerId: id(800 + n), customerName: name,
+  customerLevel: level, customerMobileMasked: '+98912***4510', firstApprovedBy: state === 'FIRST_APPROVED' ? staffMe : null,
+  firstApprovedByName: state === 'FIRST_APPROVED' ? staffNames.nima : null, approvedBy: null, approvedByName: null, rejectNote: null,
+  receivingAccount: { bankNameFa: 'بانک ملت', ibanMasked: 'IR06-****-****-7720' }, hasReceipt: true,
+  statementRow: statementCheck === 'MATCHED' ? { occurredAt: staffAt(hm), amountIrr: `${toman}0` } : null,
+});
+const staffDeposits = {
+  deposits: [
+    boardDeposit(0, 'سارا محمدی', '4218', '150000000', '19:41', 'AWAITING_STATEMENT', 'PASS', 'MATCHED'),
+    boardDeposit(1, 'رضا حسینی', '9003', '80000000', '19:32', 'AWAITING_STATEMENT', 'PASS', 'PENDING'),
+    boardDeposit(2, 'امیر صادقی', '2287', '20000000', '19:10', 'AWAITING_STATEMENT', 'PASS', 'AMOUNT_MISMATCH'),
+    boardDeposit(3, 'علی رضایی', '6140', '500000000', '18:55', 'FIRST_APPROVED', 'PASS', 'MATCHED', 'L3'),
+    boardDeposit(4, 'مریم کریمی', '7502', '250000000', '18:20', 'AWAITING_STATEMENT', 'PASS', 'MATCHED'),
+    boardDeposit(5, 'نرگس جعفری', '3319', '239000000', '17:48', 'AWAITING_STATEMENT', 'PASS', 'MATCHED'),
+    boardDeposit(6, 'زهرا موسوی', '8861', '45000000', '17:02', 'UNDER_REVIEW', 'UNKNOWN', 'PENDING'),
+  ],
+  counts: { pending: 7, approved: 412, rejected: 18 },
+  kpis: {
+    pendingCount: 7, pendingIrr: '12840000000', approvedTodayCount: 34, approvedTodayIrr: '49100000000',
+    rejectedTodayCount: 2, topRejectReasonToday: 'CARD_OWNER_MISMATCH', avgReviewSeconds: 360,
+  },
+  singleApproverCapToman: '300000000',
+};
+
+// AdminWithdrawals board: four requests waiting, 682 million Toman
+const staffBoardWithdrawal = (n, name, iban, toman, hm, state, needsSecondApproval = false, holdReason = null) => ({
+  id: id(900 + n), amountIrr: `${toman}0`, amountToman: toman, state, ibanMasked: `IR06-****-****-${iban}`, ibanBankCode: '012',
+  holdReason, paidTrackingNumber: null, payoutBatchId: null, createdAt: staffAt(hm), decidedAt: null,
+  ref: `W-55${String(21 - n).padStart(2, '0')}`, customerId: id(950 + n), customerName: name, customerMobileMasked: '+98912***4510',
+  holderName: name, holdUntil: null, firstApprovedBy: null, firstApprovedByName: null, paidByName: null, returnReason: null, needsSecondApproval,
+});
+const staffWithdrawals = {
+  withdrawals: [
+    staffBoardWithdrawal(0, 'حسین احمدی', '4521', '120000000', '18:02', 'READY'),
+    staffBoardWithdrawal(1, 'فاطمه نوری', '0917', '42000000', '16:40', 'READY'),
+    staffBoardWithdrawal(2, 'علی رضایی', '6140', '480000000', '12:15', 'READY', true),
+    staffBoardWithdrawal(3, 'امیر صادقی', '2287', '40000000', '10:30', 'ON_HOLD', false, 'NO_TRADE_MANUAL_REVIEW'),
+  ],
+  counts: { pending: 4, paid: 1240, returned: 12 },
+  kpis: { pendingCount: 4, pendingIrr: '6820000000', onHoldCount: 1, reservedIrr: '6820000000', paidTodayCount: 18, paidTodayIrr: '29400000000' },
+  payoutAccount: { bankNameFa: 'بانک ملت', ibanMasked: 'IR06-****-****-7720', balanceIrr: '31000000000' },
+  rules: { singleApproverCapToman: '300000000', noTradeRule: 'manual_review', noTradeHoldHours: 24 },
+};
+
+// AdminCustomers board rows
+const staffCustomerRow = (n, name, mobile, level, walletToman, goldMg, coins, last, extra = {}) => ({
+  id: id(1000 + n), name, mobileMasked: `+989${mobile.slice(0, 2)}***${mobile.slice(2)}`, level, status: 'ACTIVE', watched: false,
+  walletIrr: walletToman === '0' ? '0' : `${walletToman}0`, goldMg, coins, lastActivityAt: last, createdAt: '2025-06-01T08:00:00.000Z', ...extra,
+});
+const staffCustomers = {
+  customers: [
+    staffCustomerRow(1, 'سارا محمدی', '124510', 'L2', '286405800', '6200', '1', staffAt('19:38')),
+    staffCustomerRow(2, 'علی رضایی', '132287', 'L3', '1204300000', '52410', '4', staffAt('19:54')),
+    staffCustomerRow(3, 'مریم کریمی', '359041', 'L2', '88120000', '11875', '2', staffAt('19:59')),
+    staffCustomerRow(4, 'رضا حسینی', '126632', 'L3', '2410000000', '8000', '0', staffAt('19:58'), { watched: true }),
+    staffCustomerRow(5, 'زهرا موسوی', '191875', 'L2', '12400000', '3250', '0', staffAt('17:02')),
+    staffCustomerRow(6, 'امیر صادقی', '137709', 'L3', '412550280', '14250', '2', staffAt('19:55')),
+    staffCustomerRow(7, 'نرگس جعفری', '385512', 'L1', '0', '0', '0', staffAt('17:48')),
+    staffCustomerRow(8, 'حسین احمدی', '103096', 'L2', '64000000', '21020', '0', '2026-11-14T18:40:00.000Z'),
+    staffCustomerRow(9, 'فاطمه نوری', '134421', 'L2', '5200000', '850', '3', '2026-11-11T09:00:00.000Z'),
+    staffCustomerRow(10, 'محمد کاظمی', '129803', 'L2', '0', '0', '0', '2026-11-09T09:00:00.000Z', { status: 'BLOCKED' }),
+  ],
+  total: 4812, offset: 0, limit: 10,
+  counts: { all: 4812, verified: 3960, pending: 846, blocked: 6 },
+  kpis: { total: 4812, verified: 3960, activeThisMonth: 1204, signupsToday: 37, signupsTodayL1: 29, blocked: 6, watched: 11 },
+};
+
+// AdminKyc board: five requests a person has to look at
+const kycTier = (buy, withdraw, maxMg) => ({ maxOrderMg: maxMg, dailyBuyToman: buy, dailyWithdrawalToman: withdraw });
+const kycRow = ({ n, name, from, level, at, bank = 'match', bankName = name, docs = [], mobile = '+98912***4510', nid = '127*****49', iban = '4521' }) => ({
+  id: id(1400 + n), customerId: id(1500 + n), level, customerLevel: from, state: 'UNDER_REVIEW', checkResult: level === 'L1' ? 'unknown' : 'match', reason: null,
+  name, mobileMasked: mobile, nationalIdMasked: nid, createdAt: staffAt(at),
+  checks: { mobile: 'match', registry: 'match', bank, inquiredAt: staffAt(at), bankCheckedAt: staffAt(at) },
+  bank: { kind: 'IBAN', masked: `IR12-****-****-${iban}`, holderName: bank === 'mismatch' ? null : bankName },
+  documents: docs.map((kind) => ({ kind, contentType: kind === 'SELFIE_VIDEO' ? 'video/mp4' : 'image/jpeg', sizeBytes: 412000 })),
+});
+const staffKyc = {
+  requests: [
+    { ...kycRow({ n: 1, name: 'نرگس جعفری', from: 'L1', level: 'L2', at: '17:48', mobile: '+98938***5512', nid: '002*****18', iban: '3319' }), checks: { mobile: 'match', registry: 'match', bank: 'match', inquiredAt: staffAt('17:48'), bankCheckedAt: staffAt('17:49') } },
+    kycRow({ n: 2, name: 'بهاره سلیمانی', from: 'L2', level: 'L3', at: '16:10', docs: ['NATIONAL_ID_CARD', 'SELFIE_VIDEO'] }),
+    kycRow({ n: 3, name: 'کامران یوسفی', from: 'L1', level: 'L2', at: '14:55', bank: 'mismatch' }),
+    kycRow({ n: 4, name: 'لیلا فرهادی', from: 'L1', level: 'L2', at: '13:20' }),
+    kycRow({ n: 5, name: 'پویا نادری', from: 'L2', level: 'L3', at: '11:42', docs: ['NATIONAL_ID_CARD'] }),
+  ],
+  kpis: { pending: 5, oldestPendingAt: staffAt('11:42'), approvedTodayAuto: 19, approvedTodayManual: 3, rejectedToday: 3, topRejectReasonToday: 'نام حساب مغایر', avgReviewSeconds: 1080 },
+  tiers: { L1: kycTier('200000000', null, '10000'), L2: kycTier('2000000000', '500000000', '50000'), L3: kycTier('10000000000', '2000000000', '200000') },
+};
+
+// AdminCustomer board (سارا محمدی)
+const staffCustomerDetail = {
+  profile: { customerId: id(1001), mobileMasked: '+98912***4510', level: 'L2', firstName: 'سارا', lastName: 'محمدی', nationalIdMasked: '127*****49', status: 'ACTIVE' },
+  wallet: {
+    irr: { available: '2864058000', reservedWithdrawal: '0', reservedOrder: '0', pendingDeposits: '1500000000' },
+    goldMg: { available: '1200', reserved: '5000' },
+    coins: { available: '1', reserved: '0' },
+  },
+  deposits: [],
+  withdrawals: [],
+  instruments: [
+    { id: id(1101), kind: 'IBAN', masked: 'IR06-****-****-4521', bankCode: '012', holderName: 'سارا محمدی', status: 'VERIFIED' },
+    { id: id(1102), kind: 'CARD', masked: '6104-33**-****-4218', bankCode: '012', holderName: 'سارا محمدی', status: 'VERIFIED' },
+  ],
+  kyc: {
+    level: 'L2',
+    tiers: {
+      L1: { maxOrderMg: '10000', dailyBuyToman: '200000000', dailyWithdrawalToman: null },
+      L2: { maxOrderMg: '50000', dailyBuyToman: '2000000000', dailyWithdrawalToman: '500000000' },
+      L3: { maxOrderMg: '200000', dailyBuyToman: '10000000000', dailyWithdrawalToman: '2000000000' },
+    },
+    requests: [],
+  },
+  memberSince: '2025-10-05T08:00:00.000Z',
+  watched: false,
+  transactions: [],
+  limitsUsedToday: { buyIrr: '3120650630', sellIrr: '0', withdrawalIrr: '0' },
+  security: { lastLoginAt: staffAt('19:38'), lastLoginDevice: 'android', activeSessions: 2 },
+  activity: [
+    { kind: 'order', at: staffAt('19:59'), id: id(1201), humanCode: '۴۸۲۲۱', side: 'BUY', instrument: 'GOLD_750', quantity: '12500', state: 'AWAITING_DESK', autoApproved: false },
+    { kind: 'deposit', at: staffAt('19:41'), id: id(1202), amountIrr: '1500000000', state: 'AWAITING_STATEMENT' },
+    { kind: 'login', at: staffAt('19:38'), id: id(1203), device: 'android' },
+    { kind: 'order', at: staffAt('19:36'), id: id(1204), humanCode: '۴۸۲۱۲', side: 'BUY', instrument: 'GOLD_750', quantity: '5000', state: 'COMPLETED', autoApproved: true },
+  ],
+  notes: [
+    { id: id(1301), text: 'تماس گرفت؛ رسید را دوباره می‌فرستد', authorName: staffNames.elham, createdAt: staffAt('19:45') },
+    { id: id(1302), text: 'مشتری قدیمی؛ خرید ماهانه', authorName: staffNames.elham, createdAt: '2026-11-10T09:00:00.000Z' },
+  ],
+  orderCount: 23,
+};
+
 function staffGet(path, q) {
   if (path === '/v1/staff/dashboard/shell') return staffShell;
   if (path === '/v1/staff/dashboard') return staffDashboard;
@@ -580,6 +713,7 @@ function staffGet(path, q) {
   if (path === '/v1/staff/reports/volume') return staffVolume(q.get('from') ?? '2026-11-02', q.get('to') ?? '2026-11-15');
   if (path === '/v1/staff/orders') {
     const limit = Number(q.get('limit') ?? '50');
+    if (q.get('q')) return { orders: staffOrders.slice(0, limit), total: 23, offset: 0, limit, counts: { all: 23, DESK: 1, COMPLETED: 21, NOT_DONE: 1, MANUAL_REVIEW: 0 }, kpis: staffOrderKpis };
     return { orders: staffOrders.slice(0, limit), total: 186, offset: 0, limit, counts: { all: 186, DESK: 4, COMPLETED: 175, NOT_DONE: 6, MANUAL_REVIEW: 1 }, kpis: staffOrderKpis };
   }
   if (path.startsWith('/v1/staff/orders/')) return staffOrderDetail;
@@ -587,6 +721,12 @@ function staffGet(path, q) {
   if (path === '/v1/staff/pricing/intraday') return staffIntraday;
   if (path === '/v1/staff/pricing/changes') return staffChanges;
   if (path === '/v1/staff/market') return staffMarket;
+  if (path === '/v1/staff/kyc') return staffKyc;
+  if (path.startsWith('/v1/staff/kyc/')) return { id: path.split('/')[4], birthDate: '1374/04/12' };
+  if (path === '/v1/staff/customers') return staffCustomers;
+  if (path.startsWith('/v1/staff/customers/')) return staffCustomerDetail;
+  if (path === '/v1/staff/withdrawals') return q.get('group') && q.get('group') !== 'pending' ? { ...staffWithdrawals, withdrawals: [] } : staffWithdrawals;
+  if (path === '/v1/staff/deposits') return q.get('group') && q.get('group') !== 'pending' ? { ...staffDeposits, deposits: [] } : staffDeposits;
   if (path === '/v1/staff/approvals') {
     const state = q.get('state');
     return { approvals: state ? staffApprovals.filter((a) => a.state === state) : staffApprovals };

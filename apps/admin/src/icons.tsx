@@ -313,3 +313,44 @@ export const CalendarIcon = ({ size = 18 }: IconProps) => (
     <path d="M8 3v4M16 3v4" />
   </Svg>
 );
+export const BankIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <path d="M3 9.5 12 4l9 5.5" />
+    <path d="M5 10.5v7M9.7 10.5v7M14.3 10.5v7M19 10.5v7" />
+    <path d="M3.5 20.5h17" />
+  </Svg>
+);
+export const ZoomIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="m20 20-4.4-4.4" />
+  </Svg>
+);
+export const RotateIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <path d="M20 11a8 8 0 0 0-14.3-4.3L4 8.5" />
+    <path d="M4 4v4.5h4.5" />
+    <path d="M4 13a8 8 0 0 0 14.3 4.3L20 15.5" />
+    <path d="M20 20v-4.5h-4.5" />
+  </Svg>
+);
+
+export const MessageIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v10a1.5 1.5 0 0 1-1.5 1.5H9l-5 4z" />
+    <path d="M8 9h8M8 12.5h5" />
+  </Svg>
+);
+
+export const BlockIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M5.6 5.6l12.8 12.8" />
+  </Svg>
+);
+
+export const CircleIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <circle cx="12" cy="12" r="9" />
+  </Svg>
+);

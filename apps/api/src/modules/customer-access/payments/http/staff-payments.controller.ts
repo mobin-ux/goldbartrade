@@ -1,11 +1,11 @@
 import { Body, Controller, Get, Inject, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import {
   ErrorCode,
-  DEPOSIT_STATES,
+  STAFF_DEPOSIT_GROUPS,
+  STAFF_WITHDRAWAL_GROUPS,
   depositRejectSchema,
   payoutBatchCreateSchema,
   statementImportSchema,
-  WITHDRAWAL_STATES,
   withdrawalPaySchema,
   withdrawalReturnSchema,
 } from '@sharghi/contracts';
@@ -21,11 +21,13 @@ import { idempotent, idempotentWithPrepare, notFound, parseId } from '../../../p
 import { okResult, refusal } from '../../common/results.js';
 import { WalletService } from '../../wallet/wallet.service.js';
 import { DepositService } from '../application/deposit.service.js';
+import { StaffDepositsView } from '../application/staff-deposits.view.js';
+import { StaffWithdrawalsView } from '../application/staff-withdrawals.view.js';
 import { StatementImportService } from '../application/statement-import.service.js';
 import { WithdrawalService } from '../application/withdrawal.service.js';
 
-const depositListQuery = z.object({ state: z.enum(DEPOSIT_STATES).optional(), customerId: z.string().uuid().optional() });
-const withdrawalListQuery = z.object({ state: z.enum(WITHDRAWAL_STATES).optional(), customerId: z.string().uuid().optional() });
+const depositListQuery = z.object({ group: z.enum(STAFF_DEPOSIT_GROUPS).default('pending') });
+const withdrawalListQuery = z.object({ group: z.enum(STAFF_WITHDRAWAL_GROUPS).default('pending'), q: z.string().max(64).optional() });
 
 const actorOf = (s: StaffPrincipal) => ({ id: s.id, permissions: s.permissions });
 
@@ -34,6 +36,7 @@ const actorOf = (s: StaffPrincipal) => ({ id: s.id, permissions: s.permissions }
 export class StaffDepositsController {
   constructor(
     @Inject(DepositService) private readonly deposits: DepositService,
+    @Inject(StaffDepositsView) private readonly view: StaffDepositsView,
     @Inject(StatementImportService) private readonly statements: StatementImportService,
     @Inject(WalletService) private readonly wallet: WalletService,
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
@@ -43,7 +46,7 @@ export class StaffDepositsController {
   @RequirePermission('approve_deposits')
   async list(@Query() raw: unknown): Promise<JsonValue> {
     const q = parseBody(depositListQuery, raw);
-    return { deposits: await this.deposits.staffList(q) };
+    return this.view.list(q.group);
   }
 
   /** Segregation check: customer-funds bank account vs total customer Rial liabilities. */
@@ -52,6 +55,20 @@ export class StaffDepositsController {
   async reconciliation(): Promise<JsonValue> {
     const r = await this.wallet.customerFundsReconciliation();
     return { bankIrr: r.bank.toString(), liabilitiesIrr: r.liabilities.toString(), differenceIrr: r.difference.toString(), balanced: r.difference === 0n };
+  }
+
+  /** AdminDeposits' receipt pane: the image the customer uploaded (viewing is audited). */
+  @Get(':id/receipt')
+  @RequirePermission('approve_deposits')
+  async receipt(
+    @Req() req: AuthedRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+    @CurrentStaff() staff: StaffPrincipal,
+    @Param('id') rawId: string,
+  ): Promise<Buffer> {
+    const file = await this.view.receipt(parseId(rawId), staff.id, getRequestMeta(req));
+    void reply.header('Content-Type', file.contentType).header('Cache-Control', 'no-store').header('X-Content-Type-Options', 'nosniff');
+    return Buffer.from(file.bytes);
   }
 
   @Post('statements')
@@ -118,7 +135,7 @@ export class StaffDepositsController {
       { idempotency: this.idempotency, req, reply, actor: { type: 'staff', id: staff.id }, endpoint: `POST /v1/staff/deposits/${id}/recheck`, request: { id } },
       () => this.deposits.runChecks(id),
       async (trx) => {
-        const [deposit] = await this.deposits.staffList({ id }, trx);
+        const [deposit] = await this.view.rows({ id }, trx);
         return deposit ? okResult(200, { deposit }) : refusal(404, ErrorCode.NOT_FOUND, 'Deposit not found');
       },
     );
@@ -130,6 +147,7 @@ export class StaffDepositsController {
 export class StaffWithdrawalsController {
   constructor(
     @Inject(WithdrawalService) private readonly withdrawals: WithdrawalService,
+    @Inject(StaffWithdrawalsView) private readonly view: StaffWithdrawalsView,
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
   ) {}
 
@@ -137,7 +155,7 @@ export class StaffWithdrawalsController {
   @RequirePermission('pay_withdrawals')
   async list(@Query() raw: unknown): Promise<JsonValue> {
     const q = parseBody(withdrawalListQuery, raw);
-    return { withdrawals: await this.withdrawals.staffList(q) };
+    return this.view.list(q.group, q.q?.trim() || undefined);
   }
 
   @Post('payout-batches')

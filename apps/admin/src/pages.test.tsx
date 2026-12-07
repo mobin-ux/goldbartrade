@@ -32,37 +32,376 @@ describe('admin staff screens', () => {
     expect(screen.queryByRole('navigation')).toBeNull();
   });
 
-  it('lists deposits with their checks and the statement-wait state', async () => {
+  it('deposits: KPIs, the receipt queue, checks and approve with confirmation (AdminDeposits)', async () => {
+    const row = (n: number, over: Record<string, unknown>) => ({
+      id: `0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5${n}`,
+      amountIrr: '1500000000',
+      amountToman: '150000000',
+      state: 'AWAITING_STATEMENT',
+      trackingNumber: `1146558${n}`,
+      bankCode: '012',
+      paidAt: '2026-11-21T08:30:00.000Z',
+      sourceCardMasked: '6104-33**-****-4218',
+      cardCheck: 'PASS',
+      statementCheck: 'MATCHED',
+      rejectReason: null,
+      refundToMasked: null,
+      createdAt: '2026-11-21T08:31:00.000Z',
+      decidedAt: null,
+      ref: `D-4A5B${n}0`,
+      customerId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f0001',
+      customerName: 'سارا محمدی',
+      customerLevel: 'L2',
+      customerMobileMasked: '+98912***4510',
+      firstApprovedBy: null,
+      firstApprovedByName: null,
+      approvedBy: null,
+      approvedByName: null,
+      rejectNote: null,
+      receivingAccount: { bankNameFa: 'بانک ملت', ibanMasked: 'IR06-****-****-7720' },
+      hasReceipt: true,
+      statementRow: { occurredAt: '2026-11-21T08:30:00.000Z', amountIrr: '1500000000' },
+      ...over,
+    });
+    const first = row(1, {});
     stubApi({
       '/v1/staff/deposits': {
-        deposits: [
-          {
-            id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b',
-            customerId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f0001',
-            amountIrr: '15000000',
-            amountToman: '1500000',
-            state: 'AWAITING_STATEMENT',
-            trackingNumber: 'TRK-A0001',
-            bankCode: '017',
-            paidAt: '2026-11-21T08:30:00.000Z',
-            sourceCardMasked: '6037-99**-****-0006',
-            cardCheck: 'PASS',
-            statementCheck: 'PENDING',
-            rejectReason: null,
-            refundToMasked: null,
-            createdAt: '2026-11-21T08:31:00.000Z',
-            decidedAt: null,
-            firstApprovedBy: null,
-            approvedBy: null,
-          },
-        ],
+        deposits: [first, row(2, { customerName: 'رضا حسینی', statementCheck: 'PENDING', statementRow: null, amountIrr: '800000000', amountToman: '80000000' })],
+        counts: { pending: 2, approved: 10, rejected: 1 },
+        kpis: { pendingCount: 2, pendingIrr: '2300000000', approvedTodayCount: 34, approvedTodayIrr: '49100000000', rejectedTodayCount: 1, topRejectReasonToday: 'CARD_OWNER_MISMATCH', avgReviewSeconds: 360 },
+        singleApproverCapToman: '300000000',
       },
-      '/v1/staff/deposits/reconciliation': { balanced: true, differenceIrr: '0', bankIrr: '0', liabilitiesIrr: '0' },
+      [`/v1/staff/deposits/${first.id}/approve`]: { deposit: { ...first, state: 'APPROVED' }, journalId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f9999' },
     });
     render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/deposits'] }))} />);
-    expect(await screen.findByText('TRK-A0001')).toBeTruthy();
-    expect(screen.getAllByText('منتظر صورت‌حساب').length).toBeGreaterThan(0);
-    expect(screen.getByText('PASS')).toBeTruthy();
+    expect(await screen.findByText('۴٬۹۱۰٬۰۰۰٬۰۰۰ تومان')).toBeTruthy();
+    expect(screen.getByText('رسیدهای در انتظار')).toBeTruthy();
+    expect(screen.getByText('بیشتر: صاحب کارت خود مشتری نیست')).toBeTruthy();
+    expect(screen.getByText('۲ مورد · ۲۳۰٬۰۰۰٬۰۰۰ تومان')).toBeTruthy();
+    expect(screen.getByText('منتظر صورت‌حساب')).toBeTruthy();
+    const review = screen.getByRole('region', { name: 'بررسی رسید' });
+    expect(within(review).getByText('نام صاحب کارت با مشتری یکی است')).toBeTruthy();
+    expect(within(review).getByText('در صورت‌حساب بانک پیدا شد')).toBeTruthy();
+    expect(within(review).getByText('تا ۳۰۰ میلیون؛ یک تأیید کافی است')).toBeTruthy();
+    expect(within(review).getByText('•••• ۷۷۲۰')).toBeTruthy();
+
+    // the second receipt is not in the statement yet: approval stays off
+    fireEvent.click(screen.getByRole('button', { name: /رضا حسینی/ }));
+    expect(within(screen.getByRole('region', { name: 'بررسی رسید' })).getByText('هنوز در صورت‌حساب بانک دیده نشده')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'تأیید و افزودن به کیف پول' }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getAllByRole('button', { name: /سارا محمدی/ })[0]!);
+    fireEvent.click(screen.getByRole('button', { name: 'تأیید و افزودن به کیف پول' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText(/۱۵۰٬۰۰۰٬۰۰۰ تومان به کیف پول سارا محمدی اضافه می‌شود/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'تأیید و افزودن به کیف پول' }));
+    await waitFor(() => {
+      const calls = (fetch as unknown as { mock: { calls: Array<[string, RequestInit | undefined]> } }).mock.calls;
+      const post = calls.find(([u, init]) => u.endsWith(`/v1/staff/deposits/${first.id}/approve`) && init?.method === 'POST');
+      expect(post).toBeTruthy();
+      expect(new Headers(post![1]!.headers).get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/);
+    });
+    expect(await screen.findByText('به کیف پول اضافه شد')).toBeTruthy();
+  });
+  it('withdrawals: KPIs, payable selection, pay with tracking codes, account and rules (AdminWithdrawals)', async () => {
+    const row = (n: number, over: Record<string, unknown>) => ({
+      id: `0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f5b0${n}`,
+      amountIrr: '1200000000',
+      amountToman: '120000000',
+      state: 'READY',
+      ibanMasked: 'IR06-****-****-4521',
+      ibanBankCode: '012',
+      holdReason: null,
+      paidTrackingNumber: null,
+      payoutBatchId: null,
+      createdAt: '2026-11-21T08:31:00.000Z',
+      decidedAt: null,
+      ref: `W-5B0${n}`,
+      customerId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f0001',
+      customerName: 'حسین احمدی',
+      customerMobileMasked: '+98912***4510',
+      holderName: 'حسین احمدی',
+      holdUntil: null,
+      firstApprovedBy: null,
+      firstApprovedByName: null,
+      paidByName: null,
+      returnReason: null,
+      needsSecondApproval: false,
+      ...over,
+    });
+    const first = row(1, {});
+    stubApi({
+      '/v1/staff/withdrawals': {
+        withdrawals: [
+          first,
+          row(2, { customerName: 'علی رضایی', amountIrr: '4800000000', amountToman: '480000000', needsSecondApproval: true }),
+          row(3, { customerName: 'امیر صادقی', state: 'ON_HOLD', holdReason: 'NO_TRADE_MANUAL_REVIEW', amountIrr: '400000000', amountToman: '40000000' }),
+        ],
+        counts: { pending: 3, paid: 12, returned: 1 },
+        kpis: { pendingCount: 3, pendingIrr: '6400000000', onHoldCount: 1, reservedIrr: '6400000000', paidTodayCount: 18, paidTodayIrr: '29400000000' },
+        payoutAccount: { bankNameFa: 'بانک ملت', ibanMasked: 'IR06-****-****-7720', balanceIrr: '31000000000' },
+        rules: { singleApproverCapToman: '300000000', noTradeRule: 'manual_review', noTradeHoldHours: 24 },
+      },
+      [`/v1/staff/withdrawals/${first.id}/pay`]: { withdrawal: { ...first, state: 'PAID', paidTrackingNumber: 'PAY-0001' } },
+    });
+    render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/withdrawals'] }))} />);
+    expect(await screen.findByText('بیشتر از ۳۰۰ میلیون تومان: تأیید نفر دوم')).toBeTruthy();
+    expect(screen.getByText('وجه واریزی که هنوز معامله نشده: نگهداشت تا تصمیم مدیر')).toBeTruthy();
+    expect(screen.getByText('۱۸ مورد · ۲٬۹۴۰٬۰۰۰٬۰۰۰ تومان')).toBeTruthy();
+    expect(within(screen.getByRole('table', { name: 'درخواست‌های برداشت' })).getByText('تأیید دوم')).toBeTruthy();
+    expect(screen.getByText('واریز هنوز معامله نشده')).toBeTruthy();
+    // only rows that can be paid now get a checkbox: not the held one, not the one waiting for a second approver
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+    expect(screen.getByText('هیچ ردیفی انتخاب نشده')).toBeTruthy();
+    const payBtn = screen.getByRole('button', { name: 'ثبت پرداخت با کد پیگیری' }) as HTMLButtonElement;
+    expect(payBtn.disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'انتخاب W-5B01' }));
+    expect(screen.getByText('۱ مورد انتخاب‌شده · ۱۲۰٬۰۰۰٬۰۰۰ تومان')).toBeTruthy();
+    fireEvent.click(payBtn);
+    const dialog = await screen.findByRole('alertdialog');
+    const submit = within(dialog).getByRole('button', { name: 'ثبت پرداخت با کد پیگیری' }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'PAY-0001' } });
+    fireEvent.click(submit);
+    await waitFor(() => {
+      const calls = (fetch as unknown as { mock: { calls: Array<[string, RequestInit | undefined]> } }).mock.calls;
+      const post = calls.find(([u, init]) => u.endsWith(`/v1/staff/withdrawals/${first.id}/pay`) && init?.method === 'POST');
+      expect(post).toBeTruthy();
+      expect(JSON.parse(String(post![1]!.body))).toEqual({ trackingNumber: 'PAY-0001' });
+      expect(new Headers(post![1]!.headers).get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/);
+    });
+    expect(await screen.findByText('پرداخت ثبت شد')).toBeTruthy();
+  });
+
+  it('customers: figures, chips with counts, level / sort filters, status cells and the pager (AdminCustomers)', async () => {
+    const row = (n: number, over: Record<string, unknown>) => ({
+      id: `0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f6c0${n}`,
+      name: 'سارا محمدی',
+      mobileMasked: '+98912***4510',
+      level: 'L2',
+      status: 'ACTIVE',
+      watched: false,
+      walletIrr: '2864058000',
+      goldMg: '6200',
+      coins: '1',
+      lastActivityAt: new Date().toISOString(),
+      createdAt: '2025-06-01T08:00:00.000Z',
+      ...over,
+    });
+    const page = {
+      customers: [
+        row(1, {}),
+        row(2, { name: 'رضا حسینی', level: 'L3', watched: true }),
+        row(3, { name: 'نرگس جعفری', level: 'L1', walletIrr: '0', goldMg: '0', coins: '0' }),
+        row(4, { name: 'محمد کاظمی', status: 'BLOCKED' }),
+      ],
+      total: 4812,
+      offset: 0,
+      limit: 10,
+      counts: { all: 4812, verified: 3960, pending: 846, blocked: 6 },
+      kpis: { total: 4812, verified: 3960, activeThisMonth: 1204, signupsToday: 37, signupsTodayL1: 29, blocked: 6, watched: 11 },
+    };
+    stubApi({ '/v1/staff/customers': page });
+    render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/customers'] }))} />);
+    expect(await screen.findByText('۳٬۹۶۰ با احراز کامل')).toBeTruthy();
+    expect(screen.getByText('۲۹ نفر احراز سطح ۱ را تمام کردند')).toBeTruthy();
+    expect(screen.getByText('۶ / ۱۱')).toBeTruthy();
+    const table = screen.getByRole('table', { name: 'فهرست مشتریان' });
+    expect(within(table).getAllByText('۲۸۶٬۴۰۵٬۸۰۰')).toHaveLength(3);
+    expect(within(table).getAllByText('۶٫۲۰۰').length).toBeGreaterThan(0);
+    expect(within(table).getAllByText('۰۹۱۲ ••• ۴۵۱۰').length).toBe(4);
+    expect(within(table).getByText('فعال · زیر نظر')).toBeTruthy();
+    expect(within(table).getByText('در انتظار احراز')).toBeTruthy();
+    expect(within(table).getByText('مسدود')).toBeTruthy();
+    expect((within(table).getByRole('link', { name: 'سارا محمدی' }) as HTMLAnchorElement).getAttribute('href')).toBe(`/customers/${page.customers[0]!.id}`);
+    expect(screen.getByText('۴ از ۴٬۸۱۲ مشتری')).toBeTruthy();
+    expect(screen.getByText('۱ از ۴۸۲')).toBeTruthy();
+
+    const urls = () => (fetch as unknown as { mock: { calls: Array<[string]> } }).mock.calls.map(([u]) => new URL(u)).filter((u) => u.pathname === '/v1/staff/customers');
+    fireEvent.click(screen.getByRole('radio', { name: /در انتظار احراز/ }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'سطح' }), { target: { value: 'L1' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'مرتب‌سازی' }), { target: { value: 'gold' } });
+    await waitFor(() => {
+      const last = urls().at(-1)!;
+      expect(last.searchParams.get('group')).toBe('pending');
+      expect(last.searchParams.get('level')).toBe('L1');
+      expect(last.searchParams.get('sort')).toBe('gold');
+      expect(last.searchParams.get('offset')).toBe('0');
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'صفحه بعد' }));
+    await waitFor(() => expect(urls().at(-1)!.searchParams.get('offset')).toBe('10'));
+  });
+
+  it('customer: figures, limits, KYC, activity, a note, sign-out everywhere and block (AdminCustomer)', async () => {
+    const cid = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f7d01';
+    const now = new Date().toISOString();
+    stubApi({
+      [`/v1/staff/customers/${cid}`]: {
+        profile: { customerId: cid, mobileMasked: '+98912***4510', level: 'L2', firstName: 'سارا', lastName: 'محمدی', nationalIdMasked: '127*****49', status: 'ACTIVE' },
+        wallet: { irr: { available: '2864058000', reservedWithdrawal: '0', reservedOrder: '0', pendingDeposits: '1500000000' }, goldMg: { available: '1200', reserved: '5000' }, coins: { available: '1', reserved: '0' } },
+        deposits: [],
+        withdrawals: [],
+        instruments: [{ id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f7d11', kind: 'IBAN', masked: 'IR06-****-****-4521', bankCode: '012', holderName: 'سارا محمدی', status: 'VERIFIED' }],
+        kyc: { level: 'L2', tiers: { L2: { maxOrderMg: '50000', dailyBuyToman: '2000000000', dailyWithdrawalToman: '500000000' } }, requests: [] },
+        memberSince: '2025-10-05T08:00:00.000Z',
+        watched: false,
+        transactions: [],
+        limitsUsedToday: { buyIrr: '3120650630', sellIrr: '0', withdrawalIrr: '0' },
+        security: { lastLoginAt: now, lastLoginDevice: 'android', activeSessions: 2 },
+        activity: [
+          { kind: 'order', at: now, id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f7d21', humanCode: 'SG-0190A1B2C3D4', side: 'BUY', instrument: 'GOLD_750', quantity: '12500', state: 'AWAITING_DESK', autoApproved: false },
+          { kind: 'login', at: now, id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f7d22', device: 'android' },
+        ],
+        notes: [],
+        orderCount: 0,
+      },
+      '/v1/staff/orders': { orders: [], total: 0, offset: 0, limit: 5, counts: { all: 0, DESK: 0, COMPLETED: 0, NOT_DONE: 0, MANUAL_REVIEW: 0 }, kpis: {} },
+      [`/v1/staff/customers/${cid}/notes`]: { note: { id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f7d31', createdAt: now } },
+      [`/v1/staff/customers/${cid}/sessions/revoke`]: { revoked: true },
+      [`/v1/staff/customers/${cid}/status`]: { status: 'BLOCKED' },
+    });
+    render(<App router={createAppRouter(createMemoryHistory({ initialEntries: [`/customers/${cid}`] }))} />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'سارا محمدی' })).toBeTruthy();
+    expect(screen.getByText('۱۲۷•••••۴۹')).toBeTruthy();
+    // cash + 6.2 g and one coin at the published buy prices (as the customer home)
+    expect(await screen.findByText('۶۹۵٬۰۲۰٬۰۰۰')).toBeTruthy();
+    expect(screen.getByText('رزرو ۵٫۰۰۰ · آزاد ۱٫۲۰۰')).toBeTruthy();
+    expect(screen.getByText('۳۱۲٬۰۶۵٬۰۶۳ از ۲٬۰۰۰ میلیون')).toBeTruthy();
+    expect(screen.getByText('۰ از ۵۰۰ میلیون')).toBeTruthy();
+    expect(screen.getByRole('meter', { name: 'خرید روزانه' }).getAttribute('aria-valuenow')).toBe('15');
+    expect(screen.getByText('۱ حساب بانکی به نام مشتری تأیید شده')).toBeTruthy();
+    expect(screen.getByText('سفارش خرید ۱۲٫۵۰۰ گرم ثبت شد و به میز رفت')).toBeTruthy();
+    expect(screen.getByText('از اندروید وارد شد')).toBeTruthy();
+    expect(await screen.findByText('این مشتری هنوز سفارشی ثبت نکرده')).toBeTruthy();
+
+    const posts = () =>
+      (fetch as unknown as { mock: { calls: Array<[string, RequestInit | undefined]> } }).mock.calls.filter(([, init]) => init?.method === 'POST').map(([u, init]) => ({ path: new URL(u).pathname, init: init! }));
+
+    fireEvent.click(screen.getByRole('radio', { name: 'یادداشت‌ها' }));
+    fireEvent.change(screen.getByLabelText('یادداشت داخلی'), { target: { value: '  تماس گرفت  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'افزودن یادداشت' }));
+    await waitFor(() => {
+      const note = posts().find((p) => p.path.endsWith('/notes'));
+      expect(note).toBeTruthy();
+      expect(JSON.parse(String(note!.init.body))).toEqual({ text: 'تماس گرفت' });
+      expect(new Headers(note!.init.headers).get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'خروج از همه دستگاه‌ها' }));
+    const revoke = await screen.findByRole('alertdialog');
+    fireEvent.click(within(revoke).getByRole('button', { name: 'خروج از همه دستگاه‌ها' }));
+    await waitFor(() => expect(posts().some((p) => p.path.endsWith('/sessions/revoke'))).toBe(true));
+    expect(await screen.findByText('نشست‌های مشتری بسته شد')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'مسدودسازی' }));
+    const block = await screen.findByRole('alertdialog');
+    const confirm = within(block).getByRole('button', { name: 'مسدودسازی' }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    fireEvent.change(within(block).getByLabelText('دلیل مسدودسازی'), { target: { value: 'تقلب' } });
+    fireEvent.click(confirm);
+    await waitFor(() => {
+      const status = posts().find((p) => p.path.endsWith('/status'));
+      expect(JSON.parse(String(status!.init.body))).toEqual({ status: 'BLOCKED', reason: 'تقلب' });
+    });
+  });
+
+  it('kyc: figures, queue chips, tier caps, checks, the audited birth date and the three decisions (AdminKyc)', async () => {
+    const now = new Date().toISOString();
+    const rid = (n: number) => `0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f8a0${n}`;
+    const row = (n: number, over: Record<string, unknown>) => ({
+      id: rid(n),
+      customerId: `0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f8b0${n}`,
+      level: 'L2',
+      customerLevel: 'L1',
+      state: 'UNDER_REVIEW',
+      checkResult: 'match',
+      reason: null,
+      name: 'نرگس جعفری',
+      mobileMasked: '+98938***5512',
+      nationalIdMasked: '002*****18',
+      createdAt: now,
+      checks: { mobile: 'match', registry: 'match', bank: 'match', inquiredAt: now, bankCheckedAt: now },
+      bank: { kind: 'IBAN', masked: 'IR12-****-****-3319', holderName: 'نرگس جعفری' },
+      documents: [],
+      ...over,
+    });
+    stubApi({
+      '/v1/staff/kyc': {
+        requests: [
+          row(1, {}),
+          row(2, { name: 'کامران یوسفی', level: 'L1', customerLevel: 'L0', checkResult: 'mismatch', bank: null, checks: { mobile: 'mismatch', registry: 'match', bank: 'none', inquiredAt: now, bankCheckedAt: null } }),
+          row(3, { name: 'پویا نادری', level: 'L3', customerLevel: 'L2', documents: [{ kind: 'NATIONAL_ID_CARD', contentType: 'image/jpeg', sizeBytes: 1000 }, { kind: 'SELFIE_VIDEO', contentType: 'video/mp4', sizeBytes: 2000 }] }),
+        ],
+        kpis: { pending: 3, oldestPendingAt: new Date(Date.now() - 8.5 * 3_600_000).toISOString(), approvedTodayAuto: 19, approvedTodayManual: 3, rejectedToday: 3, topRejectReasonToday: 'نام حساب مغایر', avgReviewSeconds: 1080 },
+        tiers: {
+          L1: { maxOrderMg: '10000', dailyBuyToman: '200000000', dailyWithdrawalToman: null },
+          L2: { maxOrderMg: '50000', dailyBuyToman: '2000000000', dailyWithdrawalToman: '500000000' },
+          L3: { maxOrderMg: '200000', dailyBuyToman: '10000000000', dailyWithdrawalToman: '2000000000' },
+        },
+      },
+      [`/v1/staff/kyc/${rid(1)}`]: { id: rid(1), birthDate: '1374/04/12' },
+      [`/v1/staff/kyc/${rid(2)}`]: { id: rid(2), birthDate: '1370/01/01' },
+      [`/v1/staff/kyc/${rid(1)}/approve`]: { request: { id: rid(1), state: 'APPROVED' } },
+      [`/v1/staff/kyc/${rid(2)}/request-correction`]: { request: { id: rid(2), state: 'CORRECTION_REQUESTED' } },
+      [`/v1/staff/kyc/${rid(2)}/reject`]: { request: { id: rid(2), state: 'REJECTED' } },
+    });
+    render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/kyc'] }))} />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'احراز هویت' })).toBeTruthy();
+    expect(await screen.findByText('قدیمی‌ترین ۸ ساعت پیش')).toBeTruthy();
+    expect(screen.getByText('۱۹ خودکار · ۳ دستی')).toBeTruthy();
+    expect(screen.getByText('بیشتر: نام حساب مغایر')).toBeTruthy();
+    expect(screen.getByText('۱۸')).toBeTruthy();
+    expect(screen.getByText('۳ درخواست · قدیمی‌ترین ۸ ساعت')).toBeTruthy();
+    // the chip says what sent each request to a person
+    expect(screen.getByText('حساب بانکی ثبت شد')).toBeTruthy();
+    expect(screen.getByText('موبایل مغایر')).toBeTruthy();
+    expect(screen.getByText('کارت ملی و ویدیو سلفی')).toBeTruthy();
+    // tier caps from the setting; level 1 may not withdraw
+    const tiers = within(screen.getByRole('table'));
+    expect(tiers.getByText('۲۰۰ میلیون')).toBeTruthy();
+    expect(tiers.getByText('۱۰٬۰۰۰ میلیون')).toBeTruthy();
+    expect(tiers.getAllByText('—')).toHaveLength(1);
+
+    // first request is open: masked identifiers, the birth date read on its own, three checks
+    expect(screen.getByRole('heading', { level: 2, name: 'نرگس جعفری · درخواست سطح ۲' })).toBeTruthy();
+    expect(screen.getByText('۰۰۲•••••۱۸')).toBeTruthy();
+    expect(screen.getByText('۰۹۳۸ ••• ۵۵۱۲')).toBeTruthy();
+    expect(screen.getByText('IR•• •••• ۳۳۱۹')).toBeTruthy();
+    expect(await screen.findByText('۱۲ تیر ۱۳۷۴')).toBeTruthy();
+    expect(screen.getByText('حساب بانکی به نام خود مشتری است')).toBeTruthy();
+
+    const posts = () =>
+      (fetch as unknown as { mock: { calls: Array<[string, RequestInit | undefined]> } }).mock.calls.filter(([, init]) => init?.method === 'POST').map(([u, init]) => ({ path: new URL(u).pathname, init: init! }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'تأیید سطح ۲' }));
+    const approve = await screen.findByRole('alertdialog');
+    fireEvent.click(within(approve).getByRole('button', { name: 'تأیید سطح ۲' }));
+    await waitFor(() => expect(posts().some((p) => p.path === `/v1/staff/kyc/${rid(1)}/approve`)).toBe(true));
+    expect(await screen.findByText('احراز تأیید شد')).toBeTruthy();
+
+    // the mismatch: which inquiry failed, and a reason is required to send it back
+    fireEvent.click(screen.getByRole('button', { name: /کامران یوسفی/ }));
+    expect(await screen.findByText('موبایل به نام این کد ملی نیست')).toBeTruthy();
+    expect(screen.getByText('هنوز حساب بانکی ثبت نشده')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'درخواست اصلاح' }));
+    const fix = await screen.findByRole('alertdialog');
+    const send = within(fix).getByRole('button', { name: 'درخواست اصلاح' }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    fireEvent.change(within(fix).getByLabelText('دلیل'), { target: { value: '  کارت ملی ناخوانا  ' } });
+    fireEvent.click(send);
+    await waitFor(() => {
+      const sent = posts().find((p) => p.path === `/v1/staff/kyc/${rid(2)}/request-correction`);
+      expect(JSON.parse(String(sent!.init.body))).toEqual({ reason: 'کارت ملی ناخوانا' });
+      expect(new Headers(sent!.init.headers).get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/);
+    });
+
+    expect(await screen.findByText('درخواست اصلاح فرستاده شد')).toBeTruthy();
+
+    // level 3: both documents can be opened
+    fireEvent.click(screen.getByRole('button', { name: /پویا نادری/ }));
+    expect(await screen.findByRole('button', { name: 'نمایش تصویر کارت ملی' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'نمایش ویدیوی سلفی' })).toBeTruthy();
   });
 
   it('pricing: per-instrument spreads with server preview, manual price, chart, sources, history and rules (AdminPricing)', async () => {

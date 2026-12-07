@@ -269,7 +269,8 @@ export function OrdersPage() {
   );
 }
 
-function Select({ width, label, value, onChange, children }: { width: number; label: string; value: string; onChange: (v: string) => void; children: ReactNode }) {
+/** The boards' 40px select with the chevron on the start side. */
+export function Select({ width, label, value, onChange, children }: { width: number; label: string; value: string; onChange: (v: string) => void; children: ReactNode }) {
   return (
     <span className="adm-oselect" style={{ inlineSize: width }}>
       <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
@@ -325,7 +326,8 @@ function OrderCards({ d, today }: { d: StaffOrderList; today: boolean }) {
   );
 }
 
-function OrderCard({ label, value, unit, hint }: { label: string; value: string; unit?: string; hint: string }) {
+/** A KPI card of the boards (label, 22/800 figure with unit, 12/18 hint). */
+export function OrderCard({ label, value, unit, hint }: { label: string; value: string; unit?: string; hint?: string }) {
   return (
     <div className="adm-ocard">
       <span className="adm-ocard__label">{label}</span>
@@ -333,7 +335,7 @@ function OrderCard({ label, value, unit, hint }: { label: string; value: string;
         <span className="adm-ocard__num">{value}</span>
         {unit ? <span className="adm-ocard__unit">{unit}</span> : null}
       </span>
-      <span className="adm-ocard__hint">{hint}</span>
+      {hint ? <span className="adm-ocard__hint">{hint}</span> : null}
     </div>
   );
 }
@@ -536,7 +538,7 @@ export function OrderDetailPage() {
   );
 }
 
-function Glance({ label, children }: { label: string; children: ReactNode }) {
+export function Glance({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="adm-glance__row">
       <dt>{label}</dt>

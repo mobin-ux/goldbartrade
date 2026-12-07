@@ -9,6 +9,8 @@ import { CustomerContextLoader } from './common/customer-context.js';
 import { PiiCipher } from './common/pii-cipher.js';
 import { BankInstrumentService } from './kyc-aml/application/bank-instrument.service.js';
 import { CustomerDirectoryService } from './kyc-aml/application/customer-directory.service.js';
+import { StaffCustomersView } from './kyc-aml/application/staff-customers.view.js';
+import { StaffKycView } from './kyc-aml/application/staff-kyc.view.js';
 import { CustomerWatchService } from './kyc-aml/application/customer-watch.service.js';
 import { KycService } from './kyc-aml/application/kyc.service.js';
 import { KycController } from './kyc-aml/http/kyc.controller.js';
@@ -16,6 +18,8 @@ import { StaffCustomersController, StaffKycController } from './kyc-aml/http/sta
 import { NotificationOutboxConsumer, NotificationService } from './notifications/notification.service.js';
 import { NotificationsController } from './notifications/notifications.controller.js';
 import { DepositService } from './payments/application/deposit.service.js';
+import { StaffDepositsView } from './payments/application/staff-deposits.view.js';
+import { StaffWithdrawalsView } from './payments/application/staff-withdrawals.view.js';
 import { StatementImportService } from './payments/application/statement-import.service.js';
 import { WithdrawalService } from './payments/application/withdrawal.service.js';
 import { CustomerPaymentsController } from './payments/http/customer-payments.controller.js';
@@ -43,8 +47,12 @@ import { WalletService } from './wallet/wallet.service.js';
     KycService,
     BankInstrumentService,
     CustomerDirectoryService,
+    StaffCustomersView,
+    StaffKycView,
     CustomerWatchService,
     DepositService,
+    StaffDepositsView,
+    StaffWithdrawalsView,
     StatementImportService,
     WithdrawalService,
     NotificationService,
