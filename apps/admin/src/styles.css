@@ -8,11 +8,25 @@
   box-sizing: border-box;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 html,
 body,
 #root {
+  min-block-size: 100vh;
   min-block-size: 100dvh;
   margin: 0;
+}
+
+/* iOS Safari draws form controls in its system font unless told otherwise. */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
 }
 
 body {
@@ -26,6 +40,7 @@ body {
 .admin {
   display: flex;
   flex-direction: column;
+  min-block-size: 100vh;
   min-block-size: 100dvh;
   background: var(--bg-page);
 }
