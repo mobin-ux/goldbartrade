@@ -1,21 +1,15 @@
 /*
- * Vazirmatn @font-face for Sharghi Gold.
+ * Fonts for Sharghi Gold (MASTER_BRIEF: self-hosted, never from a CDN).
  *
- * The font binary is NOT bundled yet. It will live at:
- *   design/fonts/Vazirmatn-Variable.woff2
- * (placeholder path — do not reference it until the file exists, otherwise the
- * browser logs a 404 for every page load.)
- *
- * Until then we only use `local()` lookups by *family name* (local() takes a
- * font name, not a file path) so machines that already have Vazirmatn installed
- * get it, and everyone else falls through to the system stack declared in
- * --font-sans (Tahoma, system-ui, sans-serif).
- *
- * When the file is added, append a url() source, e.g.:
- *   src: local("Vazirmatn"), local("Vazirmatn Variable"),
- *        url("./Vazirmatn-Variable.woff2") format("woff2-variations");
- * and copy/serve the file from the consuming app's public assets.
+ * The boards use Yekan Bakh, which is licensed and not in the repo yet (OPEN_QUESTIONS P0-4);
+ * it is used only where it is installed. Vazirmatn is the bundled fallback:
+ *  - "Vazirmatn" below picks up a locally installed copy first;
+ *  - "Vazirmatn Variable" (@fontsource-variable/vazirmatn, OFL-1.1) ships the woff2 files with
+ *    the app, so phones and any machine without the font render the same type.
+ * The order in --font-sans (design tokens) is Yekan Bakh, Vazirmatn, Vazirmatn Variable.
  */
+@import "@fontsource-variable/vazirmatn/wght.css";
+
 @font-face {
   font-family: "Vazirmatn";
   font-style: normal;
