@@ -1634,6 +1634,7 @@
   .sg-sheet {
     inline-size: 100%;
     max-inline-size: var(--screen-max);
+    max-block-size: 90vh;
     max-block-size: 90dvh;
     display: flex;
     flex-direction: column;

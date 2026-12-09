@@ -65,7 +65,7 @@ function build(): void {
   const lines: string[] = [
     '/* Generated from design/project/ds/sharghi-gold/tokens.json — do not edit */',
     ':root {',
-    '  --font-sans: "Yekan Bakh", "Vazirmatn", Tahoma, system-ui, sans-serif;',
+    '  --font-sans: "Yekan Bakh", "Vazirmatn", "Vazirmatn Variable", Tahoma, system-ui, sans-serif;',
   ];
 
   for (const token of tokens.color.tokens) {

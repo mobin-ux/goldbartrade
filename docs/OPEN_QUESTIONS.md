@@ -9,7 +9,7 @@ Record unanswered business or ops questions here. Until answered, implement the 
 | P0-1 | CI host | GitHub Actions |
 | P0-2 | Domestic npm registry mirror URL | Public npm for Phase 0; mirror is an ops follow-up |
 | P0-3 | Release-age cooldown for Nest 12.6.0 (~2 days old at scaffold) | Accepted 12.6.0 |
-| P0-4 | Yekan Bakh licence / font file | Vazirmatn fallback until `design/fonts/` has licensed Yekan Bakh |
+| P0-4 | Yekan Bakh licence / font file | Vazirmatn fallback until `design/fonts/` has licensed Yekan Bakh. Since 2026-12-10 Vazirmatn is bundled with both apps (`@fontsource-variable/vazirmatn`, OFL-1.1), so phones no longer fall back to a system font. |
 | P0-5 | Git remote hosting | Local git only until owner provides origin |
 | P0-6 | `@nestjs/observe` is 0.x | Keep official package; re-evaluate at 1.x |
 
