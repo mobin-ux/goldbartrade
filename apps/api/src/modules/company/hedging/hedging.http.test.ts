@@ -156,6 +156,19 @@ describe.skipIf(ctx === null)('Phase 4 slices 3–4: hedging on real PostgreSQL'
         ['P-0002', 'FREE', 12_495n],
       ]);
       expect(rows.every((r) => r.intake_journal_id !== null)).toBe(true);
+      // AdminTreasury names where H- gold came from
+      const listed = await t.request('GET', '/v1/staff/inventory/pieces?q=P-000', {
+        cookie: desk.cookie,
+      });
+      expect(
+        (listed.json['pieces'] as Array<{ code: string; sourceName: string | null }>).map((p) => [
+          p.code,
+          p.sourceName,
+        ]),
+      ).toEqual([
+        ['P-0002', 'زرگری امین'],
+        ['P-0001', 'زرگری امین'],
+      ]);
       expect((await cpRow(amin)).credit_used_irr).toBe(0n);
       const journals = await ctx!.db.selectFrom('ledger_journals').select('type').where('causation_type', '=', 'hedge_trade').where('causation_id', '=', t1.id).orderBy('human_number').execute();
       expect(journals.map((j) => j.type)).toEqual(['HEDGE_TRADE_OPEN', 'HEDGE_CASH_PAY', 'HEDGE_GOLD_RECEIVE']);
@@ -295,7 +308,30 @@ describe.skipIf(ctx === null)('Phase 4 slices 3–4: hedging on real PostgreSQL'
         [2, 'کارگاه آبشده نیکان', null, '0'],
         [3, 'زرگری امین', 'NOT_ACTIVE', '0'],
       ]);
-      const again = await post(desk.cookie, '/v1/staff/hedging/proposal', { instrument: 'GOLD_750', side: 'SELL', quantity: '20000', quotes: quotes().reverse() });
+      const avg = res.json['proposal'] as {
+        averageEffectivePriceToman: string | null;
+        lines: { effectivePriceToman: string }[];
+      };
+      expect(avg.averageEffectivePriceToman).toBe(avg.lines[0]!.effectivePriceToman);
+      const ov = await t.request('GET', '/v1/staff/hedging', { cookie: desk.cookie });
+      const book = (
+        ov.json['hedging'] as {
+          book: {
+            openLongMg: string;
+            openShortMg: string;
+            openExposureToman: string;
+            oldestOpenAt: string | null;
+          };
+        }
+      ).book;
+      expect(book.openLongMg).toMatch(/^[0-9]+$/);
+      expect(book.oldestOpenAt === null || !Number.isNaN(Date.parse(book.oldestOpenAt))).toBe(true);
+      const again = await post(desk.cookie, '/v1/staff/hedging/proposal', {
+        instrument: 'GOLD_750',
+        side: 'SELL',
+        quantity: '20000',
+        quotes: quotes().reverse(),
+      });
       expect(again.json['proposal']).toEqual(res.json['proposal']);
       expect((await post(finance.cookie, '/v1/staff/hedging/proposal', { instrument: 'GOLD_750', side: 'SELL', quantity: '20000', quotes: quotes() })).status).toBe(403);
     });

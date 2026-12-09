@@ -42,8 +42,8 @@ states. `design/` stays read-only.
 | 6 (Phase 6) | Delivery, DeliveryDone, PriceDetail, PriceCoin, PriceAlert, Security, Passcode, Settings, Support | new routes | Need Phase 6 backend (delivery, alerts, passcode, support); built with that phase. |
 | A ✅ | (admin shell), AdminPricing, AdminApprovals | admin `/pricing`, `/approvals` + shell | Shell on every admin page. Manual price, per-instrument spreads, rules, history. Probe diffs empty apart from UI-20…UI-26. |
 | B ✅ | AdminDashboard, AdminDesk, AdminDeskReject, AdminOrders, AdminOrderDetail, AdminMarket | admin `/`, `/desk`, `/orders`, `/orders/$id`, `/market` | Desk queue and detail, reject dialog, orders cards and filters, order detail with notes, market switches. Probe diffs empty apart from UI-27…UI-40. |
-| C | AdminDeposits, AdminWithdrawals, AdminCustomers, AdminCustomer, AdminKyc | admin money and customer pages | |
-| D | AdminTreasury, AdminHedge, AdminCounterparties, AdminReconcile, AdminFinance, AdminReports | admin back-office pages | |
+| C ✅ | AdminDeposits, AdminWithdrawals, AdminCustomers, AdminCustomer, AdminKyc | admin money and customer pages | Receipt review, payouts, customer file with notes, KYC queue. Probe diffs empty apart from UI-41…UI-53. |
+| D ✅ | AdminTreasury, AdminHedge, AdminCounterparties, AdminReconcile, AdminFinance, AdminReports | admin back-office pages | Vault, hedging, partners, day close, finance and reports. Probe diffs empty apart from UI-54…UI-73. |
 | E | AdminLogin, AdminSettings, AdminStaff, AdminAudit | sign-in and system pages | Settings, staff and audit need their own APIs. |
 | F (Phase 6) | AdminDelivery, AdminSupport, AdminBroadcast | new admin routes | Built with the Phase 6 backend. |
 
@@ -195,3 +195,26 @@ Each slice: typecheck, lint, tests, an empty probe diff per board, then a PR.
 - Checking: the fixture API serves the boards' deposits, withdrawals, customers, Sara's file and
   the KYC queue. Above the shell the probe diffs are empty apart from UI-41…UI-53, real dates in
   place of "امروز", and the panels being shorter where a check or document does not exist.
+
+## Admin slice D built
+
+- AdminTreasury: coverage, vault, liabilities and sell capacity cards, the count-difference alert,
+  pieces with filters, today's count (two people), delivery bars by size and the safe log with
+  two-person opening.
+- AdminHedge: open position and limits with meters, open book, the proposal card (quotes entered by
+  staff, ranked and split by the server, accepted with a reason) and recent hedge trades.
+- AdminCounterparties: filters, the list with credit-use meters, the picked partner's file (fill
+  rate, delay, assay difference, tolerance, receivables, credit, recent trades), edit terms, credit
+  limit and suspend / reactivate, each through a second approval where the API requires it.
+- AdminReconcile: head status and day picker, four source cards, open cases with their actions
+  (correct, match, carry, transfer, counterparty statement), past days with per-source results
+  (closed cases counted from the new `resolvedBySource`), statements with upload, and close day
+  once every source is reconciled.
+- AdminFinance: period picker and export, seven KPI cards, income sources with meters, the
+  journal, WAC, profit-to-gold and treasury policies (edited by `settings_staff`), segregation.
+- AdminReports: range picker, gold volume with day / week / month buckets, rejections by reason
+  and side, top customers this month, customer growth, and the ready files (download the current
+  one or make it now).
+- Checking: the fixture API serves the boards' treasury, hedging, partners, reconciliation,
+  finance and report figures. Above the shell the probe diffs are empty apart from UI-54…UI-73,
+  real dates in place of the boards' days, and the 15 px page scrollbar.

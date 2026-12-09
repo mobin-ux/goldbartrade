@@ -1,5 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ErrorCode, type HedgeProposal, type HedgeProposalAccept, type HedgeProposalRequest } from '@sharghi/contracts';
+import {
+  ErrorCode,
+  type HedgeProposal,
+  type HedgeProposalAccept,
+  type HedgeProposalRequest,
+} from '@sharghi/contracts';
+import { hedgeAveragePriceToman } from '@sharghi/money';
 import { uuidv7 } from 'uuidv7';
 import { ApiException, type RequestMeta } from '../../../../common/http.js';
 import type { Db } from '../../../../db/kysely.js';
@@ -42,6 +48,13 @@ function proposalJson(req: HedgeProposalRequest, backToBackAboveMg: bigint, p: P
     suggestedQty: p.suggestedQty.toString(),
     unfilledQty: p.unfilledQty.toString(),
     suggestedTotalIrr: p.suggestedTotalIrr.toString(),
+    averageEffectivePriceToman:
+      hedgeAveragePriceToman(
+        p.lines.map((l) => ({
+          priceTomanPerUnit: l.effectivePriceToman,
+          quantity: l.suggestedQty,
+        })),
+      )?.toString() ?? null,
   };
 }
 

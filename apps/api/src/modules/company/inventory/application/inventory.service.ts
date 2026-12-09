@@ -31,7 +31,7 @@ export interface HedgeIntakePiece {
   location: string;
 }
 
-export function pieceView(r: PieceRow): InventoryPieceView {
+export function pieceView(r: PieceRow, sourceName: string | null = null): InventoryPieceView {
   const s = (v: bigint | null) => (v === null ? null : v.toString());
   return {
     id: r.id,
@@ -47,6 +47,7 @@ export function pieceView(r: PieceRow): InventoryPieceView {
     sealNumber: r.seal_number,
     location: r.location,
     reservedForDeliveryId: r.reserved_for_delivery_id,
+    sourceName,
     backing: isBacking(r),
     version: r.version,
     createdAt: r.created_at.toISOString(),
@@ -87,8 +88,20 @@ export class InventoryService {
     const db = this.db;
     let base = db.selectFrom('inventory_pieces');
     if (q.filter === 'IN_TRANSIT') base = base.where('status', '=', 'IN_TRANSIT');
-    else if (q.filter !== 'ALL') base = base.where('kind', '=', q.filter).where('status', '<>', 'IN_TRANSIT');
+    else if (q.filter !== 'ALL')
+      base = base.where('kind', '=', q.filter).where('status', 'in', ['FREE', 'RESERVED_DELIVERY']);
+    else if (!q.status) base = base.where('status', 'not in', ['DELIVERED', 'CONVERTED']);
     if (q.status) base = base.where('status', '=', q.status);
+    if (q.q) {
+      const like = `%${q.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+      base = base.where((eb) =>
+        eb.or([
+          eb('code', 'ilike', like),
+          eb('assay_code', 'ilike', like),
+          eb('seal_number', 'ilike', like),
+        ]),
+      );
+    }
     const [rows, total, counts] = await Promise.all([
       base.selectAll().orderBy('created_at', 'desc').orderBy('code', 'desc').offset(q.offset).limit(q.limit).execute(),
       base.select(sql<string>`count(*)::text`.as('n')).executeTakeFirstOrThrow(),
@@ -103,8 +116,21 @@ export class InventoryService {
         ])
         .executeTakeFirstOrThrow(),
     ]);
+    const legIds = rows.map((r) => r.source_hedge_leg_id).filter((x): x is string => x !== null);
+    const sources = legIds.length
+      ? await db
+          .selectFrom('hedge_gold_legs as l')
+          .innerJoin('hedge_trades as h', 'h.id', 'l.hedge_trade_id')
+          .innerJoin('counterparties as c', 'c.id', 'h.counterparty_id')
+          .select(['l.id', 'c.name'])
+          .where('l.id', 'in', legIds)
+          .execute()
+      : [];
+    const sourceOf = new Map(sources.map((x) => [x.id, x.name]));
     return {
-      pieces: rows.map(pieceView),
+      pieces: rows.map((r) =>
+        pieceView(r, r.source_hedge_leg_id ? (sourceOf.get(r.source_hedge_leg_id) ?? null) : null),
+      ),
       total: Number(total.n),
       offset: q.offset,
       limit: q.limit,

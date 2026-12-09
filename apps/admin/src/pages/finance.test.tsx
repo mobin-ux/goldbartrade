@@ -89,24 +89,29 @@ describe('AdminFinance', () => {
     stubApi(routes());
     render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/finance'] }))} />);
     expect(await screen.findByText('درآمد اسپرد')).toBeTruthy();
-    expect(screen.getAllByText('۱٬۹۲۰٬۰۰۰٬۰۰۰ تومان').length).toBeGreaterThan(0);
+    expect(screen.getByText('۱٬۹۲۰ میلیون · ۵۲٪')).toBeTruthy();
+    expect(screen.getByText('۱٬۹۲۰')).toBeTruthy();
+    expect(screen.getAllByText('میلیون تومان').length).toBe(4);
+    expect(screen.getByText('۵۲ میلیون · ۱٫۴٪')).toBeTruthy();
     expect(screen.getByText('ذخیره مالیات: در انتظار نرخ مالیات')).toBeTruthy();
-    expect(screen.getByText('۹۰٫۰۶۰ گرم')).toBeTruthy();
-    expect(screen.getByText('شروع دوره: ۱۱۷٫۰۰۵ گرم')).toBeTruthy();
+    expect(screen.getByText('۹۰٫۰۶۰')).toBeTruthy();
+    expect(screen.getByText(/^شروع .+: ۱۱۷٫۰۰۵ گرم$/)).toBeTruthy();
     expect(screen.getByText('۱ معامله پوشش بدون قیمت مرجع')).toBeTruthy();
     expect(screen.getByText('۲۴٬۰۴۳٬۶۲۳ تومان')).toBeTruthy();
     expect(screen.getByText('۱ آورده سهامداران بدون قیمت منتشرشده (با بهای صفر)')).toBeTruthy();
     // journals: labelled, staff named, reversals marked, metal-only amounts in grams
-    expect(await screen.findByText('فروش مشتری')).toBeTruthy();
+    expect(await screen.findByText('فروش مشتری · ۸ گرم')).toBeTruthy();
     expect(screen.getByText('نیما احمدی')).toBeTruthy();
     expect(screen.getByText('برگشت: معامله پوشش')).toBeTruthy();
     expect(screen.getByText('۱۵٫۰۰۰ گرم')).toBeTruthy();
     // profit-to-gold waits for a tax rate
     const create = await screen.findByRole('button', { name: 'ساخت پیشنهاد خرید' });
-    expect(create.hasAttribute('disabled') || create.getAttribute('data-disabled') === 'true').toBe(true);
-    expect(screen.getByText('۵۰٫۰۰٪ نتیجه خالص پس از ذخیره مالیات')).toBeTruthy();
+    expect(create.hasAttribute('disabled') || create.getAttribute('data-disabled') === 'true').toBe(
+      true,
+    );
+    expect(screen.getByText('۵۰٪ نتیجه خالص پس از ذخیره مالیات')).toBeTruthy();
     // policies: a general manager may edit
-    expect(screen.getByText('۱۵۰٫۰۰۰ ± ۲۰٫۰۰۰ گرم')).toBeTruthy();
+    expect(screen.getByText('۱۵۰٫۰۰۰ ± ۲۰ گرم')).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'ویرایش' })).toBeTruthy();
     expect(await screen.findByText('خرید طلای شرکت از حساب وجوه مشتریان مسدود است.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'خروجی برای حسابدار' })).toBeTruthy();

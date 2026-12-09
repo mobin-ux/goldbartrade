@@ -166,6 +166,12 @@ export class HedgeService {
         maxOpenHours: policy.maxOpenHours,
       },
       openTrades: open.n,
+      book: {
+        openLongMg: book.openLongMg.toString(),
+        openShortMg: book.openShortMg.toString(),
+        openExposureToman: book.openExposureToman.toString(),
+        oldestOpenAt: book.oldestOpenAt ? book.oldestOpenAt.toISOString() : null,
+      },
       breached: evaled.breached,
       breachReasons: evaled.reasons,
       now: new Date().toISOString(),
@@ -178,7 +184,7 @@ export class HedgeService {
   }
 
   /** Open hedge book for limit checks: long/short metal (gold mg) and notional Toman + oldest age. */
-  private async openHedgeBook(db: Db): Promise<{ openLongMg: bigint; openShortMg: bigint; openExposureToman: bigint; maxOpenAgeHours: number }> {
+  private async openHedgeBook(db: Db): Promise<{ openLongMg: bigint; openShortMg: bigint; openExposureToman: bigint; maxOpenAgeHours: number; oldestOpenAt: Date | null }> {
     const rows = await db
       .selectFrom('hedge_trades')
       .select(['side', 'quantity', 'total_irr', 'unit', 'created_at'])
@@ -188,6 +194,7 @@ export class HedgeService {
     let openShortMg = 0n;
     let openExposureToman = 0n;
     let maxAgeMs = 0;
+    let oldestOpenAt: Date | null = null;
     const now = Date.now();
     for (const r of rows) {
       if (r.unit === 'XAU750_MG') {
@@ -196,8 +203,9 @@ export class HedgeService {
       }
       openExposureToman += r.total_irr / 10n;
       maxAgeMs = Math.max(maxAgeMs, now - r.created_at.getTime());
+      if (!oldestOpenAt || r.created_at < oldestOpenAt) oldestOpenAt = r.created_at;
     }
-    return { openLongMg, openShortMg, openExposureToman, maxOpenAgeHours: Math.ceil(maxAgeMs / 3_600_000) };
+    return { openLongMg, openShortMg, openExposureToman, maxOpenAgeHours: Math.ceil(maxAgeMs / 3_600_000), oldestOpenAt };
   }
 
   private async exposureUnit(db: Db, instrument: InstrumentCode) {

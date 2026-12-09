@@ -100,18 +100,25 @@ export class ReconciliationRunService {
   // -------------------------------------------------------------------------
 
   async list(from: string | undefined, to: string | undefined): Promise<BusinessDayView[]> {
-    const { rows } = await sql<DayRow & { live_kinds: ReconciliationCaseKind[] | null }>`
+    const { rows } = await sql<
+      DayRow & {
+        live_kinds: ReconciliationCaseKind[] | null;
+        resolved_kinds: ReconciliationCaseKind[] | null;
+      }
+    >`
       SELECT d.business_date::text AS business_date, d.cutoff_from, d.cutoff_to, d.state, d.version, d.reconciled_at,
              d.close_approval_request_id, d.closed_by, d.closed_at,
              (SELECT s.display_name FROM staff_users s WHERE s.id = d.closed_by) AS closed_by_name,
              (SELECT array_agg(c.kind) FROM reconciliation_cases c
-               WHERE c.business_date = d.business_date AND c.state IN ('OPEN', 'CARRIED_FORWARD')) AS live_kinds
+               WHERE c.business_date = d.business_date AND c.state IN ('OPEN', 'CARRIED_FORWARD')) AS live_kinds,
+             (SELECT array_agg(c.kind) FROM reconciliation_cases c
+               WHERE c.business_date = d.business_date AND c.state = 'RESOLVED') AS resolved_kinds
         FROM business_days d
        WHERE d.business_date >= COALESCE(${from ?? null}::date, (now() AT TIME ZONE 'Asia/Tehran')::date - ${CATCH_UP_DAYS}::int)
          AND d.business_date <= COALESCE(${to ?? null}::date, (now() AT TIME ZONE 'Asia/Tehran')::date)
        ORDER BY d.business_date DESC
        LIMIT 400`.execute(this.db);
-    return rows.map((r) => dayView(r, r.live_kinds ?? []));
+    return rows.map((r) => dayView(r, r.live_kinds ?? [], r.resolved_kinds ?? []));
   }
 
   async detail(date: string, trx?: Db): Promise<BusinessDayDetail | null> {
@@ -139,7 +146,11 @@ export class ReconciliationRunService {
     const cf = BigInt(s?.cf ?? '0');
     const liabilities = BigInt(s?.liabilities ?? '0');
     return {
-      day: dayView(day, live),
+      day: dayView(
+        day,
+        live,
+        cases.rows.filter((c) => c.state === 'RESOLVED').map((c) => c.kind),
+      ),
       snapshot:
         !s || s.n === '0'
           ? null
@@ -669,9 +680,15 @@ export function caseView(c: CaseRow): ReconciliationCaseView {
   };
 }
 
-function dayView(d: DayRow, liveKinds: readonly ReconciliationCaseKind[]): BusinessDayView {
+function dayView(
+  d: DayRow,
+  liveKinds: readonly ReconciliationCaseKind[],
+  resolvedKinds: readonly ReconciliationCaseKind[],
+): BusinessDayView {
   const openBySource = { bank: 0, vault: 0, counterparties: 0, ledger: 0 };
   for (const k of liveKinds) openBySource[reconciliationSourceOf(k)] += 1;
+  const resolvedBySource = { bank: 0, vault: 0, counterparties: 0, ledger: 0 };
+  for (const k of resolvedKinds) resolvedBySource[reconciliationSourceOf(k)] += 1;
   return {
     businessDate: d.business_date,
     cutoffFrom: d.cutoff_from.toISOString(),
@@ -684,5 +701,6 @@ function dayView(d: DayRow, liveKinds: readonly ReconciliationCaseKind[]): Busin
     closedByName: d.closed_by_name,
     closedAt: d.closed_at?.toISOString() ?? null,
     openBySource,
+    resolvedBySource,
   };
 }
