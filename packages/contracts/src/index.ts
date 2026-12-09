@@ -1501,6 +1501,8 @@ export const inventoryPieceViewSchema = z.object({
   sealNumber: z.string().nullable(),
   location: z.string(),
   reservedForDeliveryId: uuidSchema.nullable(),
+  /** H- pieces: the counterparty of the hedge trade the gold comes from. */
+  sourceName: z.string().nullable(),
   /** Counts toward physical T (P4-1): assayed / sealed and FREE or RESERVED_DELIVERY. */
   backing: z.boolean(),
   version: z.number().int(),
@@ -1511,6 +1513,8 @@ export type InventoryPieceView = z.infer<typeof inventoryPieceViewSchema>;
 export const inventoryPieceListQuerySchema = z.object({
   filter: z.enum(PIECE_FILTERS).default('ALL'),
   status: z.enum(PIECE_STATUSES).optional(),
+  /** Piece code or assay / seal mark (AdminTreasury search). */
+  q: z.string().trim().max(32).optional(),
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
@@ -1661,6 +1665,8 @@ const treasuryUnitSchema = z.object({
 export const treasuryViewSchema = z.object({
   gold: treasuryUnitSchema,
   coins: treasuryUnitSchema,
+  /** Customers holding any gold (available or reserved). */
+  goldHolders: z.number().int(),
   /** P4-4: an OPEN COUNT_DIFF turns auto-approval off until resolved or waived. */
   countDiffOpen: z.boolean(),
   openItems: z.array(reconciliationItemViewSchema),
@@ -1974,6 +1980,8 @@ export const hedgeProposalSchema = z.object({
   suggestedQty: integerStringSchema,
   unfilledQty: integerStringSchema,
   suggestedTotalIrr: integerStringSchema,
+  /** Effective price averaged over the suggested split (Toman per unit); null when nothing is suggested. */
+  averageEffectivePriceToman: integerStringSchema.nullable(),
 });
 export type HedgeProposal = z.infer<typeof hedgeProposalSchema>;
 
@@ -2019,6 +2027,14 @@ export const hedgingOverviewSchema = z.object({
     maxOpenHours: z.number().int(),
   }),
   openTrades: z.number().int(),
+  /** The open hedge book the P4-7 limits are checked against (OPEN and DISCREPANCY trades). */
+  book: z.object({
+    openLongMg: integerStringSchema,
+    openShortMg: integerStringSchema,
+    openExposureToman: integerStringSchema,
+    /** When the oldest open trade was made; null with nothing open. */
+    oldestOpenAt: z.string().nullable(),
+  }),
   /** P4-7: any band or hedge-book limit breach stops OMS auto-approval. */
   breached: z.boolean(),
   breachReasons: z.array(z.enum(EXPOSURE_BREACH_REASONS)),
@@ -2352,7 +2368,19 @@ export const businessDayViewSchema = z.object({
   closedByName: z.string().nullable(),
   closedAt: z.string().nullable(),
   /** Live cases per source (AdminReconcile past days). */
-  openBySource: z.object({ bank: z.number().int(), vault: z.number().int(), counterparties: z.number().int(), ledger: z.number().int() }),
+  openBySource: z.object({
+    bank: z.number().int(),
+    vault: z.number().int(),
+    counterparties: z.number().int(),
+    ledger: z.number().int(),
+  }),
+  /** Cases of the day already resolved, per source ("۱ مغایرت · بسته شد"). */
+  resolvedBySource: z.object({
+    bank: z.number().int(),
+    vault: z.number().int(),
+    counterparties: z.number().int(),
+    ledger: z.number().int(),
+  }),
 });
 export type BusinessDayView = z.infer<typeof businessDayViewSchema>;
 

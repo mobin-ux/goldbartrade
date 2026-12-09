@@ -25,7 +25,7 @@ function routes(overrides: Record<string, unknown> = {}) {
     '/v1/staff/reports/rejections': {
       rejections: {
         period,
-        ordersPlaced: 1200,
+        ordersPlaced: 1150,
         rows: [
           { reason: 'PRICE_MOVE', buy: 9, sell: 4 },
           { reason: 'CAPACITY_OR_LIQUIDITY', buy: 2, sell: 3 },
@@ -98,8 +98,9 @@ describe('AdminReports', () => {
       ['آذر', 0n],
     ]);
     expect(axisTop(0)).toBe(3);
-    expect(axisTop(310)).toBe(600);
-    expect(axisTop(450)).toBe(600);
+    expect(axisTop(310)).toBe(450);
+    expect(axisTop(450)).toBe(450);
+    expect(axisTop(451)).toBe(600);
   });
 
   it('shows the volume chart, rejections, top customers and growth', async () => {
@@ -111,7 +112,10 @@ describe('AdminReports', () => {
     expect(await screen.findByText('جابه‌جایی قیمت بیش از حد مجاز')).toBeTruthy();
     expect(screen.getByText('منقضی (پایان مهلت)')).toBeTruthy();
     expect(screen.queryByText('سایر')).toBeNull();
-    expect(screen.getByText('جمع · ۲٫۰۰٪ سفارش‌ها')).toBeTruthy();
+    expect(screen.getByText('جمع · ۲٫۱٪ سفارش‌ها')).toBeTruthy();
+    // shares of all rejections, whole percent rounded half up (5 of 24 is 20.8, 3 of 24 is 12.5)
+    for (const share of ['۵۴٪', '۲۱٪', '۱۳٪', '۴٪', '۸٪', '۱۰۰٪'])
+      expect(screen.getByText(share)).toBeTruthy();
     // top customers link to their page; an unnamed one says so
     expect((await screen.findByRole('link', { name: 'رضا حسینی' })).getAttribute('href')).toBe(`/customers/${ID(1)}`);
     expect(screen.getByText('بدون نام')).toBeTruthy();

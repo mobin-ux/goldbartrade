@@ -10,11 +10,32 @@ import {
   type SegregationView,
   type TreasuryTransferView,
 } from '@sharghi/contracts';
-import { formatGramsFromMg, formatTehranJalali, formatTomanFromRial, normaliseDigits, t, tDynamic, toPersianDigits } from '@sharghi/i18n';
-import { Alert, Button, SummaryRow, TextField, type StatusTone } from '@sharghi/ui';
+import {
+  fillMessage,
+  formatDayLabel,
+  formatGramsGrouped,
+  formatTehranJalali,
+  formatTomanFromRial,
+  normaliseDigits,
+  t,
+  tDynamic,
+  toPersianDigits,
+} from '@sharghi/i18n';
+import { Alert, Dialog } from '@sharghi/ui';
 import { useState, type ReactNode } from 'react';
 import { useStaffAction, useStaffQuery } from '../api.js';
-import { AdminPage, Badge, ConfirmAction, LoadError, TableSkeleton } from './common.js';
+import * as I from '../icons.js';
+import {
+  AdmCard,
+  AdmPageHead,
+  Flash,
+  LoadError,
+  StatusDot,
+  TableSkeleton,
+  useFlash,
+  type StatusDotTone,
+} from './common.js';
+import { Glance } from './orders.js';
 
 /** Every reconciliation query sits under this prefix, so any action refreshes the whole screen. */
 const KEY = ['staff-reconcile'] as const;
@@ -24,143 +45,305 @@ type Unit = 'IRR' | 'XAU750_MG' | 'EMAMI_PC';
 // Formatting
 // ---------------------------------------------------------------------------
 
+const dayDate = (date: string): Date => new Date(`${date}T12:00:00+03:30`);
 /** A business date (`YYYY-MM-DD`, Asia/Tehran) as a Jalali day, e.g. ۲۳ آبان ۱۴۰۵. */
-export const jalaliDay = (date: string): string => formatTehranJalali(new Date(`${date}T12:00:00+03:30`), 'd MMMM yyyy');
+export const jalaliDay = (date: string): string => formatTehranJalali(dayDate(date), 'd MMMM yyyy');
+/** The boards write the day without its year: ۲۳ آبان. */
+const shortDay = (date: string): string => formatTehranJalali(dayDate(date), 'd MMMM');
 const hm = (iso: string): string => formatTehranJalali(new Date(iso), 'HH:mm');
 const stamp = (iso: string): string => formatTehranJalali(new Date(iso), 'yyyy/MM/dd HH:mm');
+const count = (n: number | string): string => toPersianDigits(n.toString());
 
 /** Today's business date in Tehran, and a date `n` days away (both `YYYY-MM-DD`). */
-const tehranToday = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran' }).format(new Date());
-const addDays = (date: string, n: number): string => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const tehranToday = (): string =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran' }).format(new Date());
+const addDays = (date: string, n: number): string =>
+  new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 /** A signed figure in its unit: Toman from Rial, grams from mg, or whole coins. */
 export function quantity(unit: Unit, value: string): string {
   const v = BigInt(value);
   const sign = v < 0n ? '−' : '';
   const abs = v < 0n ? -v : v;
-  const body = unit === 'IRR' ? formatTomanFromRial(abs) : unit === 'XAU750_MG' ? formatGramsFromMg(abs) : toPersianDigits(abs.toString());
+  const body =
+    unit === 'IRR'
+      ? formatTomanFromRial(abs)
+      : unit === 'XAU750_MG'
+        ? formatGramsGrouped(abs)
+        : toPersianDigits(abs.toString());
   return `${sign}${body} ${tDynamic(`admin.reconcile.unit.${unit}`)}`;
 }
 
-const OK_TONE: StatusTone = 'success';
-const BAD_TONE: StatusTone = 'danger';
+const digits = (v: string): string => normaliseDigits(v).replace(/[^0-9-]/g, '');
 
 // ---------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------
 
 export function ReconcilePage() {
-  const days = useStaffQuery<{ days: BusinessDayView[] }>([...KEY, 'days'], '/v1/staff/reconciliation/days');
+  const days = useStaffQuery<{ days: BusinessDayView[] }>(
+    [...KEY, 'days'],
+    '/v1/staff/reconciliation/days',
+  );
   const [picked, setPicked] = useState<string | null>(null);
+  const head = (extra?: ReactNode, actions?: ReactNode) => (
+    <AdmPageHead title={t('admin.reconcile')} subtitle={t('admin.reconcile.intro')} extra={extra}>
+      {actions}
+    </AdmPageHead>
+  );
   if (days.isPending) {
     return (
-      <AdminPage title={t('admin.reconcile')}>
+      <>
+        {head()}
         <TableSkeleton />
-      </AdminPage>
+      </>
     );
   }
   if (days.isError) {
     return (
-      <AdminPage title={t('admin.reconcile')}>
+      <>
+        {head()}
         <LoadError />
-      </AdminPage>
+      </>
     );
   }
   const list = days.data.days;
   if (list.length === 0) {
     return (
-      <AdminPage title={t('admin.reconcile')}>
-        <p className="sg-t-body admin__muted">{t('admin.reconcile.intro')}</p>
+      <>
+        {head()}
         <Alert tone="info" title={t('admin.reconcile.empty')} />
-      </AdminPage>
+      </>
     );
   }
-  const date = picked !== null && list.some((d) => d.businessDate === picked) ? picked : list[0]!.businessDate;
-  return <DayScreen key={date} date={date} days={list} onPick={setPicked} />;
+  const date =
+    picked !== null && list.some((d) => d.businessDate === picked) ? picked : list[0]!.businessDate;
+  return <DayScreen key={date} date={date} days={list} onPick={setPicked} head={head} />;
 }
 
-function DayScreen({ date, days, onPick }: { date: string; days: BusinessDayView[]; onPick: (d: string) => void }) {
-  const detail = useStaffQuery<BusinessDayDetail>([...KEY, 'day', date], `/v1/staff/reconciliation/days/${date}`);
-  const positions = useStaffQuery<{ counterparties: CounterpartyPositionView[] }>([...KEY, 'counterparties', date], `/v1/staff/reconciliation/days/${date}/counterparties`);
+function DayScreen({
+  date,
+  days,
+  onPick,
+  head,
+}: {
+  date: string;
+  days: BusinessDayView[];
+  onPick: (d: string) => void;
+  head: (extra?: ReactNode, actions?: ReactNode) => ReactNode;
+}) {
+  const detail = useStaffQuery<BusinessDayDetail>(
+    [...KEY, 'day', date],
+    `/v1/staff/reconciliation/days/${date}`,
+  );
+  const positions = useStaffQuery<{ counterparties: CounterpartyPositionView[] }>(
+    [...KEY, 'counterparties', date],
+    `/v1/staff/reconciliation/days/${date}/counterparties`,
+  );
+  const flash = useFlash();
   const yesterday = addDays(tehranToday(), -1);
 
   const picker = (
-    <select className="admin__select reconcile__day" aria-label={t('admin.reconcile.day')} value={date} onChange={(e) => onPick(e.target.value)}>
-      {days.map((d) => (
-        <option key={d.businessDate} value={d.businessDate}>
-          {jalaliDay(d.businessDate)}
-          {d.businessDate === yesterday ? ` (${t('admin.reconcile.yesterday')})` : ''}
-        </option>
-      ))}
-    </select>
+    <div className="adm-inp adm-rec__day">
+      <select
+        aria-label={t('admin.reconcile.day')}
+        value={date}
+        onChange={(e) => onPick(e.target.value)}
+      >
+        {days.map((d) => (
+          <option key={d.businessDate} value={d.businessDate}>
+            {jalaliDay(d.businessDate)}
+            {d.businessDate === yesterday ? ` (${t('admin.reconcile.yesterday')})` : ''}
+          </option>
+        ))}
+      </select>
+    </div>
   );
 
-  if (detail.isPending) {
+  if (detail.isPending || detail.isError) {
     return (
-      <AdminPage title={t('admin.reconcile')} actions={picker}>
-        <TableSkeleton />
-      </AdminPage>
-    );
-  }
-  if (detail.isError) {
-    return (
-      <AdminPage title={t('admin.reconcile')} actions={picker}>
-        <LoadError />
-      </AdminPage>
+      <>
+        {head(undefined, picker)}
+        {detail.isPending ? <TableSkeleton /> : <LoadError />}
+      </>
     );
   }
   const d = detail.data;
   const cards = sourceCards(d);
   const reconciled = cards.filter((c) => c.ok).length;
+  const status = (
+    <StatusDot tone={reconciled === cards.length ? 'success' : 'warning'}>
+      {fillMessage(t('admin.reconcile.headStatus'), { day: shortDay(date), n: count(reconciled) })}
+    </StatusDot>
+  );
   return (
-    <AdminPage title={t('admin.reconcile')} actions={<HeadActions date={date} detail={d} picker={picker} />}>
-      <div className="admin__stack">
-        <span className={`sg-t-caption reconcile__status reconcile__status--${reconciled === cards.length ? 'ok' : 'warn'}`}>
-          {jalaliDay(date)} · {toPersianDigits(reconciled)} {t('admin.reconcile.reconciledOf')} · {tDynamic(`admin.reconcile.state.${d.day.state}`)}
-        </span>
-        <p className="sg-t-body admin__muted">{t('admin.reconcile.intro')}</p>
-      </div>
-      <div className="admin__grid reconcile__cards">
+    <>
+      {head(status, <HeadActions date={date} detail={d} picker={picker} onFlash={flash.show} />)}
+      <div className="adm-rec__cards">
         <BankCard detail={d} ok={cards[0]!.ok} />
         <VaultCard detail={d} unit="XAU750_MG" ok={cards[1]!.ok} />
         <VaultCard detail={d} unit="EMAMI_PC" ok={cards[2]!.ok} />
-        <CounterpartyCard date={date} ok={cards[3]!.ok} positions={positions.data?.counterparties} loading={positions.isPending} />
+        <CounterpartyCard
+          ok={cards[3]!.ok}
+          positions={positions.data?.counterparties}
+          loading={positions.isPending}
+        />
       </div>
-      <OpenCases detail={d} />
-      <PastDays days={days} />
-      <StatementsPanel />
-    </AdminPage>
+      <div className="adm-rec__grid">
+        <div className="adm-rec__stack">
+          <OpenCases
+            detail={d}
+            date={date}
+            positions={positions.data?.counterparties ?? []}
+            onFlash={flash.show}
+          />
+          <PastDays days={days.filter((x) => x.businessDate < date)} onPick={onPick} />
+        </div>
+        <StatementsCard onFlash={flash.show} />
+      </div>
+      <Flash message={flash.message} />
+    </>
   );
 }
 
-function HeadActions({ date, detail, picker }: { date: string; detail: BusinessDayDetail; picker: ReactNode }) {
-  const action = useStaffAction(KEY);
-  const [sent, setSent] = useState(false);
+function HeadActions({
+  date,
+  detail,
+  picker,
+  onFlash,
+}: {
+  date: string;
+  detail: BusinessDayDetail;
+  picker: ReactNode;
+  onFlash: (m: string) => void;
+}) {
+  const close = useStaffAction(KEY);
+  const [confirming, setConfirming] = useState(false);
   const closable = detail.day.state === 'RECONCILED';
+  const blocked = !closable && detail.day.state === 'OPEN';
   return (
-    <div className="admin__actions reconcile__head-actions">
+    <>
       {picker}
-      {detail.day.state !== 'CLOSED' ? (
-        <Button size="sm" variant="secondary" loading={action.busy} isDisabled={action.busy} onPress={() => void action.run(`/v1/staff/reconciliation/days/${date}/run`)}>
-          {t('admin.reconcile.run')}
-        </Button>
+      <button
+        type="button"
+        className="adm-btn adm-btn--primary"
+        disabled={!closable}
+        title={blocked ? t('admin.reconcile.closeDayBlocked') : undefined}
+        onClick={() => setConfirming(true)}
+      >
+        <I.LockIcon size={18} />
+        {t('admin.reconcile.closeDay')}
+      </button>
+      {blocked ? <span className="sg-sr-only">{t('admin.reconcile.closeDayBlocked')}</span> : null}
+      {confirming ? (
+        <ActionDialog
+          title={`${t('admin.reconcile.closeDay')} · ${jalaliDay(date)}`}
+          text={t('admin.reconcile.closeDayHint')}
+          confirm={t('admin.reconcile.closeDay')}
+          busy={close.busy}
+          error={close.error}
+          onClose={() => setConfirming(false)}
+          onConfirm={async () => {
+            if ((await close.run(`/v1/staff/reconciliation/days/${date}/close`)) === null)
+              return false;
+            onFlash(t('admin.reconcile.sentForApproval'));
+            return true;
+          }}
+        />
       ) : null}
-      <ConfirmAction
-        label={t('admin.reconcile.closeDay')}
-        title={`${t('admin.reconcile.closeDay')} · ${jalaliDay(date)}`}
-        description={t('admin.reconcile.closeDayHint')}
-        isDisabled={!closable}
-        busy={action.busy}
-        extra={action.error ? <Alert tone="danger" title={action.error} /> : undefined}
-        onConfirm={async () => {
-          const ok = (await action.run(`/v1/staff/reconciliation/days/${date}/close`)) !== null;
-          setSent(ok);
-          return ok;
-        }}
+    </>
+  );
+}
+
+/** One dialog shape for every reconciliation action: optional text, fields, confirm. */
+function ActionDialog({
+  title,
+  text,
+  confirm,
+  busy,
+  error,
+  canConfirm = true,
+  danger = false,
+  children,
+  onClose,
+  onConfirm,
+}: {
+  title: string;
+  text?: string;
+  confirm: string;
+  busy: boolean;
+  error: string | null;
+  canConfirm?: boolean;
+  danger?: boolean;
+  children?: ReactNode;
+  onClose: () => void;
+  onConfirm: () => Promise<boolean>;
+}) {
+  return (
+    <Dialog
+      isOpen
+      onOpenChange={(o) => (o ? undefined : onClose())}
+      role="alertdialog"
+      className="adm-dlg"
+      title={title}
+      footer={
+        <>
+          <button type="button" className="adm-btn adm-btn--secondary" onClick={onClose}>
+            {t('common.cancel')}
+          </button>
+          <button
+            type="button"
+            className={`adm-btn ${danger ? 'adm-btn--danger' : 'adm-btn--primary'}`}
+            disabled={busy || !canConfirm}
+            onClick={() => void onConfirm().then((ok) => ok && onClose())}
+          >
+            {confirm}
+          </button>
+        </>
+      }
+    >
+      <div className="adm-dlg__body">
+        {text ? <p className="adm-dlg__text">{text}</p> : null}
+        {children}
+        {error ? <Alert tone="danger" title={error} /> : null}
+      </div>
+    </Dialog>
+  );
+}
+
+function Field({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+  return (
+    <div className="adm-field">
+      <label htmlFor={id} className="adm-field__label">
+        {label}
+      </label>
+      <div className="adm-inp">{children}</div>
+    </div>
+  );
+}
+
+function NoteField({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div className="adm-field">
+      <label htmlFor={id} className="adm-field__label">
+        {t('admin.reconcile.note')}
+      </label>
+      <textarea
+        id={id}
+        className="adm-textarea"
+        rows={2}
+        maxLength={500}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
       />
-      {!closable && detail.day.state === 'OPEN' ? <span className="sg-t-caption admin__muted">{t('admin.reconcile.closeDayBlocked')}</span> : null}
-      {sent ? <span className="sg-t-caption">{t('admin.reconcile.sentForApproval')}</span> : null}
-      {!sent && action.error ? <Alert tone="danger" title={action.error} /> : null}
     </div>
   );
 }
@@ -169,8 +352,10 @@ function HeadActions({ date, detail, picker }: { date: string; detail: BusinessD
 // Source cards
 // ---------------------------------------------------------------------------
 
-const liveOf = (d: BusinessDayDetail): ReconciliationCaseView[] => d.cases.filter((c) => c.state !== 'RESOLVED');
-const liveIn = (d: BusinessDayDetail, source: ReconciliationSource): number => liveOf(d).filter((c) => reconciliationSourceOf(c.kind) === source).length;
+const liveOf = (d: BusinessDayDetail): ReconciliationCaseView[] =>
+  d.cases.filter((c) => c.state !== 'RESOLVED');
+const liveIn = (d: BusinessDayDetail, source: ReconciliationSource): number =>
+  liveOf(d).filter((c) => reconciliationSourceOf(c.kind) === source).length;
 
 /** The design's four cards: bank, gold count, coin count, counterparties. */
 function sourceCards(d: BusinessDayDetail): Array<{ ok: boolean }> {
@@ -178,7 +363,9 @@ function sourceCards(d: BusinessDayDetail): Array<{ ok: boolean }> {
   const vaultOk = (unit: Unit): boolean => {
     const c = d.vault.count;
     if (!c) return !countMissing;
-    return unit === 'XAU750_MG' ? c.goldMgCounted === c.goldMgLedger : c.coinsCounted === c.coinsLedger;
+    return unit === 'XAU750_MG'
+      ? c.goldMgCounted === c.goldMgLedger
+      : c.coinsCounted === c.coinsLedger;
   };
   return [
     { ok: d.snapshot !== null && liveIn(d, 'bank') === 0 },
@@ -188,123 +375,157 @@ function sourceCards(d: BusinessDayDetail): Array<{ ok: boolean }> {
   ];
 }
 
-function SourceCard({ title, ok, status, children }: { title: string; ok: boolean; status?: string; children: ReactNode }) {
+function SourceCard({
+  id,
+  title,
+  tone,
+  status,
+  children,
+}: {
+  id: string;
+  title: string;
+  tone: StatusDotTone;
+  status: string;
+  children: ReactNode;
+}) {
   return (
-    <section className="admin__panel reconcile__card">
-      <div className="reconcile__card-head">
-        <h2 className="sg-t-body-strong">{title}</h2>
-        <Badge tone={ok ? OK_TONE : BAD_TONE}>{status ?? (ok ? t('admin.reconcile.matched') : t('admin.reconcile.mismatch'))}</Badge>
+    <AdmCard titleId={id} title={title} actions={<StatusDot tone={tone}>{status}</StatusDot>}>
+      <div className="adm-card__body adm-rec__body">
+        <dl className="adm-glance">{children}</dl>
       </div>
-      <div>{children}</div>
-    </section>
+    </AdmCard>
   );
 }
 
-function Difference({ unit, value }: { unit: Unit; value: bigint }) {
-  return <span className={value === 0n ? 'reconcile__ok' : 'reconcile__bad'}>{quantity(unit, value.toString())}</span>;
+const okStatus = (ok: boolean) => ({
+  tone: (ok ? 'success' : 'danger') as StatusDotTone,
+  status: ok ? t('admin.reconcile.matched') : t('admin.reconcile.mismatch'),
+});
+
+function Difference({ unit, value, suffix }: { unit: Unit; value: bigint; suffix?: string }) {
+  return (
+    <span className={value === 0n ? 'adm-rec__ok' : 'adm-rec__bad'}>
+      {quantity(unit, value.toString())}
+      {suffix ? ` · ${suffix}` : ''}
+    </span>
+  );
 }
 
 function BankCard({ detail, ok }: { detail: BusinessDayDetail; ok: boolean }) {
   const s = detail.snapshot;
   return (
-    <SourceCard title={t('admin.reconcile.card.bank')} ok={ok}>
+    <SourceCard id="rec-bank" title={t('admin.reconcile.card.bank')} {...okStatus(ok)}>
       {s ? (
         <>
-          <SummaryRow label={t('admin.reconcile.liabilities')} value={formatTomanFromRial(s.customerLiabilitiesIrr)} />
-          <SummaryRow label={t('admin.reconcile.customerFundsBank')} value={formatTomanFromRial(s.customerFundsBankIrr)} divider />
-          <SummaryRow label={t('admin.reconcile.difference')} value={<Difference unit="IRR" value={BigInt(s.segregationGapIrr)} />} divider />
+          <Glance label={t('admin.reconcile.liabilities')}>
+            {formatTomanFromRial(s.customerLiabilitiesIrr)}
+          </Glance>
+          <Glance label={t('admin.reconcile.customerFundsBank')}>
+            {formatTomanFromRial(s.customerFundsBankIrr)}
+          </Glance>
+          <Glance label={t('admin.reconcile.difference')}>
+            <Difference unit="IRR" value={BigInt(s.segregationGapIrr)} />
+          </Glance>
         </>
       ) : (
-        <span className="sg-t-body admin__muted">{t('admin.reconcile.noSnapshot')}</span>
+        <Glance label={t('admin.reconcile.liabilities')}>{t('admin.reconcile.noSnapshot')}</Glance>
       )}
     </SourceCard>
   );
 }
 
-function VaultCard({ detail, unit, ok }: { detail: BusinessDayDetail; unit: 'XAU750_MG' | 'EMAMI_PC'; ok: boolean }) {
+function VaultCard({
+  detail,
+  unit,
+  ok,
+}: {
+  detail: BusinessDayDetail;
+  unit: 'XAU750_MG' | 'EMAMI_PC';
+  ok: boolean;
+}) {
   const c = detail.vault.count;
   const gold = unit === 'XAU750_MG';
+  const id = gold ? 'rec-gold' : 'rec-coins';
   const title = gold ? t('admin.reconcile.card.gold') : t('admin.reconcile.card.coins');
-  const missing = liveOf(detail).some((x) => x.kind === 'VAULT_COUNT_MISSING');
   if (!c) {
+    const missing = liveOf(detail).some((x) => x.kind === 'VAULT_COUNT_MISSING');
     const ledger = gold ? detail.vault.goldLedgerMg : detail.vault.coinsLedger;
     return (
-      <SourceCard title={title} ok={ok} status={missing ? t('admin.reconcile.noCount') : t('admin.reconcile.notDue')}>
-        {ledger !== null ? <SummaryRow label={t('admin.reconcile.perLedger')} value={quantity(unit, ledger)} /> : null}
+      <SourceCard
+        id={id}
+        title={title}
+        tone={missing ? 'danger' : 'neutral'}
+        status={missing ? t('admin.reconcile.noCount') : t('admin.reconcile.notDue')}
+      >
+        {ledger !== null ? (
+          <Glance label={t('admin.reconcile.perLedger')}>{quantity(unit, ledger)}</Glance>
+        ) : null}
       </SourceCard>
     );
   }
   const ledger = gold ? c.goldMgLedger : c.coinsLedger;
   const counted = gold ? c.goldMgCounted : c.coinsCounted;
   return (
-    <SourceCard title={title} ok={ok}>
-      <SummaryRow label={t('admin.reconcile.perLedger')} value={quantity(unit, ledger)} />
-      <SummaryRow label={`${t('admin.reconcile.counted')} ${hm(c.completedAt)}`} value={quantity(unit, counted)} divider />
-      <SummaryRow label={t('admin.reconcile.difference')} value={<Difference unit={unit} value={BigInt(counted) - BigInt(ledger)} />} divider />
+    <SourceCard id={id} title={title} {...okStatus(ok)}>
+      <Glance label={t('admin.reconcile.perLedger')}>{quantity(unit, ledger)}</Glance>
+      <Glance label={`${t('admin.reconcile.counted')} ${hm(c.completedAt)}`}>
+        {quantity(unit, counted)}
+      </Glance>
+      <Glance label={t('admin.reconcile.difference')}>
+        <Difference unit={unit} value={BigInt(counted) - BigInt(ledger)} />
+      </Glance>
     </SourceCard>
   );
 }
 
-function CounterpartyCard({ date, ok, positions, loading }: { date: string; ok: boolean; positions: CounterpartyPositionView[] | undefined; loading: boolean }) {
+/** The counterparties card sums every partner's position per unit (gold first). */
+function CounterpartyCard({
+  ok,
+  positions,
+  loading,
+}: {
+  ok: boolean;
+  positions: CounterpartyPositionView[] | undefined;
+  loading: boolean;
+}) {
+  const units = (['XAU750_MG', 'EMAMI_PC', 'IRR'] as const).filter((u) =>
+    positions?.some((p) => p.unit === u),
+  );
   return (
-    <SourceCard title={t('admin.reconcile.card.counterparties')} ok={ok}>
-      {loading ? <TableSkeleton /> : null}
-      {positions && positions.length === 0 ? <span className="sg-t-body admin__muted">{t('admin.reconcile.noCounterparties')}</span> : null}
-      {positions?.map((p, i) => {
-        const derived = BigInt(p.derivedNet);
-        const side = derived >= 0n ? t('admin.reconcile.owedToUs') : t('admin.reconcile.weOwe');
+    <SourceCard id="rec-cp" title={t('admin.reconcile.card.counterparties')} {...okStatus(ok)}>
+      {loading ? <Glance label={t('admin.reconcile.perLedger')}>…</Glance> : null}
+      {positions && positions.length === 0 ? (
+        <Glance label={t('admin.reconcile.perLedger')}>
+          {t('admin.reconcile.noCounterparties')}
+        </Glance>
+      ) : null}
+      {units.map((u) => {
+        const rows = positions!.filter((p) => p.unit === u);
+        const derived = rows.reduce((s, p) => s + BigInt(p.derivedNet), 0n);
+        const allStated = rows.every((p) => p.statedNet !== null);
+        const stated = rows.reduce((s, p) => s + BigInt(p.statedNet ?? '0'), 0n);
+        const off = rows.filter((p) => p.differenceNet !== null && p.differenceNet !== '0');
+        const diff = rows.reduce((s, p) => s + BigInt(p.differenceNet ?? '0'), 0n);
+        const abs = derived < 0n ? -derived : derived;
         return (
-          <div key={`${p.counterpartyId}:${p.unit}`} className="admin__stack">
-            <SummaryRow label={`${p.counterpartyName} · ${t('admin.reconcile.perLedger')}`} value={`${quantity(p.unit, p.derivedNet)} ${side}`} divider={i > 0} />
-            <SummaryRow label={t('admin.reconcile.counterpartyStatement')} value={p.statedNet === null ? t('admin.reconcile.notStated') : quantity(p.unit, p.statedNet)} />
-            {p.differenceNet !== null ? <SummaryRow label={t('admin.reconcile.difference')} value={<Difference unit={p.unit} value={BigInt(p.differenceNet)} />} /> : null}
+          <div key={u} className="adm-rec__unit">
+            <Glance
+              label={t('admin.reconcile.perLedger')}
+            >{`${quantity(u, abs.toString())} ${derived >= 0n ? t('admin.reconcile.owedToUs') : t('admin.reconcile.weOwe')}`}</Glance>
+            <Glance label={t('admin.reconcile.counterpartyStatement')}>
+              {allStated ? quantity(u, stated.toString()) : t('admin.reconcile.notStated')}
+            </Glance>
+            <Glance label={t('admin.reconcile.difference')}>
+              <Difference
+                unit={u}
+                value={diff}
+                {...(off.length === 1 ? { suffix: off[0]!.counterpartyName } : {})}
+              />
+            </Glance>
           </div>
         );
       })}
-      {positions && positions.length > 0 ? <CounterpartyStatementForm date={date} positions={positions} /> : null}
     </SourceCard>
-  );
-}
-
-function CounterpartyStatementForm({ date, positions }: { date: string; positions: CounterpartyPositionView[] }) {
-  const action = useStaffAction(KEY);
-  const [choice, setChoice] = useState(0);
-  const [stated, setStated] = useState('');
-  const p = positions[Math.min(choice, positions.length - 1)]!;
-  const typed = normaliseDigits(stated).replace(/[^0-9-]/g, '');
-  // Rial balances are typed in Toman, as the screen shows them; metal in mg, coins as a count
-  const value = /^-?\d+$/.test(typed) && p.unit === 'IRR' ? (BigInt(typed) * 10n).toString() : typed;
-  return (
-    <ConfirmAction
-      label={t('admin.reconcile.enterStatement')}
-      title={t('admin.reconcile.enterStatement')}
-      description={`${p.counterpartyName} · ${jalaliDay(date)}`}
-      variant="secondary"
-      busy={action.busy}
-      extra={
-        <div className="admin__stack">
-          <select className="admin__select" aria-label={t('admin.reconcile.counterparty')} value={choice} onChange={(e) => setChoice(Number(e.target.value))}>
-            {positions.map((x, i) => (
-              <option key={`${x.counterpartyId}:${x.unit}`} value={i}>
-                {x.counterpartyName} · {tDynamic(`admin.reconcile.unit.${x.unit}`)}
-              </option>
-            ))}
-          </select>
-          <TextField
-            label={t('admin.reconcile.statedNet')}
-            value={stated}
-            onChange={setStated}
-            inputDir="ltr"
-            endAdornment={tDynamic(`admin.reconcile.inputUnit.${p.unit}`)}
-          />
-          {action.error ? <Alert tone="danger" title={action.error} /> : null}
-        </div>
-      }
-      onConfirm={async () =>
-        /^-?\d+$/.test(value) &&
-        (await action.run('/v1/staff/counterparty-statements', { counterpartyId: p.counterpartyId, businessDate: date, unit: p.unit, statedNet: value })) !== null
-      }
-    />
   );
 }
 
@@ -315,8 +536,10 @@ function CounterpartyStatementForm({ date, positions }: { date: string; position
 function caseTitle(c: ReconciliationCaseView): string {
   const s = c.subject;
   const base = tDynamic(`admin.reconcile.kind.${c.kind}`);
-  if (c.kind === 'BANK_UNMATCHED_JOURNAL' && s.journalType) return `${tDynamic(`admin.reconcile.journal.${s.journalType}`)} ${base}`;
-  if (c.kind === 'BANK_UNMATCHED_LINE' && s.trackingNumber) return `${base} · ${toPersianDigits(s.trackingNumber)}`;
+  if (c.kind === 'BANK_UNMATCHED_JOURNAL' && s.journalType)
+    return `${tDynamic(`admin.reconcile.journal.${s.journalType}`)} ${base}`;
+  if (c.kind === 'BANK_UNMATCHED_LINE' && s.trackingNumber)
+    return `${base} · ${toPersianDigits(s.trackingNumber)}`;
   if (s.counterpartyName) return `${base} · ${s.counterpartyName}`;
   if (s.iban) return `${base} · ${s.iban}`;
   return base;
@@ -325,12 +548,25 @@ function caseTitle(c: ReconciliationCaseView): string {
 function caseNote(c: ReconciliationCaseView): string | null {
   if (c.state === 'CARRIED_FORWARD' && c.carriedUntil) {
     const until = `${t('admin.reconcile.carriedUntil')} ${jalaliDay(c.carriedUntil)}`;
-    return [until, c.overdue ? t('admin.reconcile.overdue') : null, c.note].filter(Boolean).join(' · ');
+    return [until, c.overdue ? t('admin.reconcile.overdue') : null, c.note]
+      .filter(Boolean)
+      .join(' · ');
   }
   return c.note;
 }
 
-function OpenCases({ detail }: { detail: BusinessDayDetail }) {
+function OpenCases({
+  detail,
+  date,
+  positions,
+  onFlash,
+}: {
+  detail: BusinessDayDetail;
+  date: string;
+  positions: CounterpartyPositionView[];
+  onFlash: (m: string) => void;
+}) {
+  const run = useStaffAction(KEY);
   const live = liveOf(detail);
   const b = detail.blocking;
   const others = [
@@ -339,34 +575,57 @@ function OpenCases({ detail }: { detail: BusinessDayDetail }) {
     ['inventoryItems', b.inventoryItems],
   ] as const;
   return (
-    <section className="admin__stack">
-      <h2 className="sg-t-title">{t('admin.reconcile.openCases')}</h2>
+    <AdmCard
+      titleId="rec-cases"
+      title={t('admin.reconcile.openCases')}
+      flushTable
+      {...(detail.day.state !== 'CLOSED'
+        ? {
+            actions: (
+              <button
+                type="button"
+                className="adm-btn adm-btn--ghost adm-btn--sm adm-rec__run"
+                disabled={run.busy}
+                onClick={() => void run.run(`/v1/staff/reconciliation/days/${date}/run`)}
+              >
+                <I.RotateIcon size={16} />
+                {t('admin.reconcile.run')}
+              </button>
+            ),
+          }
+        : {})}
+    >
+      {run.error ? (
+        <div className="adm-card__body">
+          <Alert tone="danger" title={run.error} />
+        </div>
+      ) : null}
       {live.length === 0 ? (
-        <span className="sg-t-body admin__muted">{t('admin.reconcile.noOpenCases')}</span>
+        <p className="adm-empty adm-card__body">{t('admin.reconcile.noOpenCases')}</p>
       ) : (
-        <div className="admin__table-wrap">
-          <table className="admin__table">
+        <div className="adm-hscroll">
+          <table className="adm-tbl adm-rec__cases" aria-label={t('admin.reconcile.openCases')}>
             <thead>
               <tr>
-                <th>{t('admin.reconcile.col.item')}</th>
-                <th>{t('admin.reconcile.col.source')}</th>
-                <th>{t('admin.reconcile.col.amount')}</th>
-                <th>{t('admin.reconcile.col.action')}</th>
+                <th scope="col">{t('admin.reconcile.col.item')}</th>
+                <th scope="col">{t('admin.reconcile.col.source')}</th>
+                <th scope="col">{t('admin.reconcile.col.amount')}</th>
+                <th scope="col">{t('admin.reconcile.col.action')}</th>
               </tr>
             </thead>
             <tbody>
               {live.map((c) => (
                 <tr key={c.id}>
                   <td>
-                    <div className="admin__stack reconcile__case">
-                      <span className="sg-t-body-strong">{caseTitle(c)}</span>
-                      {caseNote(c) ? <span className="sg-t-caption admin__muted">{caseNote(c)}</span> : null}
-                    </div>
+                    <span className="adm-who">
+                      <span className="adm-who__name">{caseTitle(c)}</span>
+                      {caseNote(c) ? <span className="adm-who__sub">{caseNote(c)}</span> : null}
+                    </span>
                   </td>
                   <td>{tDynamic(`admin.reconcile.source.${reconciliationSourceOf(c.kind)}`)}</td>
-                  <td className="reconcile__num">{c.amount === '0' ? '—' : quantity(c.unit, c.amount)}</td>
+                  <td>{c.amount === '0' ? '—' : quantity(c.unit, c.amount)}</td>
                   <td>
-                    <CaseActions c={c} />
+                    <CaseActions c={c} date={date} positions={positions} onFlash={onFlash} />
                   </td>
                 </tr>
               ))}
@@ -375,110 +634,191 @@ function OpenCases({ detail }: { detail: BusinessDayDetail }) {
         </div>
       )}
       {others.some(([, n]) => n > 0) ? (
-        <Alert tone="warning" title={t('admin.reconcile.otherBlockers')}>
-          {others
-            .filter(([, n]) => n > 0)
-            .map(([k, n]) => `${toPersianDigits(n)} ${tDynamic(`admin.reconcile.blocker.${k}`)}`)
-            .join(' · ')}
-        </Alert>
+        <div className="adm-card__body">
+          <Alert tone="warning" title={t('admin.reconcile.otherBlockers')}>
+            {others
+              .filter(([, n]) => n > 0)
+              .map(([k, n]) => `${toPersianDigits(n)} ${tDynamic(`admin.reconcile.blocker.${k}`)}`)
+              .join(' · ')}
+          </Alert>
+        </div>
       ) : null}
-    </section>
+    </AdmCard>
   );
 }
 
-function CaseActions({ c }: { c: ReconciliationCaseView }) {
+type Act = 'correct' | 'match' | 'carry' | 'transfer' | 'statement';
+
+function CaseActions({
+  c,
+  date,
+  positions,
+  onFlash,
+}: {
+  c: ReconciliationCaseView;
+  date: string;
+  positions: CounterpartyPositionView[];
+  onFlash: (m: string) => void;
+}) {
+  const [open, setOpen] = useState<Act | null>(null);
   const unattributed = c.refKey.startsWith('unattributed:');
-  const actions: ReactNode[] = [];
-  if (c.kind === 'BANK_UNMATCHED_LINE' || c.kind === 'BANK_BALANCE_DIFF') actions.push(<CorrectAction key="correct" c={c} />);
-  if (c.kind === 'BANK_UNMATCHED_LINE') actions.push(<MatchAction key="match" c={c} />);
-  if (c.kind === 'SEGREGATION_SHORTFALL' || c.kind === 'SEGREGATION_EXCESS') actions.push(<TransferAction key="transfer" c={c} />);
-  if ((c.kind === 'BANK_UNMATCHED_LINE' || c.kind === 'BANK_UNMATCHED_JOURNAL' || c.kind === 'COUNTERPARTY_DIFF') && !unattributed) {
-    actions.push(<CarryAction key="carry" c={c} />);
-  }
-  const hint = unattributed ? 'admin.reconcile.hint.unattributed' : `admin.reconcile.hint.${c.kind}`;
+  const acts: Act[] = [];
+  if (c.kind === 'BANK_UNMATCHED_LINE' || c.kind === 'BANK_BALANCE_DIFF') acts.push('correct');
+  if (c.kind === 'BANK_UNMATCHED_LINE') acts.push('match');
+  if (c.kind === 'SEGREGATION_SHORTFALL' || c.kind === 'SEGREGATION_EXCESS') acts.push('transfer');
+  if (
+    (c.kind === 'COUNTERPARTY_STATEMENT_MISSING' || c.kind === 'COUNTERPARTY_DIFF') &&
+    positions.length > 0
+  )
+    acts.push('statement');
+  if (
+    (c.kind === 'BANK_UNMATCHED_LINE' ||
+      c.kind === 'BANK_UNMATCHED_JOURNAL' ||
+      c.kind === 'COUNTERPARTY_DIFF') &&
+    !unattributed
+  )
+    acts.push('carry');
+  const hint = unattributed
+    ? 'admin.reconcile.hint.unattributed'
+    : `admin.reconcile.hint.${c.kind}`;
+  const sent = () => onFlash(t('admin.reconcile.sentForApproval'));
+  const close = () => setOpen(null);
   return (
-    <div className="admin__actions">
-      {actions}
-      {tDynamic(hint) !== hint ? <span className="sg-t-caption admin__muted">{tDynamic(hint)}</span> : null}
+    <div className="adm-rec__acts">
+      {acts.map((a) => (
+        <button
+          key={a}
+          type="button"
+          className="adm-btn adm-btn--secondary adm-btn--sm"
+          onClick={() => setOpen(a)}
+        >
+          {a === 'statement'
+            ? t('admin.reconcile.enterStatement')
+            : tDynamic(`admin.reconcile.action.${a}`)}
+        </button>
+      ))}
+      {acts.length === 0 && tDynamic(hint) !== hint ? (
+        <span className="adm-caption">{tDynamic(hint)}</span>
+      ) : null}
+      {open === 'correct' ? <CorrectDialog c={c} onClose={close} onDone={sent} /> : null}
+      {open === 'match' ? <MatchDialog c={c} onClose={close} /> : null}
+      {open === 'carry' ? <CarryDialog c={c} onClose={close} onDone={sent} /> : null}
+      {open === 'transfer' ? <TransferDialog c={c} onClose={close} /> : null}
+      {open === 'statement' ? (
+        <StatementDialog c={c} date={date} positions={positions} onClose={close} />
+      ) : null}
     </div>
   );
 }
 
-function Sent({ sent }: { sent: boolean }) {
-  return sent ? <span className="sg-t-caption">{t('admin.reconcile.sentForApproval')}</span> : null;
-}
-
-function CorrectAction({ c }: { c: ReconciliationCaseView }) {
+function CorrectDialog({
+  c,
+  onClose,
+  onDone,
+}: {
+  c: ReconciliationCaseView;
+  onClose: () => void;
+  onDone: () => void;
+}) {
   const action = useStaffAction(KEY);
   const moneyIn = BigInt(c.amount) > 0n;
-  const [counter, setCounter] = useState<'suspense' | 'expenses'>(moneyIn ? 'suspense' : 'expenses');
+  const [counter, setCounter] = useState<'suspense' | 'expenses'>(
+    moneyIn ? 'suspense' : 'expenses',
+  );
   const [note, setNote] = useState('');
-  const [sent, setSent] = useState(false);
   return (
-    <>
-      <ConfirmAction
-        label={t('admin.reconcile.action.correct')}
-        title={`${t('admin.reconcile.action.correct')} · ${quantity(c.unit, c.amount)}`}
-        description={t('admin.reconcile.correctHint')}
-        variant="tonal"
-        busy={action.busy}
-        extra={
-          <div className="admin__stack">
-            <select className="admin__select" aria-label={t('admin.reconcile.counter')} value={counter} onChange={(e) => setCounter(e.target.value as 'suspense' | 'expenses')}>
-              <option value="suspense">{t('admin.reconcile.counter.suspense')}</option>
-              {moneyIn ? null : <option value="expenses">{t('admin.reconcile.counter.expenses')}</option>}
-            </select>
-            <TextField label={t('admin.reconcile.note')} value={note} onChange={setNote} />
-            {action.error ? <Alert tone="danger" title={action.error} /> : null}
-          </div>
-        }
-        onConfirm={async () => {
-          const ok = note.trim() !== '' && (await action.run(`/v1/staff/reconciliation/cases/${c.id}/correct`, { counterAccount: counter, note: note.trim() })) !== null;
-          setSent(ok);
-          return ok;
-        }}
-      />
-      <Sent sent={sent} />
-    </>
+    <ActionDialog
+      title={`${t('admin.reconcile.action.correct')} · ${quantity(c.unit, c.amount)}`}
+      text={t('admin.reconcile.correctHint')}
+      confirm={t('admin.reconcile.action.correct')}
+      busy={action.busy}
+      error={action.error}
+      canConfirm={note.trim() !== ''}
+      onClose={onClose}
+      onConfirm={async () => {
+        if (
+          (await action.run(`/v1/staff/reconciliation/cases/${c.id}/correct`, {
+            counterAccount: counter,
+            note: note.trim(),
+          })) === null
+        )
+          return false;
+        onDone();
+        return true;
+      }}
+    >
+      <Field id="rec-counter" label={t('admin.reconcile.counter')}>
+        <select
+          id="rec-counter"
+          value={counter}
+          onChange={(e) => setCounter(e.target.value as 'suspense' | 'expenses')}
+        >
+          <option value="suspense">{t('admin.reconcile.counter.suspense')}</option>
+          {moneyIn ? null : (
+            <option value="expenses">{t('admin.reconcile.counter.expenses')}</option>
+          )}
+        </select>
+      </Field>
+      <NoteField id="rec-cnote" value={note} onChange={setNote} />
+    </ActionDialog>
   );
 }
 
-function MatchAction({ c }: { c: ReconciliationCaseView }) {
+function MatchDialog({ c, onClose }: { c: ReconciliationCaseView; onClose: () => void }) {
   const action = useStaffAction(KEY);
   const [pick, setPick] = useState<MatchCandidateView | null>(null);
   return (
-    <ConfirmAction
-      label={t('admin.reconcile.action.match')}
+    <ActionDialog
       title={`${t('admin.reconcile.action.match')} · ${caseTitle(c)}`}
-      description={quantity(c.unit, c.amount)}
-      variant="secondary"
+      text={quantity(c.unit, c.amount)}
+      confirm={t('admin.reconcile.action.match')}
       busy={action.busy}
-      extra={
-        // rendered only while the dialog is open, so the picker loads on demand
-        <div className="admin__stack">
-          <MatchCandidates caseId={c.id} pick={pick} onPick={setPick} />
-          {action.error ? <Alert tone="danger" title={action.error} /> : null}
-        </div>
-      }
+      error={action.error}
+      canConfirm={pick !== null}
+      onClose={onClose}
       onConfirm={async () =>
-        pick !== null && (await action.run(`/v1/staff/reconciliation/cases/${c.id}/match`, { lineId: c.refKey, movement: { kind: pick.kind, id: pick.id } })) !== null
+        pick !== null &&
+        (await action.run(`/v1/staff/reconciliation/cases/${c.id}/match`, {
+          lineId: c.refKey,
+          movement: { kind: pick.kind, id: pick.id },
+        })) !== null
       }
-    />
+    >
+      <MatchCandidates caseId={c.id} pick={pick} onPick={setPick} />
+    </ActionDialog>
   );
 }
 
-function MatchCandidates({ caseId, pick, onPick }: { caseId: string; pick: MatchCandidateView | null; onPick: (m: MatchCandidateView) => void }) {
-  const q = useStaffQuery<{ candidates: MatchCandidateView[] }>([...KEY, 'candidates', caseId], `/v1/staff/reconciliation/cases/${caseId}/match-candidates`);
+function MatchCandidates({
+  caseId,
+  pick,
+  onPick,
+}: {
+  caseId: string;
+  pick: MatchCandidateView | null;
+  onPick: (m: MatchCandidateView) => void;
+}) {
+  const q = useStaffQuery<{ candidates: MatchCandidateView[] }>(
+    [...KEY, 'candidates', caseId],
+    `/v1/staff/reconciliation/cases/${caseId}/match-candidates`,
+  );
   if (q.isPending) return <TableSkeleton />;
   if (q.isError) return <LoadError />;
-  if (q.data.candidates.length === 0) return <span className="sg-t-body admin__muted">{t('admin.reconcile.noCandidates')}</span>;
+  if (q.data.candidates.length === 0)
+    return <p className="adm-dlg__text">{t('admin.reconcile.noCandidates')}</p>;
   return (
-    <fieldset className="admin__fieldset admin__stack">
+    <fieldset className="adm-rec__choices">
       {q.data.candidates.map((m) => (
-        <label key={`${m.kind}:${m.id}`} className="reconcile__choice">
-          <input type="radio" name={`match-${caseId}`} checked={pick?.id === m.id} onChange={() => onPick(m)} />
-          <span className="sg-t-body">
-            {tDynamic(`admin.reconcile.movement.${m.kind}`)} · {quantity('IRR', m.amountIrr)} · {stamp(m.postedAt)}
+        <label key={`${m.kind}:${m.id}`} className="adm-rec__choice">
+          <input
+            type="radio"
+            name={`match-${caseId}`}
+            checked={pick?.id === m.id}
+            onChange={() => onPick(m)}
+          />
+          <span>
+            {tDynamic(`admin.reconcile.movement.${m.kind}`)} · {quantity('IRR', m.amountIrr)} ·{' '}
+            {stamp(m.postedAt)}
           </span>
         </label>
       ))}
@@ -486,76 +826,164 @@ function MatchCandidates({ caseId, pick, onPick }: { caseId: string; pick: Match
   );
 }
 
-function CarryAction({ c }: { c: ReconciliationCaseView }) {
+function CarryDialog({
+  c,
+  onClose,
+  onDone,
+}: {
+  c: ReconciliationCaseView;
+  onClose: () => void;
+  onDone: () => void;
+}) {
   const action = useStaffAction(KEY);
   const options = [1, 2, 3].map((n) => addDays(c.businessDate, n));
   const [until, setUntil] = useState(options[0]!);
   const [note, setNote] = useState('');
-  const [sent, setSent] = useState(false);
   return (
-    <>
-      <ConfirmAction
-        label={t('admin.reconcile.action.carry')}
-        title={`${t('admin.reconcile.action.carry')} · ${caseTitle(c)}`}
-        description={t('admin.reconcile.closeDayHint')}
-        variant="secondary"
-        busy={action.busy}
-        extra={
-          <div className="admin__stack">
-            <select className="admin__select" aria-label={t('admin.reconcile.expectedBy')} value={until} onChange={(e) => setUntil(e.target.value)}>
-              {options.map((d) => (
-                <option key={d} value={d}>
-                  {t('admin.reconcile.expectedBy')} {jalaliDay(d)}
-                </option>
-              ))}
-            </select>
-            <TextField label={t('admin.reconcile.note')} value={note} onChange={setNote} />
-            {action.error ? <Alert tone="danger" title={action.error} /> : null}
-          </div>
-        }
-        onConfirm={async () => {
-          const ok = note.trim() !== '' && (await action.run(`/v1/staff/reconciliation/cases/${c.id}/carry-forward`, { expectedBy: until, note: note.trim() })) !== null;
-          setSent(ok);
-          return ok;
-        }}
-      />
-      <Sent sent={sent} />
-    </>
+    <ActionDialog
+      title={`${t('admin.reconcile.action.carry')} · ${caseTitle(c)}`}
+      text={t('admin.reconcile.closeDayHint')}
+      confirm={t('admin.reconcile.action.carry')}
+      busy={action.busy}
+      error={action.error}
+      canConfirm={note.trim() !== ''}
+      onClose={onClose}
+      onConfirm={async () => {
+        if (
+          (await action.run(`/v1/staff/reconciliation/cases/${c.id}/carry-forward`, {
+            expectedBy: until,
+            note: note.trim(),
+          })) === null
+        )
+          return false;
+        onDone();
+        return true;
+      }}
+    >
+      <Field id="rec-until" label={t('admin.reconcile.expectedBy')}>
+        <select id="rec-until" value={until} onChange={(e) => setUntil(e.target.value)}>
+          {options.map((d) => (
+            <option key={d} value={d}>
+              {jalaliDay(d)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <NoteField id="rec-carry-note" value={note} onChange={setNote} />
+    </ActionDialog>
   );
 }
 
-function TransferAction({ c }: { c: ReconciliationCaseView }) {
+function TransferDialog({ c, onClose }: { c: ReconciliationCaseView; onClose: () => void }) {
   const action = useStaffAction(KEY);
-  const transfers = useStaffQuery<{ transfers: TreasuryTransferView[] }>([...KEY, 'transfers'], '/v1/staff/treasury/transfers?state=EXECUTED');
-  const direction = c.kind === 'SEGREGATION_SHORTFALL' ? 'TOP_UP_CUSTOMER_FUNDS' : 'SWEEP_TO_OPERATING';
-  const fitting = (transfers.data?.transfers ?? []).filter((x) => x.direction === direction && x.executedAt !== null);
-  const [pick, setPick] = useState<string>('');
+  const transfers = useStaffQuery<{ transfers: TreasuryTransferView[] }>(
+    [...KEY, 'transfers'],
+    '/v1/staff/treasury/transfers?state=EXECUTED',
+  );
+  const direction =
+    c.kind === 'SEGREGATION_SHORTFALL' ? 'TOP_UP_CUSTOMER_FUNDS' : 'SWEEP_TO_OPERATING';
+  const fitting = (transfers.data?.transfers ?? []).filter(
+    (x) => x.direction === direction && x.executedAt !== null,
+  );
+  const [pick, setPick] = useState('');
   return (
-    <ConfirmAction
-      label={t('admin.reconcile.action.transfer')}
+    <ActionDialog
       title={`${t('admin.reconcile.action.transfer')} · ${quantity('IRR', c.amount)}`}
-      description={tDynamic(`admin.reconcile.kind.${c.kind}`)}
-      variant="tonal"
+      text={tDynamic(`admin.reconcile.kind.${c.kind}`)}
+      confirm={t('admin.reconcile.action.transfer')}
       busy={action.busy}
-      extra={
-        <div className="admin__stack">
-          {fitting.length === 0 ? (
-            <span className="sg-t-body admin__muted">{t('admin.reconcile.noTransfers')}</span>
-          ) : (
-            <select className="admin__select" aria-label={t('admin.reconcile.transferPick')} value={pick} onChange={(e) => setPick(e.target.value)}>
-              <option value="">{t('admin.reconcile.transferPick')}</option>
-              {fitting.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {quantity('IRR', x.amountIrr)} · {stamp(x.executedAt!)} · {toPersianDigits(x.trackingNumber ?? '')}
-                </option>
-              ))}
-            </select>
-          )}
-          {action.error ? <Alert tone="danger" title={action.error} /> : null}
-        </div>
+      error={action.error}
+      canConfirm={pick !== ''}
+      onClose={onClose}
+      onConfirm={async () =>
+        pick !== '' &&
+        (await action.run(`/v1/staff/reconciliation/cases/${c.id}/transfer`, {
+          transferId: pick,
+        })) !== null
       }
-      onConfirm={async () => pick !== '' && (await action.run(`/v1/staff/reconciliation/cases/${c.id}/transfer`, { transferId: pick })) !== null}
-    />
+    >
+      {fitting.length === 0 ? (
+        <p className="adm-dlg__text">{t('admin.reconcile.noTransfers')}</p>
+      ) : (
+        <Field id="rec-transfer" label={t('admin.reconcile.transferPick')}>
+          <select id="rec-transfer" value={pick} onChange={(e) => setPick(e.target.value)}>
+            <option value="">{t('admin.reconcile.transferPick')}</option>
+            {fitting.map((x) => (
+              <option key={x.id} value={x.id}>
+                {quantity('IRR', x.amountIrr)} · {stamp(x.executedAt!)} ·{' '}
+                {toPersianDigits(x.trackingNumber ?? '')}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+    </ActionDialog>
+  );
+}
+
+function StatementDialog({
+  c,
+  date,
+  positions,
+  onClose,
+}: {
+  c: ReconciliationCaseView;
+  date: string;
+  positions: CounterpartyPositionView[];
+  onClose: () => void;
+}) {
+  const action = useStaffAction(KEY);
+  const first = Math.max(
+    0,
+    positions.findIndex((p) => p.counterpartyName === c.subject.counterpartyName),
+  );
+  const [choice, setChoice] = useState(first);
+  const [stated, setStated] = useState('');
+  const p = positions[Math.min(choice, positions.length - 1)]!;
+  const typed = digits(stated);
+  // Rial balances are typed in Toman, as the screen shows them; metal in mg, coins as a count
+  const value =
+    /^-?\d+$/.test(typed) && p.unit === 'IRR' ? (BigInt(typed) * 10n).toString() : typed;
+  return (
+    <ActionDialog
+      title={t('admin.reconcile.enterStatement')}
+      text={`${p.counterpartyName} · ${jalaliDay(date)}`}
+      confirm={t('admin.reconcile.enterStatement')}
+      busy={action.busy}
+      error={action.error}
+      canConfirm={/^-?\d+$/.test(value)}
+      onClose={onClose}
+      onConfirm={async () =>
+        (await action.run('/v1/staff/counterparty-statements', {
+          counterpartyId: p.counterpartyId,
+          businessDate: date,
+          unit: p.unit,
+          statedNet: value,
+        })) !== null
+      }
+    >
+      <Field id="rec-cp" label={t('admin.reconcile.counterparty')}>
+        <select id="rec-cp" value={choice} onChange={(e) => setChoice(Number(e.target.value))}>
+          {positions.map((x, i) => (
+            <option key={`${x.counterpartyId}:${x.unit}`} value={i}>
+              {x.counterpartyName} · {tDynamic(`admin.reconcile.unit.${x.unit}`)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field
+        id="rec-stated"
+        label={`${t('admin.reconcile.statedNet')} · ${tDynamic(`admin.reconcile.inputUnit.${p.unit}`)}`}
+      >
+        <input
+          id="rec-stated"
+          dir="ltr"
+          inputMode="numeric"
+          value={stated}
+          onChange={(e) => setStated(e.target.value)}
+        />
+      </Field>
+    </ActionDialog>
   );
 }
 
@@ -563,79 +991,145 @@ function TransferAction({ c }: { c: ReconciliationCaseView }) {
 // Past days and statements
 // ---------------------------------------------------------------------------
 
-function sourceCell(d: BusinessDayView, source: ReconciliationSource): string {
-  const n = d.openBySource[source];
-  return n === 0 ? t('admin.reconcile.cellOk') : `${toPersianDigits(n)} ${t('admin.reconcile.mismatch')}`;
+function SourceCell({ d, source }: { d: BusinessDayView; source: ReconciliationSource }) {
+  const open = d.openBySource[source];
+  const resolved = d.resolvedBySource[source];
+  if (open > 0)
+    return <StatusDot tone="danger">{`${count(open)} ${t('admin.reconcile.mismatch')}`}</StatusDot>;
+  if (resolved > 0)
+    return (
+      <StatusDot tone="neutral">{`${count(resolved)} ${t('admin.reconcile.mismatch')} · ${t('admin.reconcile.closedSuffix')}`}</StatusDot>
+    );
+  return <StatusDot tone="success">{t('admin.reconcile.cellOk')}</StatusDot>;
 }
 
-function PastDays({ days }: { days: BusinessDayView[] }) {
+function PastDays({ days, onPick }: { days: BusinessDayView[]; onPick: (d: string) => void }) {
   return (
-    <section className="admin__stack">
-      <h2 className="sg-t-title">{t('admin.reconcile.pastDays')}</h2>
-      <div className="admin__table-wrap">
-        <table className="admin__table">
+    <AdmCard titleId="rec-past" title={t('admin.reconcile.pastDays')} flushTable>
+      <div className="adm-hscroll">
+        <table className="adm-tbl adm-rec__past" aria-label={t('admin.reconcile.pastDays')}>
           <thead>
             <tr>
-              <th>{t('admin.reconcile.col.day')}</th>
-              <th>{t('admin.reconcile.source.bank')}</th>
-              <th>{t('admin.reconcile.source.vault')}</th>
-              <th>{t('admin.reconcile.source.counterparties')}</th>
-              <th>{t('admin.reconcile.col.checker')}</th>
+              <th scope="col">{t('admin.reconcile.col.day')}</th>
+              <th scope="col">{t('admin.reconcile.source.bank')}</th>
+              <th scope="col">{t('admin.reconcile.source.vault')}</th>
+              <th scope="col">{t('admin.reconcile.source.counterparties')}</th>
+              <th scope="col">{t('admin.reconcile.col.checker')}</th>
             </tr>
           </thead>
           <tbody>
             {days.map((d) => (
               <tr key={d.businessDate}>
-                <td>{jalaliDay(d.businessDate)}</td>
-                <td>{sourceCell(d, 'bank')}</td>
-                <td>{sourceCell(d, 'vault')}</td>
-                <td>{sourceCell(d, 'counterparties')}</td>
-                <td>{d.state === 'CLOSED' ? (d.closedByName ?? '—') : tDynamic(`admin.reconcile.state.${d.state}`)}</td>
+                <td>
+                  <button
+                    type="button"
+                    className="adm-rec__daylink"
+                    onClick={() => onPick(d.businessDate)}
+                  >
+                    {shortDay(d.businessDate)}
+                  </button>
+                </td>
+                <td>
+                  <SourceCell d={d} source="bank" />
+                </td>
+                <td>
+                  <SourceCell d={d} source="vault" />
+                </td>
+                <td>
+                  <SourceCell d={d} source="counterparties" />
+                </td>
+                <td>
+                  {d.state === 'CLOSED'
+                    ? (d.closedByName ?? '—')
+                    : tDynamic(`admin.reconcile.state.${d.state}`)}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-    </section>
+      {days.length === 0 ? <p className="adm-empty adm-card__body">{t('common.empty')}</p> : null}
+    </AdmCard>
   );
 }
 
-function StatementsPanel() {
-  const seg = useStaffQuery<{ segregation: SegregationView }>([...KEY, 'segregation'], '/v1/staff/treasury/segregation');
-  const list = useStaffQuery<{ statements: BankStatementView[] }>([...KEY, 'statements'], '/v1/staff/bank-statements');
+function StatementsCard({ onFlash }: { onFlash: (m: string) => void }) {
+  const seg = useStaffQuery<{ segregation: SegregationView }>(
+    [...KEY, 'segregation'],
+    '/v1/staff/treasury/segregation',
+  );
+  const list = useStaffQuery<{ statements: BankStatementView[] }>(
+    [...KEY, 'statements'],
+    '/v1/staff/bank-statements',
+  );
+  const [uploading, setUploading] = useState(false);
   if (seg.isPending || list.isPending) return <TableSkeleton />;
   if (seg.isError || list.isError) return <LoadError />;
-  const accounts = [...seg.data.segregation.accounts.customerFunds, ...seg.data.segregation.accounts.operating];
+  const accounts = [
+    ...seg.data.segregation.accounts.customerFunds,
+    ...seg.data.segregation.accounts.operating,
+  ];
+  const now = new Date();
   return (
-    <section className="admin__panel">
-      <div className="reconcile__card-head">
-        <h2 className="sg-t-title">{t('admin.reconcile.statements')}</h2>
-        <UploadStatement accounts={accounts} />
+    <AdmCard titleId="rec-statements" title={t('admin.reconcile.statements')}>
+      <div className="adm-card__body adm-rec__body">
+        {accounts.map((a) => {
+          const latest = list.data.statements
+            .filter((s) => s.companyIban === a.iban)
+            .sort((x, y) => y.createdAt.localeCompare(x.createdAt))[0];
+          return (
+            <div key={a.id} className="adm-rec__account">
+              {accounts.length > 1 ? <p className="adm-caption">{a.bankNameFa}</p> : null}
+              <dl className="adm-glance">
+                <Glance label={t('admin.reconcile.lastUpload')}>
+                  {latest
+                    ? `${formatDayLabel(new Date(latest.createdAt), now)} ${hm(latest.createdAt)} · ${count(latest.lineCount)} ${t('admin.reconcile.rowsUnit')}`
+                    : t('admin.reconcile.noStatement')}
+                </Glance>
+                {latest ? (
+                  <>
+                    <Glance label={t('admin.reconcile.matchedRows')}>
+                      {count(latest.matchedCount)}
+                    </Glance>
+                    <Glance label={t('admin.reconcile.unmatchedRows')}>
+                      {count(latest.lineCount - latest.matchedCount)}
+                    </Glance>
+                  </>
+                ) : null}
+              </dl>
+            </div>
+          );
+        })}
+        <button
+          type="button"
+          className="adm-btn adm-btn--secondary adm-rec__wide"
+          disabled={accounts.length === 0}
+          onClick={() => setUploading(true)}
+        >
+          <I.UploadIcon size={18} />
+          {t('admin.reconcile.upload')}
+        </button>
       </div>
-      {accounts.map((a) => {
-        const latest = list.data.statements.filter((s) => s.companyIban === a.iban).sort((x, y) => y.createdAt.localeCompare(x.createdAt))[0];
-        return (
-          <div key={a.id} className="admin__stack">
-            <span className="sg-t-body-strong">
-              {a.bankNameFa} · <span className="sg-ltr">{a.iban}</span>
-            </span>
-            {latest ? (
-              <>
-                <SummaryRow label={t('admin.reconcile.lastUpload')} value={`${stamp(latest.createdAt)} · ${toPersianDigits(latest.lineCount)} ${t('admin.reconcile.rowsUnit')}`} />
-                <SummaryRow label={t('admin.reconcile.matchedRows')} value={toPersianDigits(latest.matchedCount)} />
-                <SummaryRow label={t('admin.reconcile.unmatchedRows')} value={toPersianDigits(latest.lineCount - latest.matchedCount)} />
-              </>
-            ) : (
-              <span className="sg-t-caption admin__muted">{t('admin.reconcile.noStatement')}</span>
-            )}
-          </div>
-        );
-      })}
-    </section>
+      {uploading ? (
+        <UploadDialog
+          accounts={accounts}
+          onClose={() => setUploading(false)}
+          onDone={() => onFlash(t('admin.reconcile.uploaded'))}
+        />
+      ) : null}
+    </AdmCard>
   );
 }
 
-function UploadStatement({ accounts }: { accounts: Array<{ id: string; bankNameFa: string; iban: string }> }) {
+function UploadDialog({
+  accounts,
+  onClose,
+  onDone,
+}: {
+  accounts: Array<{ id: string; bankNameFa: string; iban: string }>;
+  onClose: () => void;
+  onDone: () => void;
+}) {
   const action = useStaffAction(KEY);
   const today = tehranToday();
   const dates = Array.from({ length: 14 }, (_, i) => addDays(today, -i));
@@ -645,58 +1139,92 @@ function UploadStatement({ accounts }: { accounts: Array<{ id: string; bankNameF
   const [opening, setOpening] = useState('');
   const [closing, setClosing] = useState('');
   const [csv, setCsv] = useState<string | null>(null);
-  const digits = (v: string): string => normaliseDigits(v).replace(/[^0-9-]/g, '');
+  const valid =
+    csv !== null &&
+    from <= to &&
+    /^-?\d+$/.test(digits(opening)) &&
+    /^-?\d+$/.test(digits(closing));
   const dayOptions = dates.map((d) => (
     <option key={d} value={d}>
       {jalaliDay(d)}
     </option>
   ));
   return (
-    <ConfirmAction
-      label={t('admin.reconcile.upload')}
+    <ActionDialog
       title={t('admin.reconcile.upload')}
-      description={iban}
-      variant="secondary"
+      confirm={t('admin.reconcile.upload')}
       busy={action.busy}
-      extra={
-        <div className="admin__stack">
-          <select className="admin__select" aria-label={t('admin.reconcile.upload.account')} value={iban} onChange={(e) => setIban(e.target.value)}>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.iban}>
-                {a.bankNameFa} · {a.iban}
-              </option>
-            ))}
-          </select>
-          <select className="admin__select" aria-label={t('admin.reconcile.upload.from')} value={from} onChange={(e) => setFrom(e.target.value)}>
+      error={action.error}
+      canConfirm={valid}
+      onClose={onClose}
+      onConfirm={async () => {
+        if (!valid) return false;
+        const ok =
+          (await action.run('/v1/staff/bank-statements', {
+            companyIban: iban,
+            // a statement covers whole business days: Tehran midnight to Tehran midnight (UTC+03:30, no DST)
+            periodFrom: `${from}T00:00:00+03:30`,
+            periodTo: `${addDays(to, 1)}T00:00:00+03:30`,
+            openingBalanceIrr: digits(opening),
+            closingBalanceIrr: digits(closing),
+            csv,
+          })) !== null;
+        if (ok) onDone();
+        return ok;
+      }}
+    >
+      <Field id="rec-up-account" label={t('admin.reconcile.upload.account')}>
+        <select id="rec-up-account" value={iban} onChange={(e) => setIban(e.target.value)}>
+          {accounts.map((a) => (
+            <option key={a.id} value={a.iban}>
+              {a.bankNameFa} · {a.iban}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <div className="adm-cp__pair">
+        <Field id="rec-up-from" label={t('admin.reconcile.upload.from')}>
+          <select id="rec-up-from" value={from} onChange={(e) => setFrom(e.target.value)}>
             {dayOptions}
           </select>
-          <select className="admin__select" aria-label={t('admin.reconcile.upload.to')} value={to} onChange={(e) => setTo(e.target.value)}>
+        </Field>
+        <Field id="rec-up-to" label={t('admin.reconcile.upload.to')}>
+          <select id="rec-up-to" value={to} onChange={(e) => setTo(e.target.value)}>
             {dayOptions}
           </select>
-          <TextField label={t('admin.reconcile.upload.opening')} value={opening} onChange={setOpening} inputDir="ltr" />
-          <TextField label={t('admin.reconcile.upload.closing')} value={closing} onChange={setClosing} inputDir="ltr" />
-          <label className="admin__stack">
-            <span className="sg-t-label">{t('admin.reconcile.upload.file')}</span>
-            <input type="file" accept=".csv,text/csv" onChange={(e) => void e.target.files?.[0]?.text().then(setCsv)} />
-          </label>
-          {action.error ? <Alert tone="danger" title={action.error} /> : null}
-        </div>
-      }
-      onConfirm={async () =>
-        csv !== null &&
-        from <= to &&
-        /^-?\d+$/.test(digits(opening)) &&
-        /^-?\d+$/.test(digits(closing)) &&
-        (await action.run('/v1/staff/bank-statements', {
-          companyIban: iban,
-          // a statement covers whole business days: Tehran midnight to Tehran midnight (UTC+03:30, no DST)
-          periodFrom: `${from}T00:00:00+03:30`,
-          periodTo: `${addDays(to, 1)}T00:00:00+03:30`,
-          openingBalanceIrr: digits(opening),
-          closingBalanceIrr: digits(closing),
-          csv,
-        })) !== null
-      }
-    />
+        </Field>
+      </div>
+      <div className="adm-cp__pair">
+        <Field id="rec-up-open" label={t('admin.reconcile.upload.opening')}>
+          <input
+            id="rec-up-open"
+            dir="ltr"
+            inputMode="numeric"
+            value={opening}
+            onChange={(e) => setOpening(e.target.value)}
+          />
+        </Field>
+        <Field id="rec-up-close" label={t('admin.reconcile.upload.closing')}>
+          <input
+            id="rec-up-close"
+            dir="ltr"
+            inputMode="numeric"
+            value={closing}
+            onChange={(e) => setClosing(e.target.value)}
+          />
+        </Field>
+      </div>
+      <div className="adm-field">
+        <label htmlFor="rec-up-file" className="adm-field__label">
+          {t('admin.reconcile.upload.file')}
+        </label>
+        <input
+          id="rec-up-file"
+          type="file"
+          accept=".csv,text/csv"
+          onChange={(e) => void e.target.files?.[0]?.text().then(setCsv)}
+        />
+      </div>
+    </ActionDialog>
   );
 }

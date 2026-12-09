@@ -342,6 +342,24 @@ export function hedgeEffectivePriceToman(side: HedgeSide, priceTomanPerUnit: big
   return divRoundHalfAway(hedgeEffectivePriceScaled(side, priceTomanPerUnit, feePpm), PPM_DENOMINATOR);
 }
 
+/**
+ * Quantity-weighted average of hedge prices (Toman per unit), half away from zero, as the desk reads
+ * a split across counterparties. Null when the quantities add up to nothing.
+ */
+export function hedgeAveragePriceToman(
+  lines: ReadonlyArray<{ priceTomanPerUnit: bigint; quantity: bigint }>,
+): bigint | null {
+  let qty = 0n;
+  let weighted = 0n;
+  for (const l of lines) {
+    if (l.quantity < 0n || l.priceTomanPerUnit < 0n)
+      throw new Error('Hedge average needs non-negative prices and quantities');
+    qty += l.quantity;
+    weighted += l.priceTomanPerUnit * l.quantity;
+  }
+  return qty === 0n ? null : divRoundHalfAway(weighted, qty);
+}
+
 /** Largest quantity whose cash-leg total fits in `budget` (credit headroom). 0 when none fits. */
 export function maxHedgeQuantityWithinRial(side: HedgeSide, budget: Rial, priceTomanPerUnit: bigint, feePpm: Ppm, unit: QuoteUnit): bigint {
   assertQuoteInputs(priceTomanPerUnit, feePpm);

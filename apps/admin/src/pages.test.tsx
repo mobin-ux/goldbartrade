@@ -943,6 +943,7 @@ describe('admin staff screens', () => {
         treasury: {
           gold: unit('1248420', '1086215', '134705', '1149300'),
           coins: unit('64', '51', '13', '1254901'),
+          goldHolders: 412,
           countDiffOpen: true,
           openItems: [
             { id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f8001', kind: 'COUNT_DIFF', state: 'OPEN', refType: 'vault_count', refId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f9001', unit: 'XAU750_MG', amount: '-302', note: null, createdAt: '2026-11-23T08:00:00.000Z' },
@@ -950,7 +951,10 @@ describe('admin staff screens', () => {
           activeCount: null,
           lastCount: null,
           safe: { active: [], recent: [session] },
-          deliveryBars: [{ sizeMg: '2500', free: 2, reserved: 1 }],
+          deliveryBars: [
+            { sizeMg: '2500', free: 2, reserved: 1 },
+            { sizeMg: '10000', free: 0, reserved: 0 },
+          ],
           now: '2026-11-23T08:05:00.000Z',
         },
       },
@@ -970,6 +974,7 @@ describe('admin staff screens', () => {
             sealNumber: null,
             location: 'قفسه ۲',
             reservedForDeliveryId: null,
+            sourceName: null,
             backing: true,
             version: 1,
             createdAt: '2026-11-23T07:40:00.000Z',
@@ -980,16 +985,68 @@ describe('admin staff screens', () => {
         limit: 200,
         counts: { ALL: 33, MELTED: 26, DELIVERY_BAR: 5, COIN_BATCH: 1, IN_TRANSIT: 1 },
       },
+      '/v1/staff/vault-counts/reconciliation/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f8001/waive': {
+        item: {},
+      },
+      '/v1/staff/safe/open': { session: {} },
     });
-    render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/treasury'] }))} />);
-    expect(await screen.findByText('۱۲۴۸٫۴۲۰ گرم')).toBeTruthy();
+    render(
+      <App router={createAppRouter(createMemoryHistory({ initialEntries: ['/treasury'] }))} />,
+    );
+    expect(await screen.findByText('۱٬۲۴۸٫۴۲۰')).toBeTruthy();
     expect(screen.getByText('حداقل مجاز ۱۰۰٪ · وضعیت سالم')).toBeTruthy();
+    expect(screen.getByText('موجودی ۴۱۲ مشتری')).toBeTruthy();
+    expect(screen.getByText('تعهد ۵۱ · متعلق به شرکت ۱۳')).toBeTruthy();
     expect(screen.getByText('اختلاف شمارش باز است؛ تأیید خودکار سفارش‌ها متوقف شد.')).toBeTruthy();
     expect(await screen.findByText('P-۰۴۱۲')).toBeTruthy();
     expect(screen.getByText('۱۱۰٫۸۴۲ گرم')).toBeTruthy();
+    expect(screen.getByText('انگ ۸۸۱۲۰ · آزمایشگاه الف')).toBeTruthy();
+    expect(screen.getByText('۱ از ۱ قلم')).toBeTruthy();
+    expect(screen.getByText('۰ · ناموجود')).toBeTruthy();
     expect(screen.getAllByText('آزاد').length).toBeGreaterThan(0);
     expect(screen.getByText(/شیما زارعی \+ کاوه مرادی/)).toBeTruthy();
-    expect(screen.getByText('هر باز شدن گاوصندوق دو نفر لازم دارد و در گزارش فعالیت ثبت می‌شود.')).toBeTruthy();
+    expect(
+      screen.getByText('هر باز شدن گاوصندوق دو نفر لازم دارد و در گزارش فعالیت ثبت می‌شود.'),
+    ).toBeTruthy();
+    const calls = () =>
+      (fetch as unknown as { mock: { calls: Array<[string, RequestInit | undefined]> } }).mock
+        .calls;
+    // search goes to the server as q
+    fireEvent.change(screen.getByLabelText('کد قطعه یا انگ'), { target: { value: '۸۸۱۲' } });
+    await waitFor(() =>
+      expect(
+        calls().some(
+          ([url]) => url.includes('/v1/staff/inventory/pieces') && url.includes('q=8812'),
+        ),
+      ).toBe(true),
+    );
+    // waive the open difference with a reason
+    fireEvent.click(screen.getByRole('button', { name: 'چشم‌پوشی (مدیر کل)' }));
+    fireEvent.change(await screen.findByLabelText('دلیل'), { target: { value: 'خطای ترازو' } });
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'چشم‌پوشی (مدیر کل)' }),
+    );
+    await waitFor(() => {
+      const post = calls().find(
+        ([url, init]) =>
+          url.endsWith(
+            '/v1/staff/vault-counts/reconciliation/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f8001/waive',
+          ) && init?.method === 'POST',
+      );
+      expect(post?.[1]?.body).toBe(JSON.stringify({ note: 'خطای ترازو' }));
+    });
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    // no open COUNT session: the count dialog leads to a safe request for counting
+    fireEvent.click(screen.getByRole('button', { name: 'شروع شمارش امروز' }));
+    expect(await screen.findByText('ابتدا گاوصندوق را با تأیید نفر دوم باز کنید.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'درخواست باز کردن گاوصندوق' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'درخواست باز کردن' }));
+    await waitFor(() => {
+      const post = calls().find(
+        ([url, init]) => url.endsWith('/v1/staff/safe/open') && init?.method === 'POST',
+      );
+      expect(post?.[1]?.body).toBe(JSON.stringify({ purpose: 'COUNT' }));
+    });
   });
 
   const counterparty = (over: Record<string, unknown>) => ({
@@ -1042,33 +1099,139 @@ describe('admin staff screens', () => {
     ...over,
   });
 
-  it('counterparties: list by type with terms, credit use, score and a pending second approval', async () => {
+  it('counterparties: list with credit meters, the picked partner file and second-approval actions', async () => {
+    const arya = counterparty({
+      id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3fc002',
+      name: 'ریخته‌گری آریا',
+      status: 'LIMITED',
+      statusReason: 'تأخیر تحویل',
+      score: 62,
+      creditLimitIrr: '10000000000',
+      creditUsedPpm: '920000',
+      minLot: '20000',
+      maxLot: '500000',
+      settlementTerms: { mode: 'PREPAY', settlementDays: 3, feePpm: 0 },
+      pendingApprovals: [
+        {
+          id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3fe001',
+          type: 'SUSPEND_COUNTERPARTY',
+          createdAt: '2026-11-23T08:00:00.000Z',
+        },
+      ],
+    });
+    const nikanDetail = {
+      ...counterparty({}),
+      recentTrades: [
+        hedgeTrade({}),
+        hedgeTrade({
+          id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3fd003',
+          humanCode: 'H-1014',
+          quantity: '30000',
+          state: 'SETTLED',
+          goldLeg: {
+            id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3fd203',
+            direction: 'RECEIVE',
+            state: 'DISCREPANCY_SETTLED',
+            expectedQty: '30000',
+            actualQty: '29960',
+            discrepancyQty: '-40',
+            toleranceQty: '15',
+            pieceIds: [],
+            deliveredAt: null,
+          },
+        }),
+      ],
+      openReceivableQty: '25000',
+      openPayableQty: '0',
+      openCashPayableIrr: '0',
+      openCashReceivableIrr: '0',
+    };
     stubApi({
-      '/v1/staff/counterparties': {
-        counterparties: [
-          counterparty({}),
-          counterparty({
-            id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3fc002',
-            name: 'ریخته‌گری آریا',
-            status: 'LIMITED',
-            score: 62,
-            settlementTerms: { mode: 'PREPAY', settlementDays: 3, feePpm: 0 },
-            pendingApprovals: [{ id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3fe001', type: 'SUSPEND_COUNTERPARTY', createdAt: '2026-11-23T08:00:00.000Z' }],
-          }),
-        ],
+      '/v1/staff/counterparties': { counterparties: [counterparty({}), arya] },
+      '/v1/staff/counterparties/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3fc001': {
+        counterparty: nikanDetail,
+      },
+      '/v1/staff/counterparties/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3fc002': {
+        counterparty: {
+          ...arya,
+          recentTrades: [],
+          openReceivableQty: '0',
+          openPayableQty: '0',
+          openCashPayableIrr: '0',
+          openCashReceivableIrr: '0',
+        },
+      },
+      '/v1/staff/counterparties/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3fc001/credit': {
+        approvalId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3fe002',
+      },
+      '/v1/staff/counterparties/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3fc002/suspend': {
+        approvalId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3fe003',
       },
     });
-    render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/counterparties'] }))} />);
-    expect(await screen.findByText('کارگاه آبشده نیکان')).toBeTruthy();
-    expect(screen.getByText('عمده‌فروش‌ها، کارگاه‌های ذوب و صرافی‌هایی که شرکت با آن‌ها پوشش می‌گیرد؛ با سقف اعتبار و سابقه عملکرد.')).toBeTruthy();
-    expect(screen.getByText('پیش‌پرداخت · فردا')).toBeTruthy();
+    render(
+      <App
+        router={createAppRouter(createMemoryHistory({ initialEntries: ['/counterparties'] }))}
+      />,
+    );
+    expect(
+      await screen.findByText(
+        'عمده‌فروش‌ها، کارگاه‌های ذوب و صرافی‌هایی که شرکت با آن‌ها پوشش می‌گیرد؛ با سقف اعتبار و سابقه عملکرد.',
+      ),
+    ).toBeTruthy();
+    expect(await screen.findByText('پیش‌پرداخت · فردا')).toBeTruthy();
     expect(screen.getByText('پیش‌پرداخت · ۳ روز')).toBeTruthy();
-    expect(screen.getAllByText('۵٫۰۰۰ گرم تا ۲۰۰٫۰۰۰ گرم').length).toBe(2);
-    expect(screen.getAllByText(/۴۱٫۰۰٪ مصرف/).length).toBe(2);
+    expect(screen.getByText('۵ تا ۲۰۰ گرم')).toBeTruthy();
+    expect(screen.getByText('۲۰ تا ۵۰۰ گرم')).toBeTruthy();
+    expect(screen.getAllByText('۱٬۵۰۰ م').length).toBe(1);
+    expect(screen.getByText('۱٬۰۰۰ م')).toBeTruthy();
+    expect(screen.getByText('۴۱٪ مصرف')).toBeTruthy();
+    expect(screen.getByText('۹۲٪ مصرف')).toBeTruthy();
     expect(screen.getByText('۸۴')).toBeTruthy();
-    expect(screen.getByText('محدود')).toBeTruthy();
-    expect(screen.getByText('در انتظار تأیید دوم')).toBeTruthy();
-    expect(screen.getAllByText('افزودن همکار').length).toBeGreaterThan(0);
+    expect(screen.getByText('محدود · تأخیر تحویل')).toBeTruthy();
+    expect(screen.getAllByText('در انتظار تأیید دوم').length).toBeGreaterThan(0);
+    // the first partner's file opens by default
+    expect(await screen.findByText('۰٫۴ روز')).toBeTruthy();
+    expect(screen.getByText('۹۸٪')).toBeTruthy();
+    expect(screen.getByText('۱٫۲٪')).toBeTruthy();
+    expect(screen.getByText('۰٫۰۵ گرم در هر ۱۰۰ گرم')).toBeTruthy();
+    expect(screen.getByText('۱٬۵۰۰ میلیون تومان')).toBeTruthy();
+    expect(screen.getByText('در انتظار تحویل')).toBeTruthy();
+    expect(screen.getByText('تسویه · اختلاف ۰٫۰۴')).toBeTruthy();
+    expect(screen.getByText('۳۰ گرم')).toBeTruthy();
+    const calls = () =>
+      (fetch as unknown as { mock: { calls: Array<[string, RequestInit | undefined]> } }).mock
+        .calls;
+    // credit change goes to a second approval, in Rial
+    fireEvent.click(screen.getByRole('button', { name: 'ویرایش شرایط' }));
+    fireEvent.change(await screen.findByLabelText('سقف اعتبار (تومان)'), {
+      target: { value: '۲۰۰۰۰۰۰۰۰۰' },
+    });
+    fireEvent.change(screen.getByLabelText('دلیل'), { target: { value: 'سابقه خوب' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیره برای تأیید دوم' }));
+    await waitFor(() => {
+      const post = calls().find(
+        ([url, init]) => url.endsWith('/credit') && init?.method === 'POST',
+      );
+      expect(post?.[1]?.body).toBe(
+        JSON.stringify({ creditLimitIrr: '20000000000', reason: 'سابقه خوب' }),
+      );
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // pick the second partner and ask to suspend it
+    fireEvent.click(screen.getByRole('button', { name: /ریخته‌گری آریا/ }));
+    expect(await screen.findByText('ذوب و عیارسنجی · همکار از آبان ۱۴۰۵')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'تعلیق' }));
+    fireEvent.change(await screen.findByLabelText('دلیل'), { target: { value: 'تأخیر مکرر' } });
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'ذخیره برای تأیید دوم' }),
+    );
+    await waitFor(() => {
+      const post = calls().find(
+        ([url, init]) =>
+          url.endsWith('/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3fc002/suspend') && init?.method === 'POST',
+      );
+      expect(post?.[1]?.body).toBe(JSON.stringify({ reason: 'تأخیر مکرر' }));
+    });
   });
 
   it('hedging: exposure vs target, limits and the trade list with leg states', async () => {
@@ -1092,6 +1255,14 @@ describe('admin staff screens', () => {
           coins: exposure({ vault: '64', receivable: '0', customerLiabilities: '51', hardNet: '13', economicNet: '13', target: '10', band: '5', open: '3', inBand: true }),
           policy: { backToBackAboveMg: '50000', targetMg: '150000', bandMg: '20000', maxLongMg: '60000', maxShortMg: '60000', maxExposureToman: '1500000000', maxOpenHours: 4 },
           openTrades: 1,
+          book: {
+            openLongMg: '37200',
+            openShortMg: '0',
+            openExposureToman: '920000000',
+            oldestOpenAt: '2026-11-23T07:08:00.000Z',
+          },
+          breached: false,
+          breachReasons: [],
           now: '2026-11-23T08:20:00.000Z',
         },
       },
@@ -1108,18 +1279,102 @@ describe('admin staff screens', () => {
         total: 2,
       },
       '/v1/staff/counterparties': { counterparties: [counterparty({})] },
+      '/v1/staff/hedging/proposal': {
+        proposal: {
+          instrument: 'GOLD_750',
+          side: 'SELL',
+          quantity: '20000',
+          policy: 'NET',
+          backToBackAboveMg: '50000',
+          lines: [
+            {
+              rank: 1,
+              counterpartyId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3fc001',
+              name: 'کارگاه آبشده نیکان',
+              type: 'MELT_ASSAY',
+              score: 84,
+              priceToman: '24630000',
+              feePpm: '0',
+              effectivePriceToman: '24630000',
+              availableQty: '50000',
+              settlementDays: 1,
+              creditHeadroomIrr: '6000000000',
+              eligible: true,
+              ineligibleReason: null,
+              suggestedQty: '20000',
+              suggestedTotalIrr: '4926000000',
+            },
+          ],
+          suggestedQty: '20000',
+          unfilledQty: '0',
+          suggestedTotalIrr: '4926000000',
+          averageEffectivePriceToman: '24630000',
+        },
+      },
+      '/v1/staff/hedging/proposal/accept': { trades: [] },
     });
     render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/hedging'] }))} />);
     expect(await screen.findByText('وضعیت طلا نسبت به هدف')).toBeTruthy();
     expect(screen.getByText('۱۸۷٫۲۰۵ گرم')).toBeTruthy();
-    expect(screen.getByText('۱۵۰٫۰۰۰ گرم ± ۲۰٫۰۰۰')).toBeTruthy();
-    expect(screen.getByText('بیرون از محدوده')).toBeTruthy();
-    expect(screen.getByText('رد شدن از هر سقف، نوار بالای میز را قرمز و تأیید خودکار را متوقف می‌کند.')).toBeTruthy();
+    expect(screen.getByText('۱۵۰٫۰۰۰ ± ۲۰ گرم')).toBeTruthy();
+    expect(screen.getAllByText('+۳۷٫۲۰۵ گرم').length).toBe(2);
+    expect(
+      screen.getByText('سیاست: پشت‌به‌پشت برای سفارش‌های بالای ۵۰ گرم؛ محدوده خالص برای بقیه'),
+    ).toBeTruthy();
+    expect(screen.getByText('۳۷٫۲ از ۶۰ گرم')).toBeTruthy();
+    expect(screen.getByText('۹۲۰ از ۱٬۵۰۰ میلیون تومان')).toBeTruthy();
+    expect(screen.getByText('۱ ساعت ۱۲ دقیقه از ۴ ساعت')).toBeTruthy();
+    expect(screen.getByText('+۳ عدد · در محدوده')).toBeTruthy();
+    expect(
+      screen.getByText('رد شدن از هر سقف، نوار بالای میز را قرمز و تأیید خودکار را متوقف می‌کند.'),
+    ).toBeTruthy();
     expect(await screen.findByText('H-۱۰۳۱')).toBeTruthy();
     expect(screen.getAllByText('خرید از همکار').length).toBeGreaterThan(0);
     expect(screen.getAllByText('پرداخت شد').length).toBe(2);
     expect(screen.getByText('در انتظار تحویل')).toBeTruthy();
+    expect(screen.getByText('باز · طلب ۲۵ گرم')).toBeTruthy();
     expect(screen.getByText('اختلاف · تسویه ریالی')).toBeTruthy();
-    expect(screen.getByText(/اختلاف عیار · -?۰٫۱۲۰ گرم/)).toBeTruthy();
+    expect(screen.getByText('اختلاف عیار ۰٫۱۲ گرم')).toBeTruthy();
+    // quote, rank, accept with the server's split
+    const calls = () =>
+      (fetch as unknown as { mock: { calls: Array<[string, RequestInit | undefined]> } }).mock
+        .calls;
+    fireEvent.change(await screen.findByLabelText('قیمت اعلامی کارگاه آبشده نیکان'), {
+      target: { value: '۲۴۶۳۰۰۰۰' },
+    });
+    fireEvent.change(screen.getByLabelText('مقدار (میلی‌گرم یا سکه)'), {
+      target: { value: '20000' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'رتبه‌بندی' }));
+    expect(await screen.findByText('پیشنهاد: فروش ۲۰ گرم به همکاران')).toBeTruthy();
+    expect(
+      screen.getByText('جمع ۲۰ گرم · میانگین ۲۴٬۶۳۰٬۰۰۰ تومان · ۴۹۲٬۶۰۰٬۰۰۰ تومان'),
+    ).toBeTruthy();
+    const rankCall = calls().find(
+      ([url, init]) => url.endsWith('/v1/staff/hedging/proposal') && init?.method === 'POST',
+    );
+    expect(JSON.parse(String(rankCall?.[1]?.body))).toEqual({
+      instrument: 'GOLD_750',
+      side: 'SELL',
+      quantity: '20000',
+      quotes: [{ counterpartyId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3fc001', priceToman: '24630000' }],
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'ثبت معامله پوشش' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'ثبت معامله پوشش',
+      }),
+    );
+    await waitFor(() => {
+      const post = calls().find(
+        ([url, init]) =>
+          url.endsWith('/v1/staff/hedging/proposal/accept') && init?.method === 'POST',
+      );
+      expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({
+        chosenPolicy: 'NET',
+        purposeCode: 'BAND_REBALANCE',
+        lines: [{ counterpartyId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3fc001', quantity: '20000' }],
+      });
+    });
   });
 });

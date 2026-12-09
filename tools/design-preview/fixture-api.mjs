@@ -461,6 +461,84 @@ function staffVolume(from, to) {
   }
   return { volume: { period: { from, to }, days } };
 }
+const BOARD_GROWTH = [
+  4200, 4235, 4268, 4290, 4304, 4352, 4395, 4432, 4470, 4508, 4540, 4552, 4615, 4712,
+];
+function staffGrowth(from, to) {
+  const days = [];
+  for (
+    let d = Date.parse(`${from}T00:00:00Z`);
+    d <= Date.parse(`${to}T00:00:00Z`);
+    d += 86_400_000
+  ) {
+    const back = Math.round((Date.parse(`${to}T00:00:00Z`) - d) / 86_400_000);
+    days.push({
+      date: new Date(d).toISOString().slice(0, 10),
+      total: BOARD_GROWTH[13 - (back % 14)],
+    });
+  }
+  return { customerGrowth: { period: { from, to }, days } };
+}
+const staffRejections = (from, to) => ({
+  rejections: {
+    period: { from, to },
+    rows: [
+      { reason: 'PRICE_MOVE', buy: 9, sell: 4 },
+      { reason: 'CAPACITY_OR_LIQUIDITY', buy: 2, sell: 3 },
+      { reason: 'ACCOUNT_RESTRICTION', buy: 2, sell: 1 },
+      { reason: 'SUSPECTED_FRAUD', buy: 1, sell: 0 },
+      { reason: 'OTHER', buy: 0, sell: 0 },
+      { reason: 'EXPIRED', buy: 1, sell: 1 },
+    ],
+    ordersPlaced: 1150,
+  },
+});
+const staffTop = (from, to) => ({
+  topCustomers: {
+    period: { from, to },
+    customers: [
+      { customerId: id(501), name: 'رضا حسینی', level: 'L3', volumeIrr: '98400000000', trades: 27 },
+      { customerId: id(502), name: 'علی رضایی', level: 'L3', volumeIrr: '71200000000', trades: 62 },
+      {
+        customerId: id(503),
+        name: 'امیر صادقی',
+        level: 'L3',
+        volumeIrr: '39800000000',
+        trades: 41,
+      },
+      {
+        customerId: id(504),
+        name: 'مریم کریمی',
+        level: 'L2',
+        volumeIrr: '22100000000',
+        trades: 14,
+      },
+    ],
+  },
+});
+const reportRun = (n, kind, from, to, at) => ({
+  id: id(900 + n),
+  kind,
+  period: { from, to },
+  trigger: 'SCHEDULE',
+  requestedByName: null,
+  rowCount: 120,
+  sizeBytes: 18000,
+  sha256: 'a'.repeat(64),
+  createdAt: at,
+});
+const staffReady = {
+  ready: [
+    {
+      kind: 'DAILY_TRADES',
+      latest: reportRun(1, 'DAILY_TRADES', '2026-11-14', '2026-11-14', '2026-11-14T20:00:00.000Z'),
+    },
+    { kind: 'FEES', latest: null },
+    { kind: 'INVENTORY_COVERAGE', latest: null },
+    { kind: 'DEPOSITS_WITHDRAWALS', latest: null },
+    { kind: 'STAFF_ACTIVITY', latest: null },
+  ],
+};
 // AdminOrders board rows (19:22–19:57, 24 Aban 1405)
 const boardOrder = (n, name, mobile, side, instrument, quantity, priceToman, totalToman, decider, hm, state, autoApproved) => ({
   id: id(480 + n), humanCode: String(48200 + n), customerId: id(500 + n), customerName: name, kycLevel: 'L2', instrument, side, state,
@@ -705,12 +783,828 @@ const staffCustomerDetail = {
   orderCount: 23,
 };
 
+// AdminTreasury board figures
+const shima = 'شیما زارعی';
+const yesterdayAt = (hm) => new Date(Date.parse(staffAt(hm)) - 86_400_000).toISOString();
+const piece = (n, code, kind, status, w, purity, eq, extra = {}) => ({
+  id: id(1400 + n),
+  code,
+  kind,
+  status,
+  scaleWeightMg: w,
+  purityPpt: purity,
+  eq750Mg: eq,
+  coinCount: null,
+  assayCode: null,
+  lab: null,
+  sealNumber: null,
+  location: '—',
+  reservedForDeliveryId: null,
+  sourceName: null,
+  backing: status === 'FREE' || status === 'RESERVED_DELIVERY',
+  version: 1,
+  createdAt: staffAt('11:05'),
+  ...extra,
+});
+const staffPieces = [
+  piece(1, 'P-0412', 'MELTED', 'FREE', '112340', '740', '110842', {
+    assayCode: '88120',
+    lab: 'آزمایشگاه الف',
+    location: 'قفسه ۲',
+  }),
+  piece(2, 'P-0411', 'MELTED', 'FREE', '98115', '745', '97461', {
+    assayCode: '88097',
+    lab: 'آزمایشگاه الف',
+    location: 'قفسه ۲',
+  }),
+  piece(3, 'P-0410', 'MELTED', 'FREE', '150002', '750', '150002', {
+    assayCode: '87955',
+    lab: 'آزمایشگاه ب',
+    location: 'قفسه ۱',
+  }),
+  piece(4, 'B-0031', 'DELIVERY_BAR', 'RESERVED_DELIVERY', '2500', '750', '2500', {
+    assayCode: '31044',
+    location: 'کشوی تحویل',
+    reservedForDeliveryId: id(1490),
+  }),
+  piece(5, 'B-0030', 'DELIVERY_BAR', 'RESERVED_DELIVERY', '2500', '750', '2500', {
+    assayCode: '31043',
+    location: 'کشوی تحویل',
+    reservedForDeliveryId: id(1490),
+  }),
+  piece(6, 'B-0027', 'DELIVERY_BAR', 'FREE', '5000', '750', '5000', {
+    assayCode: '29880',
+    location: 'کشوی تحویل',
+  }),
+  piece(7, 'P-0409', 'MELTED', 'FREE', '61480', '738', '60496', {
+    assayCode: '87901',
+    lab: 'آزمایشگاه الف',
+    location: 'قفسه ۱',
+  }),
+  piece(8, 'H-1031', 'HEDGE_IN_TRANSIT', 'IN_TRANSIT', '25000', '750', '25000', {
+    sourceName: 'کارگاه آبشده نیکان',
+  }),
+  piece(9, 'C-0001', 'COIN_BATCH', 'FREE', null, null, null, {
+    coinCount: '64',
+    sealNumber: '5510',
+    location: 'صندوق سکه',
+  }),
+];
+const pieceCounts = { ALL: 33, MELTED: 26, DELIVERY_BAR: 5, COIN_BATCH: 1, IN_TRANSIT: 1 };
+function staffPieceList(q) {
+  const filter = q.get('filter') ?? 'ALL';
+  const search = (q.get('q') ?? '').toUpperCase();
+  const limit = Number(q.get('limit') ?? '50');
+  let pieces = staffPieces;
+  if (filter === 'IN_TRANSIT') pieces = pieces.filter((p) => p.status === 'IN_TRANSIT');
+  else if (filter !== 'ALL')
+    pieces = pieces.filter((p) => p.kind === filter && p.status !== 'IN_TRANSIT');
+  if (search)
+    pieces = pieces.filter(
+      (p) =>
+        p.code.includes(search) ||
+        (p.assayCode ?? '').includes(search) ||
+        (p.sealNumber ?? '').includes(search),
+    );
+  const total = search ? pieces.length : (pieceCounts[filter] ?? pieces.length);
+  return {
+    pieces: pieces.slice(0, limit),
+    total,
+    offset: Number(q.get('offset') ?? '0'),
+    limit,
+    counts: pieceCounts,
+  };
+}
+const safeSession = (n, purpose, at, confirmer, note) => ({
+  id: id(1450 + n),
+  purpose,
+  state: 'CLOSED',
+  openerId: id(1460),
+  openerName: shima,
+  confirmerId: id(1461),
+  confirmerName: confirmer,
+  requestedAt: at,
+  openedAt: at,
+  closedAt: at,
+  note,
+  version: 3,
+});
+const treasuryUnit = (vault, backingPieces, liabilities, capacity, coveragePpm) => ({
+  vault,
+  pieceBacked: vault,
+  backingPieces,
+  ledgerVault: vault,
+  source: 'PIECES',
+  customerLiabilities: liabilities,
+  openBuyOrders: '0',
+  capacity,
+  coveragePpm,
+});
+const staffTreasury = {
+  treasury: {
+    gold: treasuryUnit('1248420', 32, '1086215', '134705', '1149330'),
+    coins: treasuryUnit('64', 1, '51', '13', '1254901'),
+    goldHolders: 412,
+    countDiffOpen: false,
+    openItems: [],
+    activeCount: null,
+    lastCount: {
+      id: id(1470),
+      scheduledFor: yesterdayAt('21:00'),
+      state: 'COMPLETED',
+      starterId: id(1460),
+      starterName: shima,
+      confirmerId: id(1462),
+      confirmerName: staffNames.kaveh,
+      startedAt: yesterdayAt('20:41'),
+      completedAt: yesterdayAt('21:04'),
+      goldMgCounted: '1248420',
+      coinsCounted: '64',
+      goldMgSystem: '1248420',
+      coinsSystem: '64',
+      goldMgLedger: '1248420',
+      coinsLedger: '64',
+      goldDiffMg: '0',
+      coinDiff: '0',
+      note: null,
+      version: 2,
+    },
+    safe: {
+      active: [],
+      recent: [
+        safeSession(
+          1,
+          'OUTBOUND',
+          staffAt('19:20'),
+          staffNames.nima,
+          'برداشت ۲ شمش ۲٫۵ گرم برای تحویل ۷۷۱۲',
+        ),
+        safeSession(
+          2,
+          'INTAKE',
+          staffAt('11:05'),
+          staffNames.kaveh,
+          'ورود قطعه P-۰۴۱۲ (۱۱۲٫۳۴۰ گرم)',
+        ),
+        safeSession(3, 'COUNT', yesterdayAt('21:04'), staffNames.kaveh, null),
+      ],
+    },
+    deliveryBars: [
+      { sizeMg: '1000', free: 3, reserved: 0 },
+      { sizeMg: '2500', free: 0, reserved: 2 },
+      { sizeMg: '5000', free: 1, reserved: 0 },
+      { sizeMg: '10000', free: 0, reserved: 0 },
+    ],
+    now: staffAt('19:59'),
+  },
+};
+
+// AdminHedge / AdminCounterparties board figures
+const cpId = {
+  nikan: id(1501),
+  amin: id(1502),
+  central: id(1503),
+  parse: id(1504),
+  arya: id(1505),
+};
+const counterparty = (
+  key,
+  name,
+  type,
+  unit,
+  mode,
+  days,
+  minLot,
+  maxLot,
+  limitIrr,
+  usedPpm,
+  score,
+  extra = {},
+) => {
+  const used = (BigInt(limitIrr) * BigInt(usedPpm)) / 1_000_000n;
+  return {
+    id: cpId[key],
+    name,
+    type,
+    unit,
+    settlementTerms: { mode, settlementDays: days, feePpm: 0 },
+    minLot,
+    maxLot,
+    creditLimitIrr: limitIrr,
+    creditUsedIrr: used.toString(),
+    creditHeadroomIrr: (BigInt(limitIrr) - used).toString(),
+    creditUsedPpm: String(usedPpm),
+    weightToleranceMgPer100g: '50',
+    status: 'ACTIVE',
+    statusReason: null,
+    score,
+    metrics: { fillRatePpm: 980000, avgDelayHours: 10, assayDiffRatePpm: 12000, trades: 41 },
+    pendingApprovals: [],
+    version: 3,
+    createdAt: '2025-09-28T08:00:00.000Z',
+    ...extra,
+  };
+};
+const staffCounterparties = [
+  counterparty(
+    'nikan',
+    'کارگاه آبشده نیکان',
+    'MELT_ASSAY',
+    'XAU750_MG',
+    'PREPAY',
+    1,
+    '5000',
+    '200000',
+    '15000000000',
+    410000,
+    84,
+  ),
+  counterparty(
+    'amin',
+    'زرگری امین',
+    'WHOLESALE',
+    'XAU750_MG',
+    'DVP',
+    0,
+    '1000',
+    '50000',
+    '10000000000',
+    160000,
+    96,
+  ),
+  counterparty(
+    'central',
+    'طلای بازار مرکزی',
+    'WHOLESALE',
+    'XAU750_MG',
+    'PAY_AFTER_DELIVERY',
+    1,
+    '5000',
+    '100000',
+    '20000000000',
+    400000,
+    91,
+  ),
+  counterparty(
+    'parse',
+    'صرافی طلای پارسه',
+    'COIN',
+    'EMAMI_PC',
+    'DVP',
+    0,
+    '1',
+    '20',
+    '8000000000',
+    0,
+    88,
+  ),
+  counterparty(
+    'arya',
+    'ریخته‌گری آریا',
+    'MELT_ASSAY',
+    'XAU750_MG',
+    'PREPAY',
+    3,
+    '20000',
+    '500000',
+    '10000000000',
+    920000,
+    62,
+    { status: 'LIMITED', statusReason: 'تأخیر تحویل' },
+  ),
+];
+const exposureUnit = (vault, receivable, payable, liabilities, target, band, inBand) => {
+  const hardNet = BigInt(vault) - BigInt(payable) - BigInt(liabilities);
+  const economicNet = hardNet + BigInt(receivable);
+  return {
+    vault,
+    receivable,
+    payable,
+    customerLiabilities: liabilities,
+    hardNet: hardNet.toString(),
+    economicNet: economicNet.toString(),
+    target,
+    band,
+    open: (economicNet - BigInt(target)).toString(),
+    inBand,
+  };
+};
+const staffHedging = {
+  hedging: {
+    gold: exposureUnit('1248420', '25000', '0', '1086215', '150000', '20000', false),
+    coins: exposureUnit('64', '0', '0', '51', '10', '5', true),
+    policy: {
+      backToBackAboveMg: '50000',
+      targetMg: '150000',
+      bandMg: '20000',
+      maxLongMg: '60000',
+      maxShortMg: '60000',
+      maxExposureToman: '1500000000',
+      maxOpenHours: 4,
+    },
+    openTrades: 2,
+    book: {
+      openLongMg: '37200',
+      openShortMg: '0',
+      openExposureToman: '920000000',
+      oldestOpenAt: staffAt('18:47'),
+    },
+    breached: false,
+    breachReasons: [],
+    now: staffAt('19:59'),
+  },
+};
+const proposalLine = (
+  rank,
+  key,
+  name,
+  type,
+  score,
+  price,
+  avail,
+  days,
+  headroomIrr,
+  share,
+  shareTotalIrr,
+) => ({
+  rank,
+  counterpartyId: cpId[key],
+  name,
+  type,
+  score,
+  priceToman: price,
+  feePpm: '0',
+  effectivePriceToman: price,
+  availableQty: avail,
+  settlementDays: days,
+  creditHeadroomIrr: headroomIrr,
+  eligible: true,
+  ineligibleReason: null,
+  suggestedQty: share,
+  suggestedTotalIrr: shareTotalIrr,
+});
+const staffProposal = {
+  proposal: {
+    instrument: 'GOLD_750',
+    side: 'SELL',
+    quantity: '20000',
+    policy: 'NET',
+    backToBackAboveMg: '50000',
+    lines: [
+      proposalLine(
+        1,
+        'amin',
+        'زرگری امین',
+        'WHOLESALE',
+        96,
+        '24668000',
+        '12000',
+        0,
+        '8400000000',
+        '12000',
+        '2960160000',
+      ),
+      proposalLine(
+        2,
+        'central',
+        'طلای بازار مرکزی',
+        'WHOLESALE',
+        91,
+        '24655000',
+        '30000',
+        1,
+        '12000000000',
+        '8000',
+        '1972400000',
+      ),
+      proposalLine(
+        3,
+        'nikan',
+        'کارگاه آبشده نیکان',
+        'MELT_ASSAY',
+        84,
+        '24630000',
+        '50000',
+        1,
+        '6000000000',
+        '0',
+        '0',
+      ),
+    ],
+    suggestedQty: '20000',
+    unfilledQty: '0',
+    suggestedTotalIrr: '4932560000',
+    averageEffectivePriceToman: '24662800',
+  },
+};
+const hedgeTrade = (n, code, key, name, side, unit, qty, price, cash, gold, state, extra = {}) => ({
+  id: id(1520 + n),
+  humanCode: code,
+  counterpartyId: cpId[key],
+  counterpartyName: name,
+  side,
+  instrument: unit === 'EMAMI_PC' ? 'EMAMI_COIN' : 'GOLD_750',
+  unit,
+  quantity: qty,
+  priceToman: price,
+  feePpm: '0',
+  notionalIrr: '0',
+  feeIrr: '0',
+  totalIrr: '0',
+  purposeCode: 'BAND_REBALANCE',
+  state,
+  settlementDueAt: staffAt('23:59'),
+  note: null,
+  createdBy: staffMe,
+  createdAt: staffAt('18:47'),
+  version: 2,
+  cashLeg: {
+    id: id(1540 + n),
+    direction: side === 'BUY' ? 'PAY' : 'RECEIVE',
+    state: cash,
+    amountIrr: '0',
+    settledAt: null,
+    journalId: null,
+    trackingNumber: null,
+  },
+  goldLeg: {
+    id: id(1560 + n),
+    direction: side === 'BUY' ? 'RECEIVE' : 'DELIVER',
+    state: gold,
+    expectedQty: qty,
+    actualQty: null,
+    discrepancyQty: null,
+    toleranceQty: null,
+    pieceIds: [],
+    deliveredAt: null,
+    ...extra,
+  },
+  allocations: [],
+  allocatedQty: '0',
+});
+const staffHedgeTrades = {
+  trades: [
+    hedgeTrade(
+      1,
+      'H-1031',
+      'nikan',
+      'کارگاه آبشده نیکان',
+      'BUY',
+      'XAU750_MG',
+      '25000',
+      '24640000',
+      'PAID',
+      'PENDING_DELIVERY',
+      'OPEN',
+    ),
+    hedgeTrade(
+      2,
+      'H-1030',
+      'amin',
+      'زرگری امین',
+      'SELL',
+      'XAU750_MG',
+      '15000',
+      '24671000',
+      'RECEIVED',
+      'DELIVERED',
+      'SETTLED',
+    ),
+    hedgeTrade(
+      3,
+      'H-1029',
+      'central',
+      'طلای بازار مرکزی',
+      'BUY',
+      'XAU750_MG',
+      '40000',
+      '24602000',
+      'PAID',
+      'DISCREPANCY',
+      'DISCREPANCY',
+      { discrepancyQty: '-120' },
+    ),
+    hedgeTrade(
+      4,
+      'H-1028',
+      'amin',
+      'زرگری امین',
+      'BUY',
+      'EMAMI_PC',
+      '3',
+      '251900000',
+      'PAID',
+      'DELIVERED',
+      'SETTLED',
+    ),
+  ],
+  total: 4,
+};
+
+// AdminReconcile board figures (business day 23 Aban = 2026-11-14)
+const recDay = (date, state, open, resolved, closedBy) => ({
+  businessDate: date,
+  cutoffFrom: `${date}T00:00:00.000Z`,
+  cutoffTo: `${date}T20:30:00.000Z`,
+  state,
+  reconciledAt: null,
+  openCases: Object.values(open).reduce((a, b) => a + b, 0),
+  closeApprovalRequestId: null,
+  closedBy: closedBy ? staffMe : null,
+  closedByName: closedBy ?? null,
+  closedAt: null,
+  openBySource: { bank: 0, vault: 0, counterparties: 0, ledger: 0, ...open },
+  resolvedBySource: { bank: 0, vault: 0, counterparties: 0, ledger: 0, ...resolved },
+});
+const recDays = {
+  days: [
+    recDay('2026-11-14', 'OPEN', { bank: 1, counterparties: 1 }, {}, null),
+    recDay('2026-11-13', 'CLOSED', {}, {}, staffNames.kaveh),
+    recDay('2026-11-12', 'CLOSED', {}, { counterparties: 1 }, staffNames.kaveh),
+    recDay('2026-11-11', 'CLOSED', {}, {}, staffNames.elham),
+  ],
+};
+const recCase = (n, kind, unit, amount, subject, note) => ({
+  id: id(1600 + n),
+  businessDate: '2026-11-14',
+  kind,
+  refKey: id(1620 + n),
+  unit,
+  amount,
+  state: 'OPEN',
+  resolution: null,
+  openedRunId: id(1640),
+  resolvedRunId: null,
+  resolvedAt: null,
+  createdAt: '2026-11-14T21:00:00.000Z',
+  resolvedBy: null,
+  resolvedRef: null,
+  carriedUntil: null,
+  note,
+  overdue: false,
+  subject: {
+    trackingNumber: null,
+    iban: null,
+    journalType: null,
+    counterpartyName: null,
+    ...subject,
+  },
+});
+const recDetail = {
+  day: recDays.days[0],
+  snapshot: {
+    customerFundsBankIrr: '184206500000',
+    operatingBankIrr: '52000000000',
+    customerLiabilitiesIrr: '184206500000',
+    segregationGapIrr: '0',
+  },
+  cases: [
+    recCase(
+      1,
+      'COUNTERPARTY_DIFF',
+      'XAU750_MG',
+      '-120',
+      { counterpartyName: 'طلای بازار مرکزی' },
+      'عیار ۷۴۸ به‌جای ۷۵۰ پس از عیارسنجی دوباره',
+    ),
+    recCase(
+      2,
+      'BANK_UNMATCHED_JOURNAL',
+      'IRR',
+      '800000000',
+      { journalType: 'DEPOSIT' },
+      'واریز پایا؛ سیکل بعدی ۱۰:۴۵ فردا',
+    ),
+  ],
+  runs: [],
+  openLedgerFindings: 0,
+  openInventoryItems: 0,
+  blocking: { openCases: 2, overdueCarried: 0, ledgerFindings: 0, inventoryItems: 0, total: 2 },
+  vault: {
+    goldLedgerMg: '1248420',
+    coinsLedger: '64',
+    count: {
+      completedAt: '2026-11-14T17:34:00.000Z',
+      goldMgCounted: '1248420',
+      goldMgLedger: '1248420',
+      coinsCounted: '64',
+      coinsLedger: '64',
+    },
+  },
+};
+const recPositions = {
+  counterparties: [
+    {
+      counterpartyId: cpId.central,
+      counterpartyName: 'طلای بازار مرکزی',
+      unit: 'XAU750_MG',
+      derivedNet: '65000',
+      statedNet: '64880',
+      revision: 1,
+      differenceNet: '-120',
+    },
+  ],
+};
+const recSegregation = {
+  segregation: {
+    customerFundsBankIrr: '184206500000',
+    customerLiabilitiesIrr: '184206500000',
+    operatingBankIrr: '21400000000',
+    accounts: {
+      customerFunds: [{ id: id(1650), bankNameFa: 'بانک ملت', iban: 'IR760120000000000000000001' }],
+      operating: [],
+    },
+    transfers: [],
+  },
+};
+const recStatements = {
+  statements: [
+    {
+      id: id(1651),
+      companyIban: 'IR760120000000000000000001',
+      lineCount: 312,
+      matchedCount: 311,
+      createdAt: '2026-11-14T19:40:00.000Z',
+    },
+  ],
+};
+
+// AdminFinance board figures (Aban to date)
+const finWac = { realisedToDateIrr: '0', midToman: '24717000', events: 4 };
+const staffFinance = {
+  finance: {
+    period: {
+      from: '2026-10-23',
+      to: '2026-11-15',
+      startsAt: '2026-10-22T20:30:00.000Z',
+      endsAt: '2026-11-15T20:30:00.000Z',
+    },
+    income: {
+      spreadIrr: '19200000000',
+      commissionIrr: '17040000000',
+      counterpartyImprovementIrr: '520000000',
+      ordersCounted: 412,
+      hedgesCounted: 31,
+      hedgesWithoutMid: 0,
+    },
+    counterpartyFeesIrr: '0',
+    expenses: { totalIrr: '14500000000', byGroup: [] },
+    netBeforeTaxIrr: '22080000000',
+    goldEquivalent: { mg: '89400', midToman: '24717000', publishedAt: staffAt('19:30') },
+    goldAcquiredMg: '45200',
+    companyGoldMg: { start: '117005', end: '162205' },
+    wac: {
+      units: [
+        {
+          ...finWac,
+          unit: 'XAU750_MG',
+          quantity: '162205',
+          basisIrr: '39000000000',
+          averageCostToman: '24043623',
+          realisedIrr: '150000000',
+          markIrr: '40092209850',
+          unrealisedIrr: '1092209850',
+          capitalWithoutMid: 0,
+        },
+        {
+          ...finWac,
+          unit: 'EMAMI_PC',
+          quantity: '64',
+          basisIrr: '16121600000',
+          averageCostToman: '251900000',
+          realisedIrr: '0',
+          markIrr: null,
+          unrealisedIrr: null,
+          capitalWithoutMid: 0,
+        },
+      ],
+      unattributedJournals: 0,
+    },
+  },
+};
+const journal = (n, number, type, hm, actorType, actorName, debits) => ({
+  id: id(1700 + n),
+  number,
+  type,
+  createdAt: staffAt(hm),
+  actorType,
+  actorName,
+  causationType: null,
+  causationId: null,
+  debits,
+});
+const staffJournals = {
+  journals: [
+    journal(1, '204418', 'ORDER_SELL_COMPLETED', '19:54', 'system', null, [
+      { unit: 'IRR', amount: '1967440000' },
+      { unit: 'XAU750_MG', amount: '8000' },
+    ]),
+    journal(2, '204417', 'DEPOSIT', '19:42', 'staff', staffNames.kaveh, [
+      { unit: 'IRR', amount: '900000000' },
+    ]),
+    journal(3, '204412', 'EXPENSE', '18:30', 'staff', staffNames.kaveh, [
+      { unit: 'IRR', amount: '182000000' },
+    ]),
+    journal(4, '204409', 'HEDGE_TRADE_OPEN', '18:12', 'staff', staffNames.nima, [
+      { unit: 'IRR', amount: '3700650000' },
+      { unit: 'XAU750_MG', amount: '15000' },
+    ]),
+  ],
+};
+const staffPolicies = {
+  policies: {
+    minCompanyGoldMg: '100000',
+    freeLiquidityToman: '1000000000',
+    profitToGoldPpm: '500000',
+    targetMg: '150000',
+    bandMg: '20000',
+    taxRatePpm: null,
+    pending: [],
+  },
+};
+
+const staffCounterpartyDetail = (cpKey) => {
+  const c = staffCounterparties.find((x) => x.id === cpKey) ?? staffCounterparties[0];
+  const trades =
+    c.id === cpId.nikan
+      ? [
+          hedgeTrade(
+            1,
+            'H-1031',
+            'nikan',
+            c.name,
+            'BUY',
+            'XAU750_MG',
+            '25000',
+            '24640000',
+            'PAID',
+            'PENDING_DELIVERY',
+            'OPEN',
+          ),
+          hedgeTrade(
+            5,
+            'H-1022',
+            'nikan',
+            c.name,
+            'BUY',
+            'XAU750_MG',
+            '60000',
+            '24580000',
+            'PAID',
+            'DELIVERED',
+            'SETTLED',
+          ),
+          hedgeTrade(
+            6,
+            'H-1014',
+            'nikan',
+            c.name,
+            'BUY',
+            'XAU750_MG',
+            '30000',
+            '24510000',
+            'PAID',
+            'DISCREPANCY_SETTLED',
+            'SETTLED',
+            { discrepancyQty: '-40' },
+          ),
+        ]
+      : staffHedgeTrades.trades.filter((tr) => tr.counterpartyId === c.id);
+  return {
+    counterparty: {
+      ...c,
+      recentTrades: trades,
+      openReceivableQty: c.id === cpId.nikan ? '25000' : '0',
+      openPayableQty: '0',
+      openCashPayableIrr: '0',
+      openCashReceivableIrr: '0',
+    },
+  };
+};
+
 function staffGet(path, q) {
   if (path === '/v1/staff/dashboard/shell') return staffShell;
   if (path === '/v1/staff/dashboard') return staffDashboard;
   if (path === '/v1/staff/desk') return staffDesk;
-  if (path === '/v1/staff/auth/me') return { staff: { id: staffMe, username: 'elham', displayName: staffNames.elham, role: 'GENERAL_MANAGER', permissions: ['decide_orders'] } };
-  if (path === '/v1/staff/reports/volume') return staffVolume(q.get('from') ?? '2026-11-02', q.get('to') ?? '2026-11-15');
+  if (path === '/v1/staff/auth/me')
+    return {
+      staff: {
+        id: staffMe,
+        username: 'elham',
+        displayName: staffNames.elham,
+        role: 'GENERAL_MANAGER',
+        permissions: ['decide_orders', 'settings_staff'],
+      },
+    };
+  if (path === '/v1/staff/reports/customer-growth')
+    return staffGrowth(q.get('from') ?? '2026-11-02', q.get('to') ?? '2026-11-15');
+  if (path === '/v1/staff/reports/rejections')
+    return staffRejections(q.get('from') ?? '2026-11-02', q.get('to') ?? '2026-11-15');
+  if (path === '/v1/staff/reports/top-customers')
+    return staffTop(q.get('from') ?? '2026-10-23', q.get('to') ?? '2026-11-15');
+  if (path === '/v1/staff/reports/ready') return staffReady;
+  if (path === '/v1/staff/reports/volume')
+    return staffVolume(q.get('from') ?? '2026-11-02', q.get('to') ?? '2026-11-15');
   if (path === '/v1/staff/orders') {
     const limit = Number(q.get('limit') ?? '50');
     if (q.get('q')) return { orders: staffOrders.slice(0, limit), total: 23, offset: 0, limit, counts: { all: 23, DESK: 1, COMPLETED: 21, NOT_DONE: 1, MANUAL_REVIEW: 0 }, kpis: staffOrderKpis };
@@ -721,6 +1615,31 @@ function staffGet(path, q) {
   if (path === '/v1/staff/pricing/intraday') return staffIntraday;
   if (path === '/v1/staff/pricing/changes') return staffChanges;
   if (path === '/v1/staff/market') return staffMarket;
+  if (path === '/v1/staff/treasury') return staffTreasury;
+  if (path === '/v1/staff/hedging') return staffHedging;
+  if (path === '/v1/staff/hedging/trades') return staffHedgeTrades;
+  if (path === '/v1/staff/counterparties')
+    return {
+      counterparties: q.get('type')
+        ? staffCounterparties.filter((c) => c.type === q.get('type'))
+        : staffCounterparties,
+    };
+  if (path.startsWith('/v1/staff/counterparties/'))
+    return staffCounterpartyDetail(path.split('/')[4]);
+  if (path === '/v1/staff/reconciliation/days') return recDays;
+  if (/^\/v1\/staff\/reconciliation\/days\/[0-9-]+\/counterparties$/.test(path))
+    return recPositions;
+  if (/^\/v1\/staff\/reconciliation\/days\/[0-9-]+$/.test(path))
+    return {
+      ...recDetail,
+      day: recDays.days.find((d) => d.businessDate === path.split('/')[5]) ?? recDetail.day,
+    };
+  if (path === '/v1/staff/treasury/segregation') return recSegregation;
+  if (path === '/v1/staff/bank-statements') return recStatements;
+  if (path === '/v1/staff/finance') return staffFinance;
+  if (path === '/v1/staff/ledger/journals') return staffJournals;
+  if (path === '/v1/staff/treasury/policies') return staffPolicies;
+  if (path === '/v1/staff/inventory/pieces') return staffPieceList(q);
   if (path === '/v1/staff/kyc') return staffKyc;
   if (path.startsWith('/v1/staff/kyc/')) return { id: path.split('/')[4], birthDate: '1374/04/12' };
   if (path === '/v1/staff/customers') return staffCustomers;
@@ -818,6 +1737,9 @@ createServer((req, res) => {
   }
   if (req.method === 'POST' && path === '/v1/orders') {
     return void readJson(req).then(() => send(201, placeOrder()));
+  }
+  if (req.method === 'POST' && path === '/v1/staff/hedging/proposal') {
+    return void readJson(req).then(() => send(200, staffProposal));
   }
   if (req.method === 'GET') {
     const q = new URL(req.url ?? '/', 'http://localhost').searchParams;

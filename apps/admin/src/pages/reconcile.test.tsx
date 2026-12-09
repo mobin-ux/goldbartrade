@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App.js';
@@ -34,6 +34,7 @@ const day = {
   closedByName: null,
   closedAt: null,
   openBySource: open,
+  resolvedBySource: { bank: 0, vault: 0, counterparties: 0, ledger: 0 },
 };
 const subject = { trackingNumber: null, iban: null, journalType: null, counterpartyName: null };
 const baseCase = {
@@ -54,7 +55,18 @@ const baseCase = {
 function routes(overrides: Record<string, unknown> = {}) {
   return {
     '/v1/staff/reconciliation/days': {
-      days: [day, { ...day, businessDate: '2026-11-13', state: 'CLOSED', openCases: 0, closedByName: 'کاوه مرادی', openBySource: { bank: 0, vault: 0, counterparties: 0, ledger: 0 } }],
+      days: [
+        day,
+        {
+          ...day,
+          businessDate: '2026-11-13',
+          state: 'CLOSED',
+          openCases: 0,
+          closedByName: 'کاوه مرادی',
+          openBySource: { bank: 0, vault: 0, counterparties: 0, ledger: 0 },
+          resolvedBySource: { bank: 0, vault: 0, counterparties: 1, ledger: 0 },
+        },
+      ],
     },
     [`/v1/staff/reconciliation/days/${DATE}`]: {
       day,
@@ -95,6 +107,7 @@ describe('AdminReconcile', () => {
   it('formats signed figures in their unit', () => {
     expect(quantity('IRR', '-500000')).toBe('−۵۰٬۰۰۰ تومان');
     expect(quantity('XAU750_MG', '120')).toBe('۰٫۱۲۰ گرم');
+    expect(quantity('XAU750_MG', '1248420')).toBe('۱٬۲۴۸٫۴۲۰ گرم');
     expect(quantity('EMAMI_PC', '64')).toBe('۶۴ عدد');
   });
 
@@ -115,7 +128,27 @@ describe('AdminReconcile', () => {
     expect(screen.getByText('تا مغایرت باز هست، روز بسته نمی‌شود')).toBeTruthy();
     // past days name the checker of a closed day
     expect(screen.getByText('کاوه مرادی')).toBeTruthy();
+    expect(screen.getByText('۱ مغایرت · بسته شد')).toBeTruthy();
     expect(await screen.findByText('۳۱۱')).toBeTruthy();
+    expect(screen.getAllByText('۱٬۲۴۸٬۴۲۰٫۰۰۰ گرم')).toHaveLength(2);
+    // a correcting journal goes to the second approval with its note
+    fireEvent.click(screen.getByRole('button', { name: 'سند اصلاحی' }));
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.change(within(dialog).getByLabelText('توضیح'), { target: { value: 'کارمزد بانک' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'سند اصلاحی' }));
+    const calls = () =>
+      (fetch as unknown as { mock: { calls: Array<[string, RequestInit | undefined]> } }).mock
+        .calls;
+    await waitFor(() => {
+      const post = calls().find(
+        ([url, init]) =>
+          url.endsWith(`/v1/staff/reconciliation/cases/${ID(1)}/correct`) &&
+          init?.method === 'POST',
+      );
+      expect(post?.[1]?.body).toBe(
+        JSON.stringify({ counterAccount: 'expenses', note: 'کارمزد بانک' }),
+      );
+    });
   });
 
   it('says so when no day has been reconciled yet', async () => {

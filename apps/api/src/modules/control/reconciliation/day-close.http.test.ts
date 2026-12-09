@@ -311,6 +311,16 @@ describe.skipIf(ctx === null)('resolving cases and closing business days (ADR 00
     const line = await ctx!.db.selectFrom('bank_statement_rows').select(['matched_kind', 'matched_id', 'matched_by']).where('id', '=', lineCase.refKey).executeTakeFirstOrThrow();
     expect(line).toEqual({ matched_kind: 'expense', matched_id: exp4.id, matched_by: fin.id });
     expect((await run(D4)).day.state).toBe('RECONCILED');
+    // the past-days table counts the day's matched lines as resolved, not open
+    const listed = (
+      await t.request('GET', `/v1/staff/reconciliation/days?from=${D4}&to=${D4}`, {
+        cookie: desk.cookie,
+      })
+    ).json['days'] as Array<Record<string, unknown>>;
+    expect(listed[0]).toMatchObject({
+      openBySource: { bank: 0 },
+      resolvedBySource: { bank: matched.cases.length, vault: 0, counterparties: 0 },
+    });
   });
 
   it('a day cannot close before an earlier one, even directly in the database; corrections never change', async () => {

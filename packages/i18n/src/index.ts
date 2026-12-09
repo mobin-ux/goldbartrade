@@ -517,7 +517,119 @@ export const messages = {
   'admin.market.capMg': 'سقف هر سفارش (میلی‌گرم)',
   'admin.market.saved': 'تغییر ثبت شد',
   'admin.close': 'بستن',
-  'admin.kyc.subtitle': 'بیشتر درخواست‌ها با استعلام خودکار تأیید می‌شوند. اینجا فقط مواردی می‌آیند که مغایرت دارند یا مدرک دستی می‌خواهند.',
+  'admin.finance.million': 'میلیون',
+  'admin.finance.period': 'دوره گزارش',
+  'admin.finance.millionToman': 'میلیون تومان',
+  'admin.finance.kpi.spreadHint': 'از {from} · {share} درآمد',
+  'admin.finance.kpi.startOf': 'شروع {month}:',
+  'admin.reconcile.headStatus': '{day} · {n} از ۴ تطبیق‌شده',
+  /** PROVISIONAL */
+  'admin.reconcile.uploaded': 'صورت‌حساب بارگذاری شد.',
+  'admin.counterparties.millionShort': '{n} م',
+  'admin.counterparties.millionToman': '{n} میلیون تومان',
+  'admin.counterparties.typeLabel': 'نوع همکار',
+  /** PROVISIONAL */
+  'admin.counterparties.added': 'همکار ثبت شد.',
+  'admin.counterparties.settledDiff': 'تسویه · اختلاف {qty}',
+  'admin.counterparties.daysN': '{n} روز',
+  'admin.counterparties.since': '{type} · همکار از {when}',
+  'admin.counterparties.tolerancePer': '{g} گرم در هر ۱۰۰ گرم',
+  'admin.counterparties.side.BUY': 'خرید',
+  'admin.counterparties.side.SELL': 'فروش',
+  /** PROVISIONAL */
+  'admin.counterparties.sentForSecond': 'درخواست برای تأیید دوم ثبت شد.',
+  /** PROVISIONAL */
+  'admin.counterparties.saved': 'شرایط همکار ذخیره شد.',
+  /** PROVISIONAL */
+  'admin.counterparties.saveTerms': 'ذخیره شرایط',
+  /** PROVISIONAL */
+  'admin.counterparties.now': 'فعلی',
+  /** PROVISIONAL */
+  'admin.counterparties.creditHint': 'تغییر سقف اعتبار پس از تأیید نفر دوم اعمال می‌شود.',
+  /** PROVISIONAL */
+  'admin.counterparties.suspendText':
+    'تا رفع تعلیق، معامله تازه با این همکار ثبت نمی‌شود. تعلیق پس از تأیید نفر دوم اعمال می‌شود.',
+  /** PROVISIONAL */
+  'admin.counterparties.reactivateText': 'رفع تعلیق پس از تأیید نفر دوم اعمال می‌شود.',
+  'admin.hedge.coinQty': '{n} عدد سکه',
+  'admin.hedge.ofMillions': '{value} از {max} میلیون تومان',
+  'admin.hedge.ofToman': '{value} از {max} تومان',
+  'admin.hedge.ofGrams': '{value} از {max} گرم',
+  'admin.hedge.ofHours': '{value} از {max} ساعت',
+  'admin.hedge.durHM': '{h} ساعت {m} دقیقه',
+  'admin.hedge.durM': '{m} دقیقه',
+  'admin.hedge.targetShort': 'هدف',
+  'admin.hedge.gaugeNote':
+    'فروش کم، شرکت را بلند (+) و خرید زیاد مشتریان، کوتاه (−) می‌کند. بیرون از نوار سبز، پوشش اجباری است.',
+  'admin.hedge.policyNote': 'سیاست: پشت‌به‌پشت برای سفارش‌های بالای {n} گرم؛ محدوده خالص برای بقیه',
+  'admin.hedge.instrument': 'دارایی',
+  'admin.hedge.instrument.GOLD_750': 'طلای ۷۵۰',
+  'admin.hedge.col.quote': 'قیمت اعلامی همکار',
+  'admin.hedge.score': 'امتیاز {n}',
+  'admin.hedge.quoteOf': 'قیمت اعلامی {name}',
+  'admin.hedge.shareOf': 'سهم {name}',
+  'admin.hedge.proposalSell': 'پیشنهاد: فروش {qty} به همکاران',
+  'admin.hedge.proposalBuy': 'پیشنهاد: خرید {qty} از همکاران',
+  'admin.hedge.ineligible.NOT_ACTIVE': 'غیرفعال',
+  'admin.hedge.ineligible.WRONG_UNIT': 'دارایی دیگر',
+  'admin.hedge.ineligible.BELOW_MIN_LOT': 'زیر حداقل',
+  'admin.hedge.ineligible.NO_CREDIT': 'بدون اعتبار',
+  'admin.hedge.sum': 'جمع {qty} · میانگین {avg} تومان · {total} تومان',
+  'admin.hedge.sumOnly': 'جمع {qty}',
+  'admin.hedge.newQuotes': 'قیمت‌های تازه',
+  'admin.hedge.split': 'تغییر تقسیم',
+  'admin.hedge.splitBack': 'تقسیم پیشنهادی',
+  'admin.hedge.recorded': 'معامله پوشش ثبت شد؛ پایه‌های نقدی و طلایی باز شدند',
+  'admin.hedge.linesN': '{n} همکار',
+  'admin.hedge.policyLabel': 'سیاست پوشش',
+  'admin.hedge.suggested': 'پیشنهاد سیستم',
+  'admin.hedge.openReceivable': 'باز · طلب {qty}',
+  'admin.hedge.openPayable': 'باز · بدهی {qty}',
+  'admin.hedge.total': 'مبلغ کل با کارمزد',
+  'admin.hedge.tracking': 'کد پیگیری بانکی',
+  'admin.hedge.trackingHint': 'با کد پیگیری، ردیف صورتحساب خودکار تطبیق می‌شود.',
+  'admin.hedge.cancelReason': 'دلیل لغو',
+  'admin.hedge.cancelled': 'درخواست لغو ثبت شد.',
+  'admin.hedge.settled': 'پایه نقدی ثبت شد.',
+  'admin.hedge.pickCounterparty': 'همکار را انتخاب کنید',
+  'admin.treasury.barOf': 'شمش {size} گرم',
+  'admin.treasury.coinBatch': 'دسته {n} عددی · پلمب {seal}',
+  'admin.treasury.fromSource': 'از {name}',
+  'admin.treasury.barCode': 'کد شمش {code}',
+  'admin.treasury.intakeDone': 'قطعه ثبت شد.',
+  'admin.treasury.intakeSubmit': 'ثبت قطعه',
+  'admin.treasury.safeRequested': 'درخواست ثبت شد؛ نفر دوم باید تأیید کند.',
+  'admin.treasury.sourceLedgerShort': 'از دفتر کل · قطعه‌ای ثبت نشده',
+  'admin.treasury.vaultHint': 'معادل ۷۵۰ · {n} قطعه',
+  'admin.treasury.holders': 'موجودی {n} مشتری',
+  'admin.treasury.coinHint': 'تعهد {owed} · متعلق به شرکت {owned}',
+  'admin.treasury.waived': 'اختلاف بسته شد.',
+  'admin.treasury.waiveText':
+    'اختلاف {amount} بدون اصلاح دفتر کل بسته می‌شود و در گزارش فعالیت می‌ماند.',
+  'admin.treasury.filter': 'نوع قطعه',
+  'admin.treasury.search': 'کد قطعه یا انگ',
+  'admin.treasury.showing': '{n} از {total} قلم',
+  'admin.treasury.count.doneAt': 'انجام شد · ساعت {time}',
+  'admin.treasury.count.notYet': 'هنوز انجام نشده',
+  'admin.treasury.count.review': 'بررسی شمارش امروز',
+  'admin.treasury.count.awaitingText':
+    '{name} {counted} شمرده است. نفر دوم باید همین را تأیید کند.',
+  'admin.treasury.count.submit': 'ثبت شمارش',
+  'admin.treasury.count.started': 'شمارش ثبت شد؛ نفر دوم باید تأیید کند.',
+  'admin.treasury.count.confirmed': 'شمارش تأیید شد.',
+  'admin.treasury.count.cancelled': 'شمارش لغو شد.',
+  'admin.treasury.count.hint':
+    'گاوصندوق باید برای شمارش باز شده باشد. اختلاف با دفتر کل را سرور حساب می‌کند.',
+  'admin.treasury.barNoneOf': '{n} · ناموجود',
+  'admin.treasury.safeRequestShort': 'درخواست باز کردن',
+  'admin.treasury.safeOpened': 'گاوصندوق باز شد.',
+  'admin.treasury.safeClosed': 'گاوصندوق بسته شد.',
+  'admin.treasury.safeCancel': 'لغو درخواست',
+  'admin.treasury.safeEmpty': 'هنوز گاوصندوق باز نشده است.',
+  'admin.treasury.safeNoteLabel': 'شرح (اختیاری)',
+  'admin.treasury.form.pickSession': 'یک جلسه باز را انتخاب کنید',
+  'admin.kyc.subtitle':
+    'بیشتر درخواست‌ها با استعلام خودکار تأیید می‌شوند. اینجا فقط مواردی می‌آیند که مغایرت دارند یا مدرک دستی می‌خواهند.',
   'admin.kyc.kpi.oldest': 'قدیمی‌ترین {age} پیش',
   'admin.kyc.kpi.empty': 'صف خالی است',
   'admin.kyc.kpi.approvedToday': 'تأییدشده امروز',
@@ -1768,7 +1880,7 @@ export const messages = {
   'admin.treasury.col.status': 'وضعیت',
   'admin.treasury.kind.MELTED': 'آبشده',
   'admin.treasury.kind.DELIVERY_BAR': 'شمش تحویل',
-  'admin.treasury.kind.COIN_BATCH': 'سکه',
+  'admin.treasury.kind.COIN_BATCH': 'سکه امامی',
   'admin.treasury.kind.HEDGE_IN_TRANSIT': 'آبشده (در راه)',
   'admin.treasury.status.FREE': 'آزاد',
   'admin.treasury.status.RESERVED_DELIVERY': 'رزرو تحویل',
@@ -1804,7 +1916,7 @@ export const messages = {
   /** PROVISIONAL */
   'admin.treasury.safePurpose': 'هدف',
   /** PROVISIONAL */
-  'admin.treasury.purpose.COUNT': 'شمارش',
+  'admin.treasury.purpose.COUNT': 'شمارش روزانه',
   /** PROVISIONAL */
   'admin.treasury.purpose.INTAKE': 'ورود قطعه',
   /** PROVISIONAL */
@@ -2513,6 +2625,15 @@ export function formatGramsFromMg(mg: bigint): string {
   const whole = abs / 1000n;
   const frac = (abs % 1000n).toString().padStart(3, '0');
   const body = `${whole.toString()}٫${frac}`;
+  return toPersianDigits(neg ? `-${body}` : body);
+}
+
+/** Milligrams as grams with three decimals and thousands grouped (۱٬۲۴۸٫۴۲۰), for headline figures. */
+export function formatGramsGrouped(mg: bigint): string {
+  const neg = mg < 0n;
+  const abs = neg ? -mg : mg;
+  const whole = (abs / 1000n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '٬');
+  const body = `${whole}٫${(abs % 1000n).toString().padStart(3, '0')}`;
   return toPersianDigits(neg ? `-${body}` : body);
 }
 

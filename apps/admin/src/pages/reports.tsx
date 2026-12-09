@@ -1,12 +1,36 @@
-import type { ReadyReportsView, ReportCustomerGrowthView, ReportKind, ReportRejectionsView, ReportRunView, ReportTopCustomersView, ReportVolumeView } from '@sharghi/contracts';
-import { formatGramsFromMg, formatPpmPercent, formatTehranJalali, formatToman, formatTomanFromRial, t, tDynamic } from '@sharghi/i18n';
-import { Alert, Button, Icons, SegmentedControl } from '@sharghi/ui';
+import type {
+  ReadyReportsView,
+  ReportCustomerGrowthView,
+  ReportKind,
+  ReportRejectionsView,
+  ReportRunView,
+  ReportTopCustomersView,
+  ReportVolumeView,
+} from '@sharghi/contracts';
+import {
+  formatFeePercent,
+  formatGramsFromMg,
+  formatTehranJalali,
+  formatToman,
+  formatTomanFromRial,
+  t,
+  tDynamic,
+} from '@sharghi/i18n';
+import { Alert } from '@sharghi/ui';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useStaffAction, useStaffQuery } from '../api.js';
-import { AdminPage, LoadError, TableSkeleton } from './common.js';
+import * as I from '../icons.js';
+import { AdmCard, AdmPageHead, LoadError, TableSkeleton } from './common.js';
 import { saveCsv } from './csv.js';
-import { addDays, jalali, jalaliMonthStart, jalaliYearStart, tehranToday, weekStart } from './jalali.js';
+import {
+  addDays,
+  jalali,
+  jalaliMonthStart,
+  jalaliYearStart,
+  tehranToday,
+  weekStart,
+} from './jalali.js';
 
 const KEY = ['staff-reports'] as const;
 
@@ -35,10 +59,16 @@ export interface VolumeBucket {
 export function bucketVolume(days: ReportVolumeView['days'], bucket: BucketId): VolumeBucket[] {
   const out: VolumeBucket[] = [];
   for (const d of days) {
-    const start = bucket === 'day' ? d.date : bucket === 'week' ? weekStart(d.date) : jalaliMonthStart(d.date);
+    const start =
+      bucket === 'day' ? d.date : bucket === 'week' ? weekStart(d.date) : jalaliMonthStart(d.date);
     let b = out[out.length - 1];
     if (!b || b.start !== start) {
-      const label = bucket === 'month' ? jalali(start, 'MMMM') : bucket === 'week' ? jalali(start < days[0]!.date ? days[0]!.date : start, 'd MMMM') : jalali(start, 'd');
+      const label =
+        bucket === 'month'
+          ? jalali(start, 'MMMM')
+          : bucket === 'week'
+            ? jalali(start < days[0]!.date ? days[0]!.date : start, 'd MMMM')
+            : jalali(start, 'd');
       b = { start, label, buyMg: 0n, sellMg: 0n };
       out.push(b);
     }
@@ -48,12 +78,12 @@ export function bucketVolume(days: ReportVolumeView['days'], bucket: BucketId): 
   return out;
 }
 
-/** A round axis top (1, 2 or 5 × 10ⁿ steps, three of them) at or above `max`. */
+/** A round axis top (1, 1.5, 2 or 5 × 10ⁿ steps, three of them) at or above `max`. */
 export function axisTop(max: number): number {
   if (max <= 0) return 3;
   const raw = max / 3;
   const pow = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 5, 10].map((m) => m * pow).find((s) => s >= raw)!;
+  const step = [1, 1.5, 2, 5, 10].map((m) => m * pow).find((s) => s >= raw)!;
   return step * 3;
 }
 
@@ -70,41 +100,33 @@ export function ReportsPage() {
   const [rangeId, setRangeId] = useState<RangeId>('d14');
   const range = reportRange(rangeId, today);
   const qs = `from=${range.from}&to=${range.to}`;
-
-  const actions = (
-    <select className="admin__select reports__range" aria-label={t('admin.reports.range')} value={rangeId} onChange={(e) => setRangeId(e.target.value as RangeId)}>
-      <option value="d14">{t('admin.reports.range.d14')}</option>
-      <option value="d30">{t('admin.reports.range.d30')}</option>
-      <option value="ytd">{t('admin.reports.range.ytd')}</option>
-    </select>
-  );
-
   return (
-    <AdminPage title={t('admin.reports')} actions={actions}>
-      <p className="sg-t-body admin__muted">{t('admin.reports.intro')}</p>
-      <div className="reports__split">
-        <div className="admin__stack reports__column">
+    <>
+      <AdmPageHead title={t('admin.reports')} subtitle={t('admin.reports.intro')}>
+        <div className="adm-inp adm-rep__range">
+          <select
+            aria-label={t('admin.reports.range')}
+            value={rangeId}
+            onChange={(e) => setRangeId(e.target.value as RangeId)}
+          >
+            <option value="d14">{t('admin.reports.range.d14')}</option>
+            <option value="d30">{t('admin.reports.range.d30')}</option>
+            <option value="ytd">{t('admin.reports.range.ytd')}</option>
+          </select>
+        </div>
+      </AdmPageHead>
+      <div className="adm-rep__grid">
+        <div className="adm-rep__stack">
           <VolumeCard qs={qs} range={range} />
           <RejectionsCard qs={qs} />
           <TopCustomersCard today={today} />
         </div>
-        <div className="admin__stack reports__column">
+        <div className="adm-rep__stack">
           <GrowthCard qs={qs} />
           <ReadyReportsCard today={today} />
         </div>
       </div>
-    </AdminPage>
-  );
-}
-
-function CardHead({ title, hint }: { title: string; hint?: string }) {
-  return (
-    <div className="reconcile__card-head">
-      <div>
-        <h2 className="sg-t-body-strong">{title}</h2>
-        {hint ? <p className="sg-t-caption admin__muted">{hint}</p> : null}
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -112,64 +134,121 @@ function CardHead({ title, hint }: { title: string; hint?: string }) {
 // Gold volume
 // ---------------------------------------------------------------------------
 
+const BUCKETS: BucketId[] = ['day', 'week', 'month'];
+
 function VolumeCard({ qs, range }: { qs: string; range: { from: string; to: string } }) {
   const [bucket, setBucket] = useState<BucketId>('day');
-  const q = useStaffQuery<{ volume: ReportVolumeView }>([...KEY, 'volume', qs], `/v1/staff/reports/volume?${qs}`);
+  const q = useStaffQuery<{ volume: ReportVolumeView }>(
+    [...KEY, 'volume', qs],
+    `/v1/staff/reports/volume?${qs}`,
+  );
   return (
-    <section className="admin__panel" aria-labelledby="reports-volume">
-      <div className="reconcile__card-head">
-        <h2 id="reports-volume" className="sg-t-body-strong">{t('admin.reports.volume')}</h2>
-        <SegmentedControl
-          aria-label={t('admin.reports.bucket')}
-          value={bucket}
-          onChange={(id) => setBucket(id as BucketId)}
-          options={[
-            { id: 'day', label: t('admin.reports.bucket.day') },
-            { id: 'week', label: t('admin.reports.bucket.week') },
-            { id: 'month', label: t('admin.reports.bucket.month') },
-          ]}
-        />
+    <AdmCard
+      titleId="reports-volume"
+      title={t('admin.reports.volume')}
+      actions={
+        <div className="adm-rep__pills" role="group" aria-label={t('admin.reports.bucket')}>
+          {BUCKETS.map((b) => (
+            <button
+              key={b}
+              type="button"
+              className={`adm-rep__pill${b === bucket ? ' adm-rep__pill--on' : ''}`}
+              aria-pressed={b === bucket}
+              onClick={() => setBucket(b)}
+            >
+              {t(`admin.reports.bucket.${b}`)}
+            </button>
+          ))}
+        </div>
+      }
+    >
+      <div className="adm-card__body">
+        {q.isPending ? (
+          <TableSkeleton />
+        ) : q.isError ? (
+          <LoadError />
+        ) : (
+          <VolumeChart buckets={bucketVolume(q.data.volume.days, bucket)} range={range} />
+        )}
       </div>
-      {q.isPending ? <TableSkeleton /> : q.isError ? <LoadError /> : <VolumeChart buckets={bucketVolume(q.data.volume.days, bucket)} range={range} />}
-    </section>
+    </AdmCard>
   );
 }
 
-export function VolumeChart({ buckets, range }: { buckets: VolumeBucket[]; range: { from: string; to: string } }) {
+export function VolumeChart({
+  buckets,
+  range,
+}: {
+  buckets: VolumeBucket[];
+  range: { from: string; to: string };
+}) {
   const maxMg = buckets.reduce((m, b) => (b.buyMg > m ? b.buyMg : b.sellMg > m ? b.sellMg : m), 0n);
   // the axis is in whole grams; heights are presentation only
   const top = axisTop(Math.ceil(Number(maxMg) / 1000));
   const pct = (mg: bigint): string => `${Math.min(100, (Number(mg) / 1000 / top) * 100)}%`;
-  const caption = `${t('admin.reports.grams')} · ${jalali(range.from, 'd MMMM')} ${t('admin.reports.until')} ${jalali(range.to, 'd MMMM yyyy')}`;
+  const caption = `${t('admin.reports.grams')} · ${jalali(range.from, 'd')} ${t('admin.reports.until')} ${jalali(range.to, 'd MMMM yyyy')}`;
   return (
-    <div className="reports__chart">
-      <div className="reports__legend">
-        <span className="reports__key reports__key--buy">{t('admin.reports.customerBuy')}</span>
-        <span className="reports__key reports__key--sell">{t('admin.reports.customerSell')}</span>
+    <div className="adm-rep__chart">
+      <div className="adm-rep__legend">
+        <span className="adm-rep__key adm-rep__key--buy">{t('admin.reports.customerBuy')}</span>
+        <span className="adm-rep__key adm-rep__key--sell">{t('admin.reports.customerSell')}</span>
       </div>
-      {maxMg === 0n ? <p className="sg-t-body admin__muted">{t('admin.reports.volumeEmpty')}</p> : null}
-      <div className="reports__plot" dir="ltr">
-        <div className="reports__yaxis" aria-hidden="true">
+      {maxMg === 0n ? <p className="adm-caption">{t('admin.reports.volumeEmpty')}</p> : null}
+      <div className="adm-rep__plot" dir="ltr">
+        <div className="adm-rep__area">
+          <span
+            className="adm-rep__gridline"
+            style={{ insetBlockStart: '0%' }}
+            aria-hidden="true"
+          />
+          <span
+            className="adm-rep__gridline"
+            style={{ insetBlockStart: '33.333%' }}
+            aria-hidden="true"
+          />
+          <span
+            className="adm-rep__gridline"
+            style={{ insetBlockStart: '66.667%' }}
+            aria-hidden="true"
+          />
+          <span className="adm-rep__base" aria-hidden="true" />
+          <div className="adm-rep__bars">
+            {buckets.map((b) => {
+              const label = `${b.label} · ${t('admin.reports.customerBuy')}: ${grams(b.buyMg)} ${t('admin.reports.grams')} · ${t('admin.reports.customerSell')}: ${grams(b.sellMg)} ${t('admin.reports.grams')}`;
+              return (
+                <div
+                  key={b.start}
+                  className="adm-rep__bucket"
+                  role="img"
+                  tabIndex={0}
+                  aria-label={label}
+                  title={label}
+                >
+                  <span
+                    className="adm-rep__bar adm-rep__bar--buy"
+                    style={{ blockSize: pct(b.buyMg) }}
+                  />
+                  <span
+                    className="adm-rep__bar adm-rep__bar--sell"
+                    style={{ blockSize: pct(b.sellMg) }}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </div>
+        <div className="adm-rep__yaxis" aria-hidden="true">
           {[top, (top * 2) / 3, top / 3, 0].map((v) => (
             <span key={v}>{count(v)}</span>
           ))}
         </div>
-        <div className="reports__bars">
-          {buckets.map((b) => {
-            const label = `${b.label} · ${t('admin.reports.customerBuy')}: ${grams(b.buyMg)} ${t('admin.reports.grams')} · ${t('admin.reports.customerSell')}: ${grams(b.sellMg)} ${t('admin.reports.grams')}`;
-            return (
-              <div key={b.start} className="reports__bucket" role="img" tabIndex={0} aria-label={label} title={label}>
-                <div className="reports__pair">
-                  <span className="reports__bar reports__bar--buy" style={{ blockSize: pct(b.buyMg) }} />
-                  <span className="reports__bar reports__bar--sell" style={{ blockSize: pct(b.sellMg) }} />
-                </div>
-                <span className="reports__xlabel" aria-hidden="true">{buckets.length > 16 ? '' : b.label}</span>
-              </div>
-            );
-          })}
+        <div className="adm-rep__xaxis" aria-hidden="true">
+          {buckets.map((b) => (
+            <span key={b.start}>{buckets.length > 16 ? '' : b.label}</span>
+          ))}
         </div>
       </div>
-      <p className="sg-t-caption admin__muted">{caption}</p>
+      <p className="adm-caption">{caption}</p>
     </div>
   );
 }
@@ -179,23 +258,45 @@ export function VolumeChart({ buckets, range }: { buckets: VolumeBucket[]; range
 // ---------------------------------------------------------------------------
 
 function RejectionsCard({ qs }: { qs: string }) {
-  const q = useStaffQuery<{ rejections: ReportRejectionsView }>([...KEY, 'rejections', qs], `/v1/staff/reports/rejections?${qs}`);
+  const q = useStaffQuery<{ rejections: ReportRejectionsView }>(
+    [...KEY, 'rejections', qs],
+    `/v1/staff/reports/rejections?${qs}`,
+  );
   return (
-    <section className="admin__panel">
-      <CardHead title={t('admin.reports.rejections')} hint={t('admin.reports.rejectionsHint')} />
-      {q.isPending ? <TableSkeleton /> : q.isError ? <LoadError /> : <RejectionsTable r={q.data.rejections} />}
-    </section>
+    <AdmCard
+      titleId="reports-rej"
+      title={t('admin.reports.rejections')}
+      caption={t('admin.reports.rejectionsHint')}
+      flushTable
+    >
+      {q.isPending ? (
+        <TableSkeleton />
+      ) : q.isError ? (
+        <LoadError />
+      ) : (
+        <RejectionsTable r={q.data.rejections} />
+      )}
+    </AdmCard>
   );
 }
 
+/** n / of as a percent with `decimals` places, half up (counts, not money). */
+export function countShare(n: number, of: number, decimals: 0 | 1): string {
+  if (of <= 0) return '—';
+  const scale = decimals === 0 ? 100n : 1_000n;
+  const units = (BigInt(n) * scale * 2n + BigInt(of)) / (2n * BigInt(of));
+  return formatFeePercent(units * (1_000_000n / scale));
+}
+const sharePct = (n: number, of: number): string => countShare(n, of, 0);
+
 function RejectionsTable({ r }: { r: ReportRejectionsView }) {
   const total = r.rows.reduce((s, row) => s + row.buy + row.sell, 0);
-  const share = (n: number, of: number): string => (of > 0 ? formatPpmPercent((BigInt(n) * 1_000_000n) / BigInt(of)) : '—');
   // "other" is not in the design: shown only when it happened
   const rows = r.rows.filter((row) => row.reason !== 'OTHER' || row.buy + row.sell > 0);
+  const ofOrders = countShare(total, r.ordersPlaced, 1);
   return (
-    <div className="admin__table-wrap">
-      <table className="admin__table">
+    <div className="adm-hscroll">
+      <table className="adm-tbl adm-rep__rej" aria-label={t('admin.reports.rejections')}>
         <thead>
           <tr>
             <th scope="col">{t('admin.reports.col.reason')}</th>
@@ -208,16 +309,16 @@ function RejectionsTable({ r }: { r: ReportRejectionsView }) {
           {rows.map((row) => (
             <tr key={row.reason}>
               <td>{tDynamic(`admin.reports.reason.${row.reason}`)}</td>
-              <td className="finance__num">{count(row.buy)}</td>
-              <td className="finance__num">{count(row.sell)}</td>
-              <td className="finance__num">{share(row.buy + row.sell, total)}</td>
+              <td>{count(row.buy)}</td>
+              <td>{count(row.sell)}</td>
+              <td>{sharePct(row.buy + row.sell, total)}</td>
             </tr>
           ))}
-          <tr className="reports__total">
-            <td>{`${t('admin.reports.total')} · ${share(total, r.ordersPlaced)} ${t('admin.reports.ofOrders')}`}</td>
-            <td className="finance__num">{count(rows.reduce((s, row) => s + row.buy, 0))}</td>
-            <td className="finance__num">{count(rows.reduce((s, row) => s + row.sell, 0))}</td>
-            <td className="finance__num">{total > 0 ? share(total, total) : '—'}</td>
+          <tr className="adm-rep__total">
+            <td>{`${t('admin.reports.total')} · ${ofOrders} ${t('admin.reports.ofOrders')}`}</td>
+            <td>{count(rows.reduce((s, row) => s + row.buy, 0))}</td>
+            <td>{count(rows.reduce((s, row) => s + row.sell, 0))}</td>
+            <td>{total > 0 ? sharePct(total, total) : '—'}</td>
           </tr>
         </tbody>
       </table>
@@ -231,19 +332,26 @@ function RejectionsTable({ r }: { r: ReportRejectionsView }) {
 
 function TopCustomersCard({ today }: { today: string }) {
   const from = jalaliMonthStart(today);
-  const q = useStaffQuery<{ topCustomers: ReportTopCustomersView }>([...KEY, 'top', from, today], `/v1/staff/reports/top-customers?from=${from}&to=${today}`);
+  const q = useStaffQuery<{ topCustomers: ReportTopCustomersView }>(
+    [...KEY, 'top', from, today],
+    `/v1/staff/reports/top-customers?from=${from}&to=${today}`,
+  );
   return (
-    <section className="admin__panel">
-      <CardHead title={t('admin.reports.topCustomers')} hint={t('admin.reports.topCustomersHint')} />
+    <AdmCard
+      titleId="reports-top"
+      title={t('admin.reports.topCustomers')}
+      caption={t('admin.reports.topCustomersHint')}
+      flushTable
+    >
       {q.isPending ? (
         <TableSkeleton />
       ) : q.isError ? (
         <LoadError />
       ) : q.data.topCustomers.customers.length === 0 ? (
-        <p className="sg-t-body admin__muted">{t('admin.reports.topEmpty')}</p>
+        <p className="adm-empty adm-card__body">{t('admin.reports.topEmpty')}</p>
       ) : (
-        <div className="admin__table-wrap">
-          <table className="admin__table" aria-label={t('admin.reports.topCustomersShort')}>
+        <div className="adm-hscroll">
+          <table className="adm-tbl adm-rep__top" aria-label={t('admin.reports.topCustomersShort')}>
             <thead>
               <tr>
                 <th scope="col">{t('admin.reports.col.customer')}</th>
@@ -255,20 +363,26 @@ function TopCustomersCard({ today }: { today: string }) {
               {q.data.topCustomers.customers.map((c) => (
                 <tr key={c.customerId}>
                   <td>
-                    <span className="reports__customer">
-                      <Link to="/customers/$id" params={{ id: c.customerId }}>{c.name ?? t('admin.reports.unnamed')}</Link>
-                      <span className="sg-t-caption admin__muted">{tDynamic(`level.${c.level}`)}</span>
+                    <span className="adm-who">
+                      <Link
+                        to="/customers/$id"
+                        params={{ id: c.customerId }}
+                        className="adm-who__name adm-rep__link"
+                      >
+                        {c.name ?? t('admin.reports.unnamed')}
+                      </Link>
+                      <span className="adm-who__sub">{tDynamic(`level.${c.level}`)}</span>
                     </span>
                   </td>
-                  <td className="finance__num">{formatTomanFromRial(c.volumeIrr)}</td>
-                  <td className="finance__num">{count(c.trades)}</td>
+                  <td>{formatTomanFromRial(c.volumeIrr)}</td>
+                  <td>{count(c.trades)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-    </section>
+    </AdmCard>
   );
 }
 
@@ -277,12 +391,26 @@ function TopCustomersCard({ today }: { today: string }) {
 // ---------------------------------------------------------------------------
 
 function GrowthCard({ qs }: { qs: string }) {
-  const q = useStaffQuery<{ customerGrowth: ReportCustomerGrowthView }>([...KEY, 'growth', qs], `/v1/staff/reports/customer-growth?${qs}`);
+  const q = useStaffQuery<{ customerGrowth: ReportCustomerGrowthView }>(
+    [...KEY, 'growth', qs],
+    `/v1/staff/reports/customer-growth?${qs}`,
+  );
   return (
-    <section className="admin__panel">
-      <CardHead title={t('admin.reports.growth')} hint={t('admin.reports.growthHint')} />
-      {q.isPending ? <TableSkeleton /> : q.isError ? <LoadError /> : <GrowthChart days={q.data.customerGrowth.days} />}
-    </section>
+    <AdmCard
+      titleId="reports-growth"
+      title={t('admin.reports.growth')}
+      caption={t('admin.reports.growthHint')}
+    >
+      <div className="adm-card__body">
+        {q.isPending ? (
+          <TableSkeleton />
+        ) : q.isError ? (
+          <LoadError />
+        ) : (
+          <GrowthChart days={q.data.customerGrowth.days} />
+        )}
+      </div>
+    </AdmCard>
   );
 }
 
@@ -292,41 +420,63 @@ function GrowthChart({ days }: { days: ReportCustomerGrowthView['days'] }) {
   const hi = Math.max(...totals);
   const span = hi - lo || 1;
   const x = (i: number): number => (days.length === 1 ? 50 : (i / (days.length - 1)) * 100);
-  const y = (v: number): number => 90 - ((v - lo) / span) * 80;
+  const y = (v: number): number => 88.5 - ((v - lo) / span) * 77;
   const points = days.map((d, i) => `${x(i)},${y(d.total)}`).join(' ');
   const every = Math.max(1, Math.ceil(days.length / 7));
   return (
-    <div className="reports__chart">
-      <div className="reports__plot" dir="ltr">
-        <div className="reports__yaxis" aria-hidden="true">
-          {[hi, Math.round((hi + lo) / 2), lo].map((v, i) => (
-            <span key={i}>{count(v)}</span>
-          ))}
-        </div>
-        <div className="reports__line">
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" className="reports__svg">
-            <polyline points={points} fill="none" vectorEffect="non-scaling-stroke" className="reports__polyline" />
-          </svg>
-          <div className="reports__points">
-            {days.map((d, i) => {
-              const label = `${jalali(d.date, 'd MMMM')} · ${t('admin.reports.customers')}: ${count(d.total)}`;
-              return (
-                <span
-                  key={d.date}
-                  className="reports__point"
-                  role="img"
-                  tabIndex={0}
-                  aria-label={label}
-                  title={label}
-                  style={{ insetInlineStart: `${x(i)}%`, insetBlockStart: `${y(d.total)}%` }}
-                />
-              );
-            })}
-          </div>
-          <div className="reports__xaxis" aria-hidden="true">
-            {days.map((d, i) => (i % every === 0 ? <span key={d.date} style={{ insetInlineStart: `${x(i)}%` }}>{jalali(d.date, 'd')}</span> : null))}
-          </div>
-        </div>
+    <div className="adm-rep__gplot" dir="ltr">
+      <div className="adm-rep__line">
+        {[11.5, 50, 88.5].map((p) => (
+          <span
+            key={p}
+            className="adm-rep__gridline"
+            style={{ insetBlockStart: `${p}%` }}
+            aria-hidden="true"
+          />
+        ))}
+        <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          className="adm-rep__svg"
+        >
+          <polyline
+            points={points}
+            fill="none"
+            vectorEffect="non-scaling-stroke"
+            className="adm-rep__polyline"
+          />
+        </svg>
+        {days.map((d, i) => {
+          const label = `${jalali(d.date, 'd MMMM')} · ${t('admin.reports.customers')}: ${count(d.total)}`;
+          return (
+            <span
+              key={d.date}
+              className="adm-rep__point"
+              role="img"
+              tabIndex={0}
+              aria-label={label}
+              title={label}
+              style={{ insetInlineStart: `${x(i)}%`, insetBlockStart: `${y(d.total)}%` }}
+            />
+          );
+        })}
+      </div>
+      <div className="adm-rep__gy" aria-hidden="true">
+        {[hi, Math.round((hi + lo) / 2), lo].map((v, i) => (
+          <span key={i} style={{ insetBlockStart: `${[11.5, 50, 88.5][i]}%` }}>
+            {count(v)}
+          </span>
+        ))}
+      </div>
+      <div className="adm-rep__gx" aria-hidden="true">
+        {days.map((d, i) =>
+          i % every === 0 ? (
+            <span key={d.date} style={{ insetInlineStart: `${x(i)}%` }}>
+              {jalali(d.date, 'd')}
+            </span>
+          ) : null,
+        )}
       </div>
     </div>
   );
@@ -343,10 +493,20 @@ export function currentReportPeriod(kind: ReportKind, today: string): { from: st
   return { from: today, to: today };
 }
 
-const READY_ORDER: ReadonlyArray<ReportKind | 'PHYSICAL_DELIVERY'> = ['DAILY_TRADES', 'FEES', 'INVENTORY_COVERAGE', 'DEPOSITS_WITHDRAWALS', 'PHYSICAL_DELIVERY', 'STAFF_ACTIVITY'];
+const READY_ORDER: ReadonlyArray<ReportKind | 'PHYSICAL_DELIVERY'> = [
+  'DAILY_TRADES',
+  'FEES',
+  'INVENTORY_COVERAGE',
+  'DEPOSITS_WITHDRAWALS',
+  'PHYSICAL_DELIVERY',
+  'STAFF_ACTIVITY',
+];
 
 function ReadyReportsCard({ today }: { today: string }) {
-  const q = useStaffQuery<{ ready: ReadyReportsView }>([...KEY, 'ready'], '/v1/staff/reports/ready');
+  const q = useStaffQuery<{ ready: ReadyReportsView }>(
+    [...KEY, 'ready'],
+    '/v1/staff/reports/ready',
+  );
   const action = useStaffAction([...KEY, 'ready']);
   const [busyKind, setBusyKind] = useState<ReportKind | null>(null);
   const [status, setStatus] = useState<'made' | 'failed' | null>(null);
@@ -358,7 +518,10 @@ function ReadyReportsCard({ today }: { today: string }) {
     try {
       const period = currentReportPeriod(kind, today);
       const latest = q.data?.ready.find((r) => r.kind === kind)?.latest ?? null;
-      let run: ReportRunView | null = latest && latest.period.from === period.from && latest.period.to === period.to ? latest : null;
+      let run: ReportRunView | null =
+        latest && latest.period.from === period.from && latest.period.to === period.to
+          ? latest
+          : null;
       let made = false;
       if (!run) {
         const res = await action.run(`/v1/staff/reports/${kind}/export`, period);
@@ -369,7 +532,10 @@ function ReadyReportsCard({ today }: { today: string }) {
         run = res['run'] as ReportRunView;
         made = true;
       }
-      await saveCsv(`/v1/staff/reports/runs/${run.id}/download`, `${kind.toLowerCase()}-${run.period.from}-${run.period.to}.csv`);
+      await saveCsv(
+        `/v1/staff/reports/runs/${run.id}/download`,
+        `${kind.toLowerCase()}-${run.period.from}-${run.period.to}.csv`,
+      );
       setStatus(made ? 'made' : null);
     } catch {
       setStatus('failed');
@@ -379,39 +545,49 @@ function ReadyReportsCard({ today }: { today: string }) {
   }
 
   return (
-    <section className="admin__panel" aria-labelledby="reports-ready">
-      <div className="reconcile__card-head">
-        <h2 id="reports-ready" className="sg-t-body-strong">{t('admin.reports.ready')}</h2>
-      </div>
+    <AdmCard titleId="reports-ready" title={t('admin.reports.ready')}>
       {q.isPending ? (
         <TableSkeleton />
       ) : q.isError ? (
         <LoadError />
       ) : (
-        <ul className="reports__files">
+        <ul className="adm-rep__files">
           {READY_ORDER.map((kind) => {
             const name = tDynamic(`admin.reports.file.${kind}`);
-            const latest = kind === 'PHYSICAL_DELIVERY' ? null : (q.data.ready.find((r) => r.kind === kind)?.latest ?? null);
+            const latest =
+              kind === 'PHYSICAL_DELIVERY'
+                ? null
+                : (q.data.ready.find((r) => r.kind === kind)?.latest ?? null);
             return (
-              <li key={kind} className="reports__file">
-                <span className="reports__file-text">
-                  <span className="sg-t-body-strong">{name}</span>
-                  <span className="sg-t-caption admin__muted">{tDynamic(`admin.reports.schedule.${kind}`)}</span>
-                  {latest ? <span className="sg-t-caption admin__muted">{`${t('admin.reports.lastMade')} ${formatTehranJalali(new Date(latest.createdAt), 'd MMMM HH:mm')}`}</span> : null}
+              <li
+                key={kind}
+                className="adm-rep__file"
+                title={
+                  latest
+                    ? `${t('admin.reports.lastMade')} ${formatTehranJalali(new Date(latest.createdAt), 'd MMMM HH:mm')}`
+                    : undefined
+                }
+              >
+                <span className="adm-rep__file-icon" aria-hidden="true">
+                  <I.FileIcon size={20} />
+                </span>
+                <span className="adm-who adm-rep__file-text">
+                  <span className="adm-who__name">{name}</span>
+                  <span className="adm-who__sub">{tDynamic(`admin.reports.schedule.${kind}`)}</span>
                 </span>
                 {kind === 'PHYSICAL_DELIVERY' ? (
-                  <span className="sg-t-caption admin__muted">{t('admin.reports.phase6')}</span>
+                  <span className="adm-caption">{t('admin.reports.phase6')}</span>
                 ) : (
-                  <Button
-                    size="sm"
-                    variant="ghost"
+                  <button
+                    type="button"
+                    className="adm-rep__dl"
                     aria-label={`${t('admin.reports.download')} ${name}`}
-                    loading={busyKind === kind}
-                    isDisabled={busyKind !== null}
-                    onPress={() => void download(kind)}
+                    disabled={busyKind !== null}
+                    aria-busy={busyKind === kind}
+                    onClick={() => void download(kind)}
                   >
-                    <Icons.ArrowDown />
-                  </Button>
+                    <I.DownloadIcon size={18} />
+                  </button>
                 )}
               </li>
             );
@@ -419,10 +595,14 @@ function ReadyReportsCard({ today }: { today: string }) {
         </ul>
       )}
       {status === 'made' ? (
-        <p role="status" className="sg-t-caption">{t('admin.reports.made')}</p>
+        <p role="status" className="adm-caption adm-rep__status">
+          {t('admin.reports.made')}
+        </p>
       ) : status === 'failed' ? (
-        <Alert tone="danger" title={action.error ?? t('common.error')} />
+        <div className="adm-card__body">
+          <Alert tone="danger" title={action.error ?? t('common.error')} />
+        </div>
       ) : null}
-    </section>
+    </AdmCard>
   );
 }

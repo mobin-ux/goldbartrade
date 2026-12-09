@@ -238,6 +238,20 @@ export const DownloadIcon = ({ size = 18 }: IconProps) => (
     <path d="M5 20h14" />
   </Svg>
 );
+export const UploadIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <path d="M12 16V4" />
+    <path d="M7 9l5-5 5 5" />
+    <path d="M5 20h14" />
+  </Svg>
+);
+export const FileIcon = ({ size = 20 }: IconProps) => (
+  <Svg size={size}>
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+    <path d="M14 3v5h5" />
+    <path d="M9 13h6M9 17h4" />
+  </Svg>
+);
 export const WarningIcon = ({ size = 20 }: IconProps) => (
   <Svg size={size}>
     <path d="M10.3 4.2 2.6 17.5a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z" />

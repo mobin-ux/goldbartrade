@@ -199,6 +199,13 @@ describe.skipIf(ctx === null)('Phase 4 slice 1: inventory, safe and daily count 
       expect(res.status).toBe(200);
       expect((res.json['pieces'] as PieceJson[]).map((p) => p.code)).toEqual(['P-0001']);
       expect(res.json['counts']).toMatchObject({ ALL: 4, MELTED: 1, DELIVERY_BAR: 1, COIN_BATCH: 1, IN_TRANSIT: 0 });
+      // AdminTreasury search: piece code or assay / seal mark, case-insensitive; LIKE characters are literal
+      const byCode = await t.request('GET', '/v1/staff/inventory/pieces?q=p-0001', { cookie: desk.cookie });
+      expect((byCode.json['pieces'] as PieceJson[]).map((p) => p.code)).toEqual(['P-0001']);
+      expect((byCode.json['pieces'] as Array<{ sourceName: string | null }>)[0]!.sourceName).toBeNull();
+      const none = await t.request('GET', '/v1/staff/inventory/pieces?q=%25', { cookie: desk.cookie });
+      expect(none.json['pieces']).toEqual([]);
+      expect(none.json['total']).toBe(0);
       expect((await post(treasury1.cookie, `/v1/staff/safe/${session}/close`)).status).toBe(200);
     });
   });
@@ -246,6 +253,11 @@ describe.skipIf(ctx === null)('Phase 4 slice 1: inventory, safe and daily count 
       const treasury = await t.request('GET', '/v1/staff/treasury', { cookie: desk.cookie });
       expect(treasury.status).toBe(200);
       expect(treasury.json['treasury']).toMatchObject({ countDiffOpen: true, gold: { source: 'PIECES', vault: '138285', ledgerVault: '138285' } });
+      expect((treasury.json['treasury'] as { goldHolders: number }).goldHolders).toBeGreaterThanOrEqual(0);
+      // every bar size on offer is listed, in stock or not
+      const bars = (treasury.json['treasury'] as { deliveryBars: Array<{ sizeMg: string; free: number }> }).deliveryBars;
+      expect(bars.map((b) => b.sizeMg)).toEqual(expect.arrayContaining(['1000', '2500', '5000', '10000', '20000']));
+      expect(bars.find((b) => b.sizeMg === '10000')?.free).toBe(0);
 
       expect((await post(finance.cookie, `/v1/staff/vault-counts/reconciliation/${items[0]!.id}/waive`, { note: 'شمارش مجدد' })).json['code']).toBe('FORBIDDEN');
       const waived = await post(gm.cookie, `/v1/staff/vault-counts/reconciliation/${items[0]!.id}/waive`, { note: 'شمارش مجدد درست بود' });

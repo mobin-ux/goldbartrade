@@ -4,6 +4,7 @@ import {
   asPpm,
   asRial,
   hedgeAmounts,
+  hedgeAveragePriceToman,
   hedgeEffectivePriceScaled,
   hedgeEffectivePriceToman,
   maxHedgeQuantityWithinRial,
@@ -42,5 +43,22 @@ describe('hedge money', () => {
     expect(weightToleranceMg(asMilligram(25_000n), 50n)).toBe(12n);
     expect(weightToleranceMg(asMilligram(99_999n), 50n)).toBe(49n);
     expect(weightToleranceMg(asMilligram(25_000n), 0n)).toBe(0n);
+  });
+
+  it('averages a split by quantity, half away from zero, and is null for an empty split', () => {
+    expect(
+      hedgeAveragePriceToman([
+        { priceTomanPerUnit: 24_668_000n, quantity: 12_000n },
+        { priceTomanPerUnit: 24_655_000n, quantity: 8_000n },
+      ]),
+    ).toBe(24_662_800n);
+    expect(
+      hedgeAveragePriceToman([
+        { priceTomanPerUnit: 3n, quantity: 1n },
+        { priceTomanPerUnit: 4n, quantity: 1n },
+      ]),
+    ).toBe(4n);
+    expect(hedgeAveragePriceToman([{ priceTomanPerUnit: 24_630_000n, quantity: 0n }])).toBeNull();
+    expect(() => hedgeAveragePriceToman([{ priceTomanPerUnit: 1n, quantity: -1n }])).toThrow();
   });
 });
