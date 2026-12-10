@@ -92,6 +92,8 @@ export interface SupervisoryPort {
 }
 
 export const SMS_PORT = Symbol('SMS_PORT');
+/** Customer sign-in and sign-up codes; the same instance as SMS_PORT unless LOGIN_SMS_ADAPTER is set. */
+export const LOGIN_SMS_PORT = Symbol('LOGIN_SMS_PORT');
 export const SUPERVISORY_PORT = Symbol('SUPERVISORY_PORT');
 export const PRICE_FEED_PORT = Symbol('PRICE_FEED_PORT');
 export const IDENTITY_INQUIRY_PORT = Symbol('IDENTITY_INQUIRY_PORT');

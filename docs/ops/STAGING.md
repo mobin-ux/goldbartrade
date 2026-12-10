@@ -10,6 +10,7 @@ request) and are not indexed.
 | Port | In staging | Consequence |
 |---|---|---|
 | SMS | not sent; kept in the **test SMS inbox** | the General Manager reads customer login codes in the admin panel (پیامک‌های آزمایشی, `/staging/sms`) for 15 minutes; every view is audited. Enabled by `DEPLOY_ENV=staging` + `SMS_ADAPTER=staging-inbox`; any other environment refuses to start with it |
+| SMS for sign-in and sign-up (optional) | sent for real by **Payam-Resan** once `LOGIN_SMS_ADAPTER=payam-resan` and `PAYAM_RESAN_API_KEY` are in `/etc/sharghi-trade/env` (see below); until then, the test inbox above | customers get their login code by SMS and those codes no longer appear in the test inbox. Withdrawal codes always stay in the test inbox. Staff sign-in is unchanged (authenticator app) |
 | Price feed | fake prices | quotes are not market prices |
 | Identity / card-IBAN inquiry | fake answers | KYC and card-owner checks prove nothing |
 | Object storage | in memory | uploaded receipts and KYC images are lost on restart |
@@ -18,6 +19,28 @@ request) and are not indexed.
 Because the site is open, anyone can reach both login pages and use these test adapters; nothing
 they do moves real money or gold. Customers still need a login code, which only the General
 Manager can read in the test SMS inbox.
+
+## Real SMS for customer sign-in (Payam-Resan)
+
+Only customer sign-in and sign-up codes go out by real SMS (owner's decision, 2026-12-10).
+Withdrawal codes keep going to the test inbox, and staff keep the authenticator-app code.
+
+The API key is a secret: it lives only in `/etc/sharghi-trade/env` (mode 0640, root:sharghitrade),
+which only the API and worker services read. It is never committed, never sent to a browser and
+never logged. To switch it on, an operator edits that file on the server and adds:
+
+```
+LOGIN_SMS_ADAPTER=payam-resan
+PAYAM_RESAN_API_KEY=<the key from the Payam-Resan panel>
+```
+
+then restarts the services: `systemctl restart sharghi-trade-api sharghi-trade-worker`. The API
+refuses to start if `LOGIN_SMS_ADAPTER` is set without a key or with an unknown value. To switch real
+SMS off again, remove both lines and restart. Codes are sent with `SendOtp` from the provider's own
+service line, so no sender number or template is needed. Every code costs provider credit; the
+existing per-mobile, per-IP, cooldown and hourly limits (settings `security.otp_*`) are what stop SMS
+pumping. A failed send is logged as `PayamResanSms` with the failure kind and the provider's error
+code only; the customer asks for a new code after the cooldown.
 
 ## How it runs
 
