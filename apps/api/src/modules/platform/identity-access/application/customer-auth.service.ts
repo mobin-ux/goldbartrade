@@ -4,7 +4,7 @@ import { ErrorCode } from '@sharghi/contracts';
 import { sql } from 'kysely';
 import { errorBody, type RequestMeta } from '../../../../common/http.js';
 import type { Db } from '../../../../db/kysely.js';
-import { SMS_PORT, type SmsPort } from '../../adapters/ports.js';
+import { LOGIN_SMS_PORT, type SmsPort } from '../../adapters/ports.js';
 import { AuditService } from '../../audit/audit.service.js';
 import type { HandlerResult } from '../../idempotency/idempotency.service.js';
 import { SettingsService } from '../../settings/settings.service.js';
@@ -32,7 +32,7 @@ export class CustomerAuthService {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(SettingsService) private readonly settings: SettingsService,
     @Inject(SessionService) private readonly sessions: SessionService,
-    @Inject(SMS_PORT) private readonly sms: SmsPort,
+    @Inject(LOGIN_SMS_PORT) private readonly sms: SmsPort,
     @Inject(IDENTITY_SECRETS) private readonly secrets: IdentitySecrets,
   ) {}
 

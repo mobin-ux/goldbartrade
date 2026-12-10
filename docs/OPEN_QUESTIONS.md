@@ -366,3 +366,13 @@ Record unanswered business or ops questions here. Until answered, implement the 
 | UI-71 | AdminFinance's income sources note netting; the WAC card is not on the board; journal lines carry order or deposit numbers. | No netting note; the WAC card stays (Phase 5); journals show their type and amounts (with grams when metal moved), not reference numbers. | Admin slice D |
 | UI-72 | AdminReports' volume axis steps (150 / 300 / 450) and shares ("۲۱٪", "۲٫۱٪ سفارش‌ها"). | Steps of 1, 1.5, 2 or 5 × 10ⁿ; shares are counts rounded half up (whole percent per reason, one decimal for the total). | Admin slice D |
 | UI-73 | AdminReports' "زمان‌بندی" button on the ready reports card; files show only their schedule. | Left out: schedules are fixed jobs with no setting. The latest file's time is in the row's tooltip. | Admin slice D |
+
+## Real SMS (Payam-Resan) — decided 2026-12-10, and what is still open
+
+| # | Topic | Decision or default | Source |
+|---|---|---|---|
+| SMS-1 | Which codes go out by real SMS | Customer sign-in and sign-up only (`LOGIN_SMS_ADAPTER=payam-resan`). Owner's decision. | Owner, 2026-12-10 |
+| SMS-2 | Staff sign-in by SMS code | No: staff keep the mandatory authenticator-app code (brief §13). Owner's decision. | Owner, 2026-12-10 |
+| SMS-3 | Withdrawal confirmation codes | Still the general SMS adapter: the test inbox on staging, and the fake elsewhere. Before production they need a real channel. Same provider, or another? | Owner, 2026-12-10 |
+| SMS-4 | Foreign mobile numbers | Sign-in accepts any E.164 number, but Payam-Resan reaches Iranian mobiles only: a foreign number is refused before sending (logged, no SMS). Should sign-in refuse non-Iranian numbers up front? | Built |
+| SMS-5 | Voice code (SendVoiceOtp) | Not offered. Should customers be able to ask for the code by phone call? | Built |
