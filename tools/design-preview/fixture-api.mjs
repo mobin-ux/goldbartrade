@@ -124,7 +124,21 @@ const fixtures = {
       iban: 'IR060120000000001234567890', holderName: '[نام صاحب حساب شرکت]' }],
   },
   '/v1/bank-accounts': { instruments },
-  '/health': { status: 'ok', service: 'api', version: 'fixture', time: NOW },
+  // Profile.dc.html / PersonalInfo.dc.html / Verification.dc.html (level 2, the board's limits)
+  '/v1/profile': {
+    profile: { customerId: id(1), mobileMasked: '0912***6789', level: 'L2', firstName: 'علی', lastName: 'محمدی',
+      nationalIdMasked: '001****678', status: 'ACTIVE' },
+  },
+  '/v1/kyc': {
+    level: 'L2',
+    tiers: {
+      L1: { maxOrderMg: null, dailyBuyToman: null, dailyWithdrawalToman: null },
+      L2: { maxOrderMg: null, dailyBuyToman: '500000000', dailyWithdrawalToman: '100000000' },
+      L3: { maxOrderMg: null, dailyBuyToman: '5000000000', dailyWithdrawalToman: '1000000000' },
+    },
+    requests: [],
+  },
+  '/health':{ status: 'ok', service: 'api', version: 'fixture', time: NOW },
   '/v1/wallet': {
     wallet: {
       irr: {
@@ -1711,6 +1725,19 @@ createServer((req, res) => {
       lastQuote = makeQuote(body);
       send(201, { quote: lastQuote });
     });
+  }
+  // Login.dc.html → Otp.dc.html → Kyc.dc.html: any number, any 6-digit code
+  if (req.method === 'POST' && path === '/v1/auth/otp/request') {
+    return void readJson(req).then(() => send(200, { ok: true, expiresInSeconds: 120, resendAfterSeconds: 105 }));
+  }
+  if (req.method === 'POST' && path === '/v1/auth/otp/verify') {
+    return void readJson(req).then(() => send(200, { ok: true }));
+  }
+  if (req.method === 'POST' && path === '/v1/auth/logout') {
+    return void readJson(req).then(() => send(200, { ok: true }));
+  }
+  if (req.method === 'POST' && path === '/v1/kyc/l1') {
+    return void readJson(req).then(() => send(200, { level: 'L2' }));
   }
   if (req.method === 'POST' && path === '/v1/deposits') {
     return void readJson(req).then(() => send(201, { deposit: boardDeposits[0] }));

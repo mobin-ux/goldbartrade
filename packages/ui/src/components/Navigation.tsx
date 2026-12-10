@@ -125,3 +125,31 @@ export function BottomNav({ items, selectedId, onSelect, className, ...aria }: B
   );
 }
 BottomNav.displayName = 'BottomNav';
+
+/* ───────── TapButton: an unstyled pressable for screen-specific rows and text actions ───────── */
+
+export interface TapButtonProps {
+  className: string;
+  onPress?: () => void;
+  isDisabled?: boolean;
+  'aria-label'?: string;
+  children: ReactNode;
+}
+
+/**
+ * A plain button with touch-correct press handling (react-aria): `data-pressed` while a finger is
+ * down, no hover state from touches, and a tap cancelled by scrolling does not fire.
+ */
+export function TapButton({ className, onPress, isDisabled = false, children, ...aria }: TapButtonProps) {
+  return (
+    <AriaButton
+      className={className}
+      isDisabled={isDisabled}
+      {...(onPress ? { onPress } : {})}
+      {...(aria['aria-label'] ? { 'aria-label': aria['aria-label'] } : {})}
+    >
+      {children}
+    </AriaButton>
+  );
+}
+TapButton.displayName = 'TapButton';

@@ -23,6 +23,17 @@
     background: var(--bg-page);
     font-size: var(--type-body-size);
     line-height: var(--type-body-line);
+    /* Touch browsers flash a grey box over the whole pressed element; components draw their own pressed state. */
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Controls behave like native ones on touch screens: no text selection or link preview on a long
+     press, and no double-tap zoom (which also delays single taps). Safari still needs the prefix. */
+  .sg-root :is(button, a, label, summary, [role="button"], [role="link"], [role="radio"], [role="checkbox"], [role="switch"], [role="tab"]) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
   }
 
   .sg-sr-only {
@@ -99,7 +110,11 @@
     font-weight: var(--type-button-weight);
     cursor: pointer;
     text-decoration: none;
+    white-space: nowrap;
+    -webkit-user-select: none;
     user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
     transition:
       background-color var(--duration-fast) var(--ease-standard),
@@ -185,7 +200,7 @@
     color: var(--text-primary);
     transition: border-color var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard);
   }
-  .sg-field__control:hover { border-color: var(--border-hover); }
+  @media (hover: hover) { .sg-field__control:hover { border-color: var(--border-hover); } }
   .sg-field__control:focus-within {
     border-color: var(--border-active);
     box-shadow: 0 0 0 3px var(--focus-halo);
@@ -208,6 +223,9 @@
     background: transparent;
     color: inherit;
     font: inherit;
+    /* 16px: iOS zooms the page into any smaller field on focus. */
+    font-size: 16px;
+    line-height: 26px;
     text-align: start;
   }
   .sg-field__input::placeholder { color: var(--text-tertiary); }
@@ -904,7 +922,8 @@
   .sg-flash-toast {
     position: fixed;
     left: 50%;
-    bottom: 96px;
+    /* Clear of the sticky footer / bottom nav, which grow by the iPhone home-bar inset. */
+    bottom: calc(96px + env(safe-area-inset-bottom));
     transform: translateX(-50%);
     z-index: 60;
     max-inline-size: calc(min(100vw, 480px) - 32px);
@@ -1153,7 +1172,7 @@
     cursor: pointer;
   }
   .sg-amount-field__box:focus-within .sg-amount-field__clear { display: inline-flex; }
-  .sg-amount-field__clear:hover { color: var(--text-primary); }
+  @media (hover: hover) { .sg-amount-field__clear:hover { color: var(--text-primary); } }
   .sg-amount-field__clear > .sg-icon,
   .sg-amount-field__unit > .sg-icon { display: block; flex-shrink: 0; }
   .sg-amount-field__unit {
@@ -1398,7 +1417,7 @@
   .sg-action-sheet__close > .sg-icon { display: block; flex-shrink: 0; }
   .sg-action-sheet__close[data-hovered] { background: var(--bg-hover); }
   .sg-action-sheet__close[data-pressed] { background: var(--bg-pressed); }
-  .sg-action-sheet__body { display: flex; flex-direction: column; overflow-y: auto; }
+  .sg-action-sheet__body { display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
   .sg-action-sheet--confirm .sg-action-sheet__body { gap: 12px; padding: 8px 20px 16px; }
   .sg-action-sheet--menu .sg-action-sheet__body { gap: 16px; padding: 12px 20px 16px; }
   .sg-action-sheet__footer { display: flex; gap: 12px; padding: 12px 20px 16px; }
@@ -1690,7 +1709,7 @@
   .sg-dialog__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
   .sg-dialog__title { margin: 0; color: var(--text-primary); }
   .sg-dialog__desc { margin: 0; color: var(--text-secondary); }
-  .sg-dialog__content { overflow-y: auto; min-block-size: 0; }
+  .sg-dialog__content { overflow-y: auto; min-block-size: 0; overscroll-behavior: contain; }
   .sg-dialog__footer { display: flex; flex-direction: column; gap: var(--space-2); }
   .sg-dialog__footer--row { flex-direction: row; }
   .sg-dialog__footer--row > * { flex: 1; }
@@ -1706,7 +1725,7 @@
   /* ───────── Toast ───────── */
   .sg-toast-viewport {
     position: fixed;
-    inset-block-start: var(--space-4);
+    inset-block-start: calc(var(--space-4) + env(safe-area-inset-top));
     inset-inline: var(--space-4);
     z-index: var(--z-toast);
     display: flex;
@@ -2005,6 +2024,7 @@
   .sg-confirm__dialog { display: flex; flex-direction: column; gap: 16px; padding: 24px 20px 20px; outline: none; }
   .sg-confirm__icon-row { display: flex; justify-content: center; }
   .sg-confirm__icon { display: flex; align-items: center; justify-content: center; flex-shrink: 0; inline-size: 56px; block-size: 56px; border-radius: 17px; background: var(--danger-bg); color: var(--danger-icon); }
+  .sg-confirm__icon--neutral { background: var(--bg-page); color: var(--icon-primary); }
   .sg-confirm__icon > .sg-icon { display: block; flex-shrink: 0; }
   .sg-confirm__text { display: flex; flex-direction: column; gap: 6px; text-align: center; }
   .sg-confirm__title { margin: 0; font-size: 17px; line-height: 26px; font-weight: 700; color: var(--text-primary); }

@@ -561,10 +561,11 @@ export function ConfirmDialog({
   onConfirm,
   busy = false,
   error,
+  tone = 'danger',
 }: {
   isOpen: boolean;
   onCancel: () => void;
-  /** Shown in the red 56px tile. */
+  /** Shown in the 56px tile (red for `danger`, page-grey for `neutral`). */
   icon: ReactNode;
   title: ReactNode;
   description: ReactNode;
@@ -574,6 +575,8 @@ export function ConfirmDialog({
   busy?: boolean;
   /** A `FieldError` when the last attempt failed. */
   error?: ReactNode;
+  /** `danger`: remove-style (BankRemove.dc.html). `neutral`: a dark confirm button (Logout.dc.html). */
+  tone?: 'danger' | 'neutral';
 }) {
   const descId = useId();
   return (
@@ -586,7 +589,7 @@ export function ConfirmDialog({
       <Modal className="sg-confirm">
         <AriaDialog role="alertdialog" aria-describedby={descId} className="sg-confirm__dialog">
           <div className="sg-confirm__icon-row">
-            <span className="sg-confirm__icon">{icon}</span>
+            <span className={cx('sg-confirm__icon', tone === 'neutral' && 'sg-confirm__icon--neutral')}>{icon}</span>
           </div>
           <div className="sg-confirm__text">
             <Heading slot="title" className="sg-confirm__title">
@@ -601,7 +604,7 @@ export function ConfirmDialog({
             <Button variant="secondary" fullWidth isDisabled={busy} onPress={onCancel}>
               {cancelLabel}
             </Button>
-            <Button variant="danger" fullWidth loading={busy} isDisabled={busy} onPress={onConfirm}>
+            <Button variant={tone === 'neutral' ? 'primary' : 'danger'} fullWidth loading={busy} isDisabled={busy} onPress={onConfirm}>
               {confirmLabel}
             </Button>
           </div>
