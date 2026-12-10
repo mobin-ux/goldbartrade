@@ -1,0 +1,58 @@
+/*
+ * Element defaults for the customer app, in a layer below `sharghi-ui` (imported before it, so the
+ * component classes always win). They strip the browser's own form-control look, which on iPhone
+ * means blue button text, inner shadows on fields, rounded native selects and yellow autofill.
+ */
+@layer app-base {
+  /* Document-wide, so sheets and dialogs (rendered outside .sg-root) behave the same. */
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :is(button, a, label, summary, [role="button"], [role="link"], [role="radio"], [role="checkbox"], [role="switch"], [role="tab"]) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+  }
+
+  button {
+    color: inherit;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  select,
+  textarea {
+    -webkit-appearance: none;
+    appearance: none;
+    border-radius: 0;
+    color: var(--text-primary);
+  }
+
+  /* Read-only and disabled fields keep their colour on iOS instead of fading to 40%. */
+  input:read-only,
+  input:disabled {
+    -webkit-text-fill-color: currentColor;
+    opacity: 1;
+  }
+
+  /* Autofilled phone numbers keep the field's own colours. */
+  input:-webkit-autofill,
+  input:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--text-primary);
+    -webkit-box-shadow: 0 0 0 1000px var(--bg-surface) inset;
+    caret-color: var(--text-primary);
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  img,
+  svg {
+    -webkit-user-drag: none;
+  }
+}

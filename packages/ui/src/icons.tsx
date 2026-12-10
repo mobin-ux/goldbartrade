@@ -374,3 +374,40 @@ export const CheckCircleIcon = createIcon(
     <path d="m8 12.5 3 3 5-6" />
   </>,
 );
+
+/** Mobile handset (Login.dc.html phone field). */
+export const PhoneIcon = createIcon(
+  'PhoneIcon',
+  <>
+    <rect x="6.5" y="3" width="11" height="18" rx="2.5" />
+    <path d="M11 17.5h2" />
+  </>,
+);
+
+/** Pencil (Otp.dc.html "edit number"). */
+export const PencilIcon = createIcon(
+  'PencilIcon',
+  <>
+    <path d="M4 20h4L19 9l-4-4L4 16z" />
+    <path d="M13.5 6.5l4 4" />
+  </>,
+);
+
+/** Door with an arrow leaving it (Profile.dc.html sign-out). Mirrored in LTR by the caller if needed. */
+export const LogoutIcon = createIcon(
+  'LogoutIcon',
+  <>
+    <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />
+    <path d="M10 8l-4 4 4 4" />
+    <path d="M6 12h10" />
+  </>,
+);
+
+/** Camera (Verification.dc.html level 3 and its upgrade button). */
+export const CameraIcon = createIcon(
+  'CameraIcon',
+  <>
+    <path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2L9 4.5h6L16.5 7h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z" />
+    <circle cx="12" cy="12.5" r="3.5" />
+  </>,
+);

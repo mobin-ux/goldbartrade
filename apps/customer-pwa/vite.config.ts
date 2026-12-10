@@ -26,8 +26,9 @@ function readToken(name: string): string {
   return match[1].trim();
 }
 
-const themeColor = readToken('brand-gold');
 const backgroundColor = readToken('bg-page');
+/** Browser chrome (iOS Safari's status-bar area, Android's address bar) matches the app bars, not the gold accent. */
+const chromeColor = backgroundColor;
 
 function themeColorMeta(color: string): Plugin {
   return {
@@ -61,11 +62,11 @@ export default defineConfig({
   css,
   plugins: [
     react(),
-    themeColorMeta(themeColor),
+    themeColorMeta(chromeColor),
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
-      includeAssets: ['icon.svg'],
+      includeAssets: ['icon.svg', 'apple-touch-icon.png'],
       manifest: {
         name: 'شرقی گلد',
         short_name: 'شرقی گلد',
@@ -76,16 +77,17 @@ export default defineConfig({
         scope: '/',
         display: 'standalone',
         orientation: 'portrait',
-        theme_color: themeColor,
+        theme_color: chromeColor,
         background_color: backgroundColor,
         icons: [
           { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
           { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' },
+          { src: 'apple-touch-icon.png', sizes: '180x180', type: 'image/png', purpose: 'any' },
         ],
       },
       workbox: {
         // App shell only. API calls are never cached (no runtimeCaching, no API in precache).
-        globPatterns: ['**/*.{js,css,html,svg,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/health/, /^\/api\//],
         cleanupOutdatedCaches: true,

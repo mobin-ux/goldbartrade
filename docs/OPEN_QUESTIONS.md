@@ -376,3 +376,15 @@ Record unanswered business or ops questions here. Until answered, implement the 
 | SMS-3 | Withdrawal confirmation codes | Still the general SMS adapter: the test inbox on staging, and the fake elsewhere. Before production they need a real channel. Same provider, or another? | Owner, 2026-12-10 |
 | SMS-4 | Foreign mobile numbers | Sign-in accepts any E.164 number, but Payam-Resan reaches Iranian mobiles only: a foreign number is refused before sending (logged, no SMS). Should sign-in refuse non-Iranian numbers up front? | Built |
 | SMS-5 | Voice code (SendVoiceOtp) | Not offered. Should customers be able to ask for the code by phone call? | Built |
+
+## Customer mobile pass — sign-in and account screens rebuilt from their boards (2026-12-10; please confirm)
+
+| # | Topic | Default taken | Source |
+|---|---|---|---|
+| MOB-1 | Login.dc.html links "قوانین و مقررات" and "حریم خصوصی" to the support page, which the app does not have. | Plain text inside the checkbox card; no link. Where should the terms and privacy texts live (page in the app, or a URL)? | Login |
+| MOB-2 | Profile.dc.html lists Security, Price alerts, Settings and Support; none of these screens or their APIs exist yet. | Left out. A second group holds Notifications (the bell on home also opens it). | Profile |
+| MOB-3 | PersonalInfo.dc.html shows birth date and an optional e-mail with "ذخیره تغییرات"; the profile API has neither. | Name, national code and mobile, read-only; no save button. Should the profile carry birth date and e-mail? | PersonalInfo |
+| MOB-4 | Kyc.dc.html shows "کد ملی معتبر است." under the field. | Shown when the national code passes its check digit; the server still checks only for ten digits, so a failing check digit only hides the line. | Kyc |
+| MOB-5 | Notifications.dc.html has a sentence under each title (amounts, bank). | Title, time and unread dot only; the notification data has no ready sentence. Rows open their order, deposit or withdrawal. | Notifications |
+| MOB-6 | After a sign-in code is accepted, where does an already-verified customer land? | Home (it was the assets screen); unverified customers go to identity (Kyc). | Otp |
+| MOB-7 | Browser colour (the iPhone status-bar area and Android's address bar). | The page colour `--bg-page` instead of the gold accent, so the bar and the app header read as one surface. | index.html |
