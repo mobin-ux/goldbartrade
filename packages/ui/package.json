@@ -5,7 +5,8 @@
   "description": "Sharghi Gold design-system components (RTL-first, token-driven)",
   "type": "module",
   "sideEffects": [
-    "**/*.css"
+    "**/*.css",
+    "./dist/polyfills.js"
   ],
   "files": [
     "dist",
@@ -16,6 +17,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./polyfills": {
+      "types": "./dist/polyfills.d.ts",
+      "import": "./dist/polyfills.js"
     },
     "./styles.css": "./src/styles.css",
     "./fonts.css": "./src/fonts.css",
