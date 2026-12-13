@@ -46,7 +46,21 @@ export interface StaffUsersTable {
   status: Generated<'ACTIVE' | 'DISABLED'>;
   failed_login_count: Generated<number>;
   locked_until: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  must_change_password: Generated<boolean>;
   created_at: Generated<Date>;
+}
+
+/** Sign-in details for the approver to read once (migration 029). */
+export interface StaffCredentialHandoffsTable {
+  id: Generated<string>;
+  staff_id: string;
+  issued_to: string;
+  approval_request_id: string;
+  kind: 'NEW_STAFF' | 'RESET_2FA';
+  secret_enc: string | null;
+  created_at: Generated<Date>;
+  expires_at: Timestamp;
+  revealed_at: NullableTimestamp;
 }
 
 export interface SessionsTable {
@@ -1114,6 +1128,7 @@ export interface Database {
   permissions: PermissionsTable;
   role_permissions: RolePermissionsTable;
   staff_users: StaffUsersTable;
+  staff_credential_handoffs: StaffCredentialHandoffsTable;
   sessions: SessionsTable;
   customer_otp_challenges: CustomerOtpChallengesTable;
   staff_ip_allowlist: StaffIpAllowlistTable;

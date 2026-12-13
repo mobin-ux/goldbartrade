@@ -28,6 +28,7 @@ const STAFF_PUBLIC = 'staff:public';
 const STAFF_AUTHENTICATED = 'staff:authenticated';
 const STAFF_PERMISSION = 'staff:permission';
 const CUSTOMER_PUBLIC = 'customer:public';
+const STAFF_OPEN_DURING_PASSWORD_CHANGE = 'staff:password-change-open';
 
 /** Staff endpoint needing no session (login only). */
 export const StaffPublic = (): MethodDecorator => SetMetadata(STAFF_PUBLIC, true);
@@ -35,6 +36,8 @@ export const StaffPublic = (): MethodDecorator => SetMetadata(STAFF_PUBLIC, true
 export const StaffAuthenticated = (): MethodDecorator => SetMetadata(STAFF_AUTHENTICATED, true);
 /** Signed-in staff member holding this permission. */
 export const RequirePermission = (permission: string): MethodDecorator => SetMetadata(STAFF_PERMISSION, permission);
+/** Open to a member who signed in with a temporary password (me, logout, the change itself). */
+export const OpenDuringPasswordChange = (): MethodDecorator => SetMetadata(STAFF_OPEN_DURING_PASSWORD_CHANGE, true);
 export const CustomerPublic = (): MethodDecorator => SetMetadata(CUSTOMER_PUBLIC, true);
 
 export const CurrentStaff = createParamDecorator((_data: unknown, ctx: ExecutionContext): StaffPrincipal => {
@@ -101,6 +104,12 @@ export class StaffGuard implements CanActivate {
     const principal = await this.staffAuth.loadPrincipal(session.actorId, session.sessionId);
     if (!principal) {
       throw new ApiException(401, ErrorCode.UNAUTHORIZED, 'Account is not active');
+    }
+    if (
+      principal.mustChangePassword &&
+      !this.reflector.getAllAndOverride<boolean | undefined>(STAFF_OPEN_DURING_PASSWORD_CHANGE, targets)
+    ) {
+      throw new ApiException(403, ErrorCode.PASSWORD_CHANGE_REQUIRED, 'Change the temporary password first');
     }
     if (permission && !principal.permissions.has(permission)) {
       throw new ApiException(403, ErrorCode.FORBIDDEN, 'Missing permission');

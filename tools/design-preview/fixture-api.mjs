@@ -1582,6 +1582,52 @@ const staffPolicies = {
 };
 
 // AdminSettings.dc.html: the seeded settings, kyc.tier_limits and the company account
+// AdminStaff: the board's six members, the seeded role matrix and sign-in security.
+const minutesAgoIso = (m) => new Date(Date.now() - m * 60_000).toISOString();
+const staffMember = (id, username, displayName, roleCode, roleName, over = {}) => ({
+  id: `0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f1${id}`,
+  username,
+  displayName,
+  roleCode,
+  roleName,
+  status: 'ACTIVE',
+  totpEnabled: true,
+  mustChangePassword: false,
+  lockedUntil: null,
+  lastSeenAt: minutesAgoIso(0),
+  pending: [],
+  ...over,
+});
+const ALL_PERMS = [
+  'view_dashboard_reports', 'decide_orders', 'approve_out_of_tolerance', 'submit_price_fee_changes', 'second_approval_money_price',
+  'approve_deposits', 'pay_withdrawals', 'trade_counterparties', 'open_safe', 'manage_block_customers', 'kyc_review', 'answer_tickets', 'settings_staff',
+];
+const staffManagement = {
+  staff: {
+    viewerId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f1001',
+    members: [
+      staffMember('001', 'elham', 'الهام رستمی', 'GENERAL_MANAGER', 'مدیر کل'),
+      staffMember('002', 'nima', 'نیما احمدی', 'DESK', 'میز معاملات', { lastSeenAt: minutesAgoIso(2) }),
+      staffMember('003', 'kaveh', 'کاوه مرادی', 'FINANCE', 'مالی', { lastSeenAt: minutesAgoIso(15) }),
+      staffMember('004', 'shima', 'شیما زارعی', 'TREASURY', 'خزانه‌داری', { lastSeenAt: minutesAgoIso(40) }),
+      staffMember('005', 'parisa', 'پریسا حیدری', 'SUPPORT', 'پشتیبانی', { lastSeenAt: minutesAgoIso(5) }),
+      staffMember('006', 'bahram', 'بهرام نیک‌نام', 'COMPLIANCE', 'انطباق', { totpEnabled: false, lastSeenAt: minutesAgoIso(26 * 60) }),
+    ],
+    pendingNew: [],
+    roles: [
+      { code: 'GENERAL_MANAGER', name: 'مدیر کل', permissions: ALL_PERMS },
+      { code: 'DESK', name: 'میز معاملات', permissions: ['view_dashboard_reports', 'decide_orders', 'submit_price_fee_changes', 'trade_counterparties'] },
+      { code: 'FINANCE', name: 'مالی', permissions: ['view_dashboard_reports', 'second_approval_money_price', 'approve_deposits', 'pay_withdrawals'] },
+      { code: 'TREASURY', name: 'خزانه‌داری', permissions: ['view_dashboard_reports', 'trade_counterparties', 'open_safe'] },
+      { code: 'SUPPORT', name: 'پشتیبانی', permissions: ['view_dashboard_reports', 'kyc_review', 'answer_tickets'] },
+      { code: 'COMPLIANCE', name: 'انطباق', permissions: ['view_dashboard_reports', 'manage_block_customers', 'kyc_review'] },
+    ],
+    permissions: ALL_PERMS,
+    security: { totpRequired: true, ipAllowlistEnforced: true, idleLogoutMinutes: 30, lockoutAttempts: 5 },
+    handoffs: [],
+  },
+};
+
 const staffSettings = {
   settings: {
     values: {
@@ -1727,6 +1773,8 @@ function staffGet(path, q) {
   if (path === '/v1/staff/ledger/journals') return staffJournals;
   if (path === '/v1/staff/treasury/policies') return staffPolicies;
   if (path === '/v1/staff/settings/admin') return staffSettings;
+  if (path === '/v1/staff/staff') return staffManagement;
+  if (path === '/v1/staff/staff/handoffs') return { handoffs: [] };
   if (path === '/v1/staff/inventory/pieces') return staffPieceList(q);
   if (path === '/v1/staff/kyc') return staffKyc;
   if (path.startsWith('/v1/staff/kyc/')) return { id: path.split('/')[4], birthDate: '1374/04/12' };
@@ -1809,6 +1857,18 @@ createServer((req, res) => {
         applied: 'reviewWindowSeconds' in (b ?? {}) ? ['reviewWindowSeconds'] : [],
       });
     });
+  }
+  if (req.method === 'POST' && path === '/v1/staff/staff') {
+    return void send(202, { approval: { id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f0f02', type: 'CREATE_STAFF', state: 'PENDING' } });
+  }
+  if (req.method === 'POST' && path === '/v1/staff/staff/security') {
+    return void readJson(req).then((b) => send(200, { security: { ...staffManagement.staff.security, ...(b ?? {}) } }));
+  }
+  if (req.method === 'POST' && /^\/v1\/staff\/staff\/[^/]+\/(role|reset-2fa)$/.test(path)) {
+    return void send(202, { approval: { id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f0f03', state: 'PENDING' } });
+  }
+  if (req.method === 'POST' && /^\/v1\/staff\/staff\/[^/]+\/(disable|enable)$/.test(path)) {
+    return void send(200, { status: path.endsWith('disable') ? 'DISABLED' : 'ACTIVE' });
   }
   if (req.method === 'POST' && path === '/v1/staff/auth/login') {
     return void readJson(req).then((b) =>

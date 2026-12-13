@@ -391,3 +391,11 @@ export const PlugIcon = ({ size = 18 }: IconProps) => (
     <path d="M12 17v4" />
   </Svg>
 );
+
+export const MoreIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <circle cx="5" cy="12" r="0.9" />
+    <circle cx="12" cy="12" r="0.9" />
+    <circle cx="19" cy="12" r="0.9" />
+  </Svg>
+);

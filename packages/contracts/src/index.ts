@@ -73,6 +73,11 @@ export const ErrorCode = {
   EARLIER_DAY_OPEN: 'EARLIER_DAY_OPEN',
   /** The case cannot be resolved this way (kind, state or evidence does not fit). */
   CASE_NOT_RESOLVABLE: 'CASE_NOT_RESOLVABLE',
+  // Admin slice E2 — staff management
+  /** Signed in with a temporary password: only the password change is open until it is replaced. */
+  PASSWORD_CHANGE_REQUIRED: 'PASSWORD_CHANGE_REQUIRED',
+  /** The change would leave no active general manager. */
+  LAST_GENERAL_MANAGER: 'LAST_GENERAL_MANAGER',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -156,6 +161,120 @@ export const staffLoginPolicySchema = z.object({
 });
 export type StaffLoginPolicy = z.infer<typeof staffLoginPolicySchema>;
 
+// ---------------------------------------------------------------------------
+// Staff management (admin slice E2, P1-14)
+// ---------------------------------------------------------------------------
+/** Shortest staff password (also enforced by the bootstrap provisioning). */
+export const STAFF_PASSWORD_MIN_LENGTH = 12;
+/** Lower-case sign-in name: letters, digits, dot, dash, underscore. */
+export const staffUsernameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9._-]{3,64}$/);
+export const staffRoleCodeSchema = z.string().regex(/^[A-Z_]{2,40}$/);
+
+/** CREATE_STAFF payload: never a password (the server makes a temporary one on approval). */
+export const createStaffPayloadSchema = z
+  .object({
+    username: staffUsernameSchema,
+    displayName: z.string().trim().min(2).max(80),
+    roleCode: staffRoleCodeSchema,
+  })
+  .strict();
+export type CreateStaffPayload = z.infer<typeof createStaffPayloadSchema>;
+
+export const changeStaffRolePayloadSchema = z.object({ staffId: z.string().uuid(), roleCode: staffRoleCodeSchema }).strict();
+export type ChangeStaffRolePayload = z.infer<typeof changeStaffRolePayloadSchema>;
+
+/** RESET_STAFF_2FA payload: a new authenticator secret, and a temporary password when asked. */
+export const resetStaff2faPayloadSchema = z.object({ staffId: z.string().uuid(), newPassword: z.boolean() }).strict();
+export type ResetStaff2faPayload = z.infer<typeof resetStaff2faPayloadSchema>;
+
+export const staffRoleChangeSchema = z.object({ roleCode: staffRoleCodeSchema }).strict();
+export const staffReset2faSchema = z.object({ newPassword: z.boolean() }).strict();
+
+/** Sign-in security on AdminStaff. Bounds are input sanity limits (OPEN UI-85). */
+export const staffSecurityChangeSchema = z
+  .object({
+    idleLogoutMinutes: z.number().int().min(5).max(1440).optional(),
+    lockoutAttempts: z.number().int().min(3).max(20).optional(),
+    ipAllowlistEnforced: z.boolean().optional(),
+  })
+  .strict();
+export type StaffSecurityChange = z.infer<typeof staffSecurityChangeSchema>;
+
+export const staffPasswordChangeSchema = z
+  .object({
+    currentPassword: z.string().min(1).max(256),
+    newPassword: z.string().min(STAFF_PASSWORD_MIN_LENGTH).max(256),
+  })
+  .strict();
+export type StaffPasswordChange = z.infer<typeof staffPasswordChangeSchema>;
+
+export const STAFF_PENDING_TYPES = ['CHANGE_STAFF_ROLE', 'RESET_STAFF_2FA'] as const;
+
+export const staffMemberSchema = z.object({
+  id: z.string().uuid(),
+  username: z.string(),
+  displayName: z.string(),
+  roleCode: z.string(),
+  roleName: z.string(),
+  status: z.enum(['ACTIVE', 'DISABLED']),
+  totpEnabled: z.boolean(),
+  mustChangePassword: z.boolean(),
+  lockedUntil: z.string().datetime().nullable(),
+  lastSeenAt: z.string().datetime().nullable(),
+  pending: z.array(z.object({ approvalId: z.string().uuid(), type: z.enum(STAFF_PENDING_TYPES) })),
+});
+export type StaffMember = z.infer<typeof staffMemberSchema>;
+
+export const staffManagementViewSchema = z.object({
+  viewerId: z.string().uuid(),
+  members: z.array(staffMemberSchema),
+  /** CREATE_STAFF requests still waiting for a second approval. */
+  pendingNew: z.array(
+    z.object({ approvalId: z.string().uuid(), username: z.string(), displayName: z.string(), roleCode: z.string(), createdAt: z.string().datetime() }),
+  ),
+  roles: z.array(z.object({ code: z.string(), name: z.string(), permissions: z.array(z.string()) })),
+  /** Permission codes in the order the board lists them. */
+  permissions: z.array(z.string()),
+  security: z.object({
+    /** Always true: staff sign-in has no path without a second factor. */
+    totpRequired: z.literal(true),
+    ipAllowlistEnforced: z.boolean(),
+    idleLogoutMinutes: z.number().int().positive(),
+    lockoutAttempts: z.number().int().positive(),
+  }),
+  /** Sign-in details this viewer approved and has not read yet. */
+  handoffs: z.array(
+    z.object({
+      id: z.string().uuid(),
+      staffId: z.string().uuid(),
+      username: z.string(),
+      displayName: z.string(),
+      kind: z.enum(['NEW_STAFF', 'RESET_2FA']),
+      expiresAt: z.string().datetime(),
+    }),
+  ),
+});
+export type StaffManagementView = z.infer<typeof staffManagementViewSchema>;
+
+/** The sign-in details, returned once. A replay of the same request returns only `revealed`. */
+export const staffHandoffRevealSchema = z.object({
+  revealed: z.literal(true),
+  details: z
+    .object({
+      username: z.string(),
+      displayName: z.string(),
+      password: z.string().nullable(),
+      totpSecret: z.string(),
+      otpauthUri: z.string(),
+    })
+    .optional(),
+});
+export type StaffHandoffReveal = z.infer<typeof staffHandoffRevealSchema>;
+
 export const APPROVAL_TYPES = [
   'UPDATE_SPREAD_FEE',
   'SET_MANUAL_PRICE',
@@ -178,6 +297,8 @@ export const APPROVAL_TYPES = [
   'CORRECTING_JOURNAL',
   'CARRY_FORWARD_CASE',
   'CLOSE_BUSINESS_DAY',
+  // Admin slice E2: a new authenticator secret (and optionally a temporary password)
+  'RESET_STAFF_2FA',
 ] as const;
 export type ApprovalType = (typeof APPROVAL_TYPES)[number];
 

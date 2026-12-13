@@ -66,6 +66,8 @@ export function useStaffQuery<T>(key: readonly unknown[], path: string, options:
   });
   useEffect(() => {
     if (query.error instanceof ApiError && query.error.status === 401) void navigate({ to: '/login' });
+    // signed in with a temporary password: nothing else opens until it is changed
+    if (query.error instanceof ApiError && query.error.code === 'PASSWORD_CHANGE_REQUIRED') void navigate({ to: '/password' });
   }, [query.error, navigate]);
   return query;
 }

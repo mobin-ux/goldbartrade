@@ -1,11 +1,19 @@
-import { setManualPricePayloadSchema, updateSettingMoneyPayloadSchema, type ApprovalType, type StaffApprovalView, type StaffPricingChange, type StaffShell } from '@sharghi/contracts';
+import {
+  changeStaffRolePayloadSchema,
+  createStaffPayloadSchema,
+  resetStaff2faPayloadSchema,
+  setManualPricePayloadSchema,
+  updateSettingMoneyPayloadSchema,
+  type ApprovalType, type StaffApprovalView, type StaffPricingChange, type StaffShell } from '@sharghi/contracts';
 import { fillMessage, formatTehranJalali, formatToman, t, toPersianDigits, type MessageKey } from '@sharghi/i18n';
 import { Alert, Button, Dialog, TextField } from '@sharghi/ui';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useStaffAction, useStaffQuery } from '../api.js';
 import * as I from '../icons.js';
 import { AdmCard, AdmPageHead, Flash, LoadError, StatusDot, TableSkeleton, useFlash } from './common.js';
 import { changeText } from './pricing.js';
+import { HandoffPanel, roleLabel } from './staff.js';
 
 const APPROVALS_KEY = ['staff-approvals'] as const;
 /** Everything an approve / reject can change on screen. */
@@ -19,6 +27,7 @@ const TAG: Record<ApprovalType, Tag> = {
   UPDATE_SETTING_MONEY: 'setting',
   CREATE_STAFF: 'staff',
   CHANGE_STAFF_ROLE: 'staff',
+  RESET_STAFF_2FA: 'staff',
   REVERSE_JOURNAL: 'journal',
   CORRECTING_JOURNAL: 'journal',
   DEPOSIT_SECOND_APPROVAL: 'payment',
@@ -64,6 +73,21 @@ function describe(a: StaffApprovalView, change: StaffPricingChange | undefined):
     const p = setManualPricePayloadSchema.safeParse(a.payload);
     return { title: typeLabel, details: p.success ? [fillMessage(t('admin.approvals.mid'), { amount: formatToman(BigInt(p.data.midToman)) })] : [] };
   }
+  if (a.type === 'CREATE_STAFF') {
+    const p = createStaffPayloadSchema.safeParse(a.payload);
+    return {
+      title: typeLabel,
+      details: p.success ? [fillMessage(t('admin.approvals.staffNew'), { name: p.data.displayName, username: p.data.username, role: roleLabel(p.data.roleCode, p.data.roleCode) })] : [],
+    };
+  }
+  if (a.type === 'CHANGE_STAFF_ROLE') {
+    const p = changeStaffRolePayloadSchema.safeParse(a.payload);
+    return { title: typeLabel, details: p.success ? [fillMessage(t('admin.approvals.newRole'), { role: roleLabel(p.data.roleCode, p.data.roleCode) })] : [] };
+  }
+  if (a.type === 'RESET_STAFF_2FA') {
+    const p = resetStaff2faPayloadSchema.safeParse(a.payload);
+    return { title: typeLabel, details: p.success ? [t(p.data.newPassword ? 'admin.approvals.reset2faPw' : 'admin.approvals.reset2fa')] : [] };
+  }
   if (a.type === 'UPDATE_SETTING_MONEY') {
     const p = updateSettingMoneyPayloadSchema.safeParse(a.payload);
     return { title: typeLabel, details: p.success ? [fillMessage(t('admin.approvals.settingKey'), { key: p.data.key })] : [] };
@@ -73,6 +97,7 @@ function describe(a: StaffApprovalView, change: StaffPricingChange | undefined):
 
 function PendingCard({ a, change, mine, onFlash }: { a: StaffApprovalView; change: StaffPricingChange | undefined; mine: boolean; onFlash: (m: string) => void }) {
   const action = useStaffAction([...INVALIDATE]);
+  const queryClient = useQueryClient();
   const [dialog, setDialog] = useState<'approve' | 'reject' | null>(null);
   const [reason, setReason] = useState('');
   const { title, details } = describe(a, change);
@@ -83,7 +108,9 @@ function PendingCard({ a, change, mine, onFlash }: { a: StaffApprovalView; chang
         ? await action.run(`/v1/staff/approvals/${a.id}/approve`)
         : await action.run(`/v1/staff/approvals/${a.id}/reject`, { reason: reason.trim() });
     if (res) {
-      onFlash(dialog === 'approve' ? t('admin.approvals.approved') : t('admin.approvals.rejected'));
+      const handoff = dialog === 'approve' && (a.type === 'CREATE_STAFF' || a.type === 'RESET_STAFF_2FA');
+      if (handoff) void queryClient.invalidateQueries({ queryKey: ['staff-handoffs'] });
+      onFlash(handoff ? t('admin.approvals.handoffReady') : dialog === 'approve' ? t('admin.approvals.approved') : t('admin.approvals.rejected'));
       setDialog(null);
     }
   }
@@ -216,6 +243,7 @@ export function ApprovalsPage() {
         subtitle={t('admin.approvals.subtitle')}
         extra={forMe > 0 ? <StatusDot tone="warning">{fillMessage(t('admin.approvals.waiting'), { n: toPersianDigits(forMe) })}</StatusDot> : null}
       />
+      <HandoffPanel />
       <div className="adm-split">
         <div className="adm-stack">
           {pending.isLoading ? <TableSkeleton /> : null}

@@ -38,12 +38,12 @@ export function StaffLoginPage() {
     setBusy(true);
     setError(null);
     try {
-      await staffApi('/v1/staff/auth/login', {
+      const res = await staffApi<{ staff?: { mustChangePassword?: boolean } }>('/v1/staff/auth/login', {
         method: 'POST',
         body: { username: username.trim().toLowerCase(), password, totp: code },
         idempotencyKey: newIdempotencyKey(),
       });
-      void navigate({ to: '/' });
+      void navigate({ to: res.staff?.mustChangePassword ? '/password' : '/' });
     } catch (err) {
       setError(loginError(err));
       setTotp('');

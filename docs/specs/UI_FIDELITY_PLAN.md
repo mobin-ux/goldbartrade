@@ -234,3 +234,16 @@ Each slice: typecheck, lint, tests, an empty probe diff per board, then a PR.
   sends money settings to `UPDATE_SETTING_MONEY`; treasury policies use their existing endpoint.
 - Checking: at 1440×900 the three screens match their boards box for box, apart from UI-74…UI-81.
   Slice E2 (Staff, and the first sign-in password change) follows.
+
+## Admin slice E2 built
+
+- AdminStaff: members with role, 2FA, last activity and status, the row menu (role change, disable /
+  enable, 2FA reset), the read-only role matrix from the database, and sign-in security (IP
+  allow-list, automatic sign-out, lockout). `GET /v1/staff/staff` reads it; adding
+  (`POST /v1/staff/staff`), role changes and 2FA resets are second approvals (`CREATE_STAFF`,
+  `CHANGE_STAFF_ROLE`, `RESET_STAFF_2FA`); disable / enable and security apply at once.
+- Sign-in details made on approval are read once by the approver
+  (`POST /v1/staff/staff/handoffs/:id/reveal`), on Staff or on Approvals.
+- First sign-in with a temporary password opens `/password`; until it is changed every other staff
+  endpoint answers `PASSWORD_CHANGE_REQUIRED` (`POST /v1/staff/auth/password`).
+- Checking: at 1440×900 the screen matches AdminStaff box for box, apart from UI-85's save button.

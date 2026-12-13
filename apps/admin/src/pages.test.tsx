@@ -585,6 +585,7 @@ describe('admin staff screens', () => {
         }
         if (u.pathname === '/v1/staff/dashboard/shell') return Response.json(SHELL);
         if (u.pathname === '/v1/staff/approvals') return Response.json({ approvals: u.searchParams.get('state') === 'PENDING' ? pending : [...pending, decided] });
+        if (u.pathname === '/v1/staff/staff/handoffs') return Response.json({ handoffs: [] });
         if (u.pathname === '/v1/staff/pricing/changes') {
           return Response.json({
             changes: [

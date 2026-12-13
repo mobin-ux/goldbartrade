@@ -432,7 +432,7 @@ function SettingsForm({
   );
 }
 
-function Rule({
+export function Rule({
   id,
   title,
   hint,
@@ -465,7 +465,7 @@ function Rule({
   );
 }
 
-function NumberInput({
+export function NumberInput({
   id,
   width,
   unit,
