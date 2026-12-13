@@ -18,7 +18,9 @@ import { MarketPage } from './pages/market.js';
 import { OrderDetailPage, OrdersPage } from './pages/orders.js';
 import { ApprovalsPage } from './pages/approvals.js';
 import { AuditPage } from './pages/audit.js';
+import { PasswordChangePage } from './pages/password.js';
 import { SettingsPage } from './pages/settings.js';
+import { StaffPage } from './pages/staff.js';
 import { SoonPage } from './pages/common.js';
 import { PricingPage } from './pages/pricing.js';
 import { FinancePage } from './pages/finance.js';
@@ -64,8 +66,9 @@ const routeTree = rootRoute.addChildren([
   page('/support', () => <SoonPage titleKey="admin.nav.support" />),
   page('/broadcast', () => <SoonPage titleKey="admin.nav.broadcast" />),
   page('/settings', SettingsPage),
-  page('/staff', () => <SoonPage titleKey="admin.nav.staff" />),
+  page('/staff', StaffPage),
   page('/login', StaffLoginPage),
+  page('/password', PasswordChangePage),
   page('/deposits', DepositsPage),
   page('/withdrawals', WithdrawalsPage),
   page('/kyc', KycReviewPage),

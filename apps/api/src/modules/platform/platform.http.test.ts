@@ -621,6 +621,129 @@ describe.skipIf(ctx === null)('platform HTTP (identity, approvals, settings, aud
       expect(await audit.list({ action: 'audit.exported', actorId: staff['gm']!.id })).not.toHaveLength(0);
     });
 
+    it('AdminStaff: adds a member through a second approval, hands the sign-in over once, forces a new password', async () => {
+      const gm = await sessionFor(staff['gm']!);
+      const fin = await sessionFor(staff['fin']!);
+      const desk = await sessionFor(staff['desk']!);
+
+      const view = await t.request('GET', '/v1/staff/staff', { cookie: gm });
+      expect(view.status).toBe(200);
+      const v = view.json['staff'] as { viewerId: string; members: Array<{ username: string }>; roles: unknown[]; permissions: string[]; security: Record<string, unknown> };
+      expect(v.viewerId).toBe(staff['gm']!.id);
+      expect(v.members.map((m) => m.username)).toContain('gm.one');
+      expect(v.roles).toHaveLength(6);
+      expect(v.permissions[0]).toBe('view_dashboard_reports');
+      expect(v.security['totpRequired']).toBe(true);
+      expect((await t.request('GET', '/v1/staff/staff', { cookie: desk })).status).toBe(403);
+
+      // the request: no password anywhere, the username normalised
+      const asked = await t.request('POST', '/v1/staff/staff', { cookie: gm, body: { username: 'New.Member', displayName: 'New Member', roleCode: 'DESK' } });
+      expect(asked.status).toBe(202);
+      const approvalId = (asked.json['approval'] as { id: string }).id;
+      const stored = await approvals.get(approvalId);
+      expect(stored!.payload).toEqual({ username: 'new.member', displayName: 'New Member', roleCode: 'DESK' });
+      expect((await t.request('POST', '/v1/staff/staff', { cookie: gm, body: { username: 'new.member', displayName: 'Again', roleCode: 'DESK' } })).status).toBe(409);
+      expect((await t.request('POST', '/v1/staff/staff', { cookie: gm, body: { username: 'x', displayName: 'Bad', roleCode: 'DESK' } })).status).toBe(400);
+      // a password in the payload is refused outright
+      expect(
+        (await t.request('POST', '/v1/staff/approvals', { cookie: gm, body: { type: 'CREATE_STAFF', payload: { username: 'p.w', displayName: 'P W', roleCode: 'DESK', password: 'secret-secret' } } })).status,
+      ).toBe(400);
+
+      expect((await t.request('POST', `/v1/staff/approvals/${approvalId}/approve`, { cookie: gm })).status).toBe(403);
+      expect((await t.request('POST', `/v1/staff/approvals/${approvalId}/approve`, { cookie: fin })).status).toBe(200);
+
+      // only the approver sees the handoff, and reads it once
+      expect(((await t.request('GET', '/v1/staff/staff/handoffs', { cookie: gm })).json['handoffs'] as unknown[]).length).toBe(0);
+      const finHandoffs = (await t.request('GET', '/v1/staff/staff/handoffs', { cookie: fin })).json['handoffs'] as Array<{ id: string; kind: string; username: string }>;
+      expect(finHandoffs).toHaveLength(1);
+      expect(finHandoffs[0]!.kind).toBe('NEW_STAFF');
+      const handoffId = finHandoffs[0]!.id;
+      expect((await t.request('POST', `/v1/staff/staff/handoffs/${handoffId}/reveal`, { cookie: gm })).status).toBe(404);
+      const key = uuidv7();
+      const revealed = await t.request('POST', `/v1/staff/staff/handoffs/${handoffId}/reveal`, { cookie: fin, key });
+      expect(revealed.status).toBe(200);
+      const details = revealed.json['details'] as { username: string; password: string; totpSecret: string; otpauthUri: string };
+      expect(details.username).toBe('new.member');
+      expect(details.password).toMatch(/^[A-Za-z2-9]{16}$/);
+      expect(details.otpauthUri).toContain('otpauth://totp/');
+      const replay = await t.request('POST', `/v1/staff/staff/handoffs/${handoffId}/reveal`, { cookie: fin, key });
+      expect(replay.status).toBe(200);
+      expect(replay.json).toEqual({ revealed: true });
+      expect((await t.request('POST', `/v1/staff/staff/handoffs/${handoffId}/reveal`, { cookie: fin })).status).toBe(409);
+
+      // the temporary password and the secret are stored nowhere in plaintext
+      for (const secret of [details.password, details.totpSecret]) {
+        const found = await sql<{ n: string }>`
+          SELECT (SELECT count(*) FROM idempotency_keys WHERE response_body::text LIKE ${'%' + secret + '%'})
+               + (SELECT count(*) FROM approval_requests WHERE payload_json::text LIKE ${'%' + secret + '%'})
+               + (SELECT count(*) FROM audit_events WHERE coalesce(after_json::text, '') LIKE ${'%' + secret + '%'}) AS n`.execute(ctx!.db);
+        expect(Number(found.rows[0]!.n)).toBe(0);
+      }
+
+      // first sign-in: only the password change is open
+      const member: Staff = { id: '', username: 'new.member', secret: details.totpSecret };
+      const first = await login(member, { password: details.password });
+      expect(first.status).toBe(200);
+      expect((first.json['staff'] as { mustChangePassword: boolean }).mustChangePassword).toBe(true);
+      member.id = (first.json['staff'] as { id: string }).id;
+      const temp = first.cookie!;
+      const blocked = await t.request('GET', '/v1/staff/dashboard/shell', { cookie: temp });
+      expect(blocked.status).toBe(403);
+      expect(blocked.json['code']).toBe('PASSWORD_CHANGE_REQUIRED');
+      expect((await t.request('GET', '/v1/staff/auth/me', { cookie: temp })).status).toBe(200);
+      expect((await t.request('POST', '/v1/staff/auth/password', { cookie: temp, body: { currentPassword: 'wrong-password', newPassword: 'a brand new password' } })).status).toBe(401);
+      expect((await t.request('POST', '/v1/staff/auth/password', { cookie: temp, body: { currentPassword: details.password, newPassword: 'short' } })).status).toBe(400);
+      expect((await t.request('POST', '/v1/staff/auth/password', { cookie: temp, body: { currentPassword: details.password, newPassword: 'a brand new password' } })).status).toBe(200);
+      expect((await t.request('GET', '/v1/staff/dashboard/shell', { cookie: temp })).status).toBe(200);
+      expect((await login(member, { password: details.password })).status).toBe(401);
+      const signedIn = await login(member, { password: 'a brand new password' });
+      expect(signedIn.status).toBe(200);
+      expect((signedIn.json['staff'] as { mustChangePassword: boolean }).mustChangePassword).toBe(false);
+
+      // role change: second approval, one at a time, not on your own account
+      expect((await t.request('POST', `/v1/staff/staff/${staff['gm']!.id}/role`, { cookie: gm, body: { roleCode: 'DESK' } })).status).toBe(403);
+      expect((await t.request('POST', `/v1/staff/staff/${member.id}/role`, { cookie: gm, body: { roleCode: 'DESK' } })).status).toBe(422);
+      const role = await t.request('POST', `/v1/staff/staff/${member.id}/role`, { cookie: gm, body: { roleCode: 'SUPPORT' } });
+      expect(role.status).toBe(202);
+      expect((await t.request('POST', `/v1/staff/staff/${member.id}/role`, { cookie: gm, body: { roleCode: 'FINANCE' } })).status).toBe(409);
+      const pendingView = (await t.request('GET', '/v1/staff/staff', { cookie: gm })).json['staff'] as { members: Array<{ id: string; pending: Array<{ type: string }> }> };
+      expect(pendingView.members.find((m) => m.id === member.id)!.pending.map((p) => p.type)).toEqual(['CHANGE_STAFF_ROLE']);
+      expect((await t.request('POST', `/v1/staff/approvals/${(role.json['approval'] as { id: string }).id}/approve`, { cookie: fin })).status).toBe(200);
+      const me = await t.request('GET', '/v1/staff/auth/me', { cookie: signedIn.cookie });
+      expect((me.json['staff'] as { role: string }).role).toBe('SUPPORT');
+
+      // 2FA reset with a new temporary password: the old sessions end
+      const reset = await t.request('POST', `/v1/staff/staff/${member.id}/reset-2fa`, { cookie: gm, body: { newPassword: true } });
+      expect(reset.status).toBe(202);
+      expect((await t.request('POST', `/v1/staff/approvals/${(reset.json['approval'] as { id: string }).id}/approve`, { cookie: fin })).status).toBe(200);
+      expect((await t.request('GET', '/v1/staff/auth/me', { cookie: signedIn.cookie })).status).toBe(401);
+      const resetHandoff = ((await t.request('GET', '/v1/staff/staff/handoffs', { cookie: fin })).json['handoffs'] as Array<{ id: string; kind: string }>)[0]!;
+      expect(resetHandoff.kind).toBe('RESET_2FA');
+      const again = (await t.request('POST', `/v1/staff/staff/handoffs/${resetHandoff.id}/reveal`, { cookie: fin })).json['details'] as { password: string; totpSecret: string };
+      expect(again.totpSecret).not.toBe(details.totpSecret);
+      const afterReset = await login({ ...member, secret: again.totpSecret }, { password: again.password });
+      expect(afterReset.status).toBe(200);
+      expect((afterReset.json['staff'] as { mustChangePassword: boolean }).mustChangePassword).toBe(true);
+
+      // disabling is direct and ends sign-in at once; never on your own account
+      expect((await t.request('POST', `/v1/staff/staff/${staff['gm']!.id}/disable`, { cookie: gm })).status).toBe(403);
+      expect((await t.request('POST', `/v1/staff/staff/${member.id}/disable`, { cookie: gm })).status).toBe(200);
+      expect((await t.request('GET', '/v1/staff/auth/me', { cookie: afterReset.cookie })).status).toBe(401);
+      expect((await t.request('POST', `/v1/staff/staff/${member.id}/disable`, { cookie: gm })).status).toBe(409);
+      expect((await t.request('POST', `/v1/staff/staff/${member.id}/enable`, { cookie: gm })).status).toBe(200);
+
+      // sign-in security: applied at once, audited, unchanged saves refused
+      expect((await t.request('POST', '/v1/staff/staff/security', { cookie: gm, body: { idleLogoutMinutes: 45 } })).status).toBe(200);
+      expect(await settings.getInt('security.staff_idle_logout_minutes')).toBe(45);
+      expect((await t.request('POST', '/v1/staff/staff/security', { cookie: gm, body: { idleLogoutMinutes: 45 } })).status).toBe(422);
+      expect((await t.request('POST', '/v1/staff/staff/security', { cookie: gm, body: { idleLogoutMinutes: 2 } })).status).toBe(400);
+      expect((await t.request('POST', '/v1/staff/staff/security', { cookie: gm, body: { idleLogoutMinutes: 30 } })).status).toBe(200);
+
+      for (const action of ['staff.created', 'staff.handoff_read', 'staff.password_changed', 'staff.role_changed', 'staff.2fa_reset', 'staff.disabled', 'staff.enabled']) {
+        expect(await audit.list({ action }), action).not.toHaveLength(0);
+      }
+    });
+
     it('hash-chains audit events and detects tampering; the table is append-only', async () => {
       const verified = await audit.verifyChain();
       expect(verified).toEqual({ ok: true });

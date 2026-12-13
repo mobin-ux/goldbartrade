@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { ErrorCode } from '@sharghi/contracts';
+import { ErrorCode, type StaffPasswordChange } from '@sharghi/contracts';
 import { sql } from 'kysely';
 import * as OTPAuth from 'otpauth';
 import { errorBody, type RequestMeta } from '../../../../common/http.js';
@@ -233,7 +233,7 @@ export class StaffAuthService {
     const user = await db
       .selectFrom('staff_users as u')
       .innerJoin('roles as r', 'r.id', 'u.role_id')
-      .select(['u.id', 'u.username', 'u.display_name', 'r.id as role_id', 'r.code as role_code'])
+      .select(['u.id', 'u.username', 'u.display_name', 'u.must_change_password', 'r.id as role_id', 'r.code as role_code'])
       .where('u.id', '=', staffId)
       .where('u.status', '=', 'ACTIVE')
       .executeTakeFirst();
@@ -252,12 +252,75 @@ export class StaffAuthService {
       roleCode: user.role_code,
       permissions: new Set(perms.map((p) => p.permission_code)),
       sessionId,
+      mustChangePassword: user.must_change_password,
     };
+  }
+
+  /**
+   * Own password change (required after a temporary password). The other sessions of the member
+   * end; this one stays. The request is never stored with the idempotency key.
+   */
+  async changePassword(trx: Db, staff: StaffPrincipal, input: StaffPasswordChange, meta: RequestMeta): Promise<HandlerResult> {
+    const user = await trx
+      .selectFrom('staff_users')
+      .select(['id', 'password_hash'])
+      .where('id', '=', staff.id)
+      .where('status', '=', 'ACTIVE')
+      .forUpdate()
+      .executeTakeFirst();
+    if (!user) {
+      return { status: 401, body: errorBody(ErrorCode.UNAUTHORIZED, 'Account is not active') };
+    }
+    if (!(await this.hasher.verify(user.password_hash, input.currentPassword))) {
+      await this.audit.append(
+        {
+          actorType: 'staff',
+          actorId: staff.id,
+          action: 'staff.password_change_failed',
+          entityType: 'staff_user',
+          entityId: staff.id,
+          after: { reason: 'bad_password' },
+          ip: meta.ip,
+          userAgent: meta.userAgent,
+        },
+        trx,
+      );
+      return { status: 401, body: errorBody(ErrorCode.INVALID_CREDENTIALS, 'The current password is wrong') };
+    }
+    if (input.newPassword === input.currentPassword) {
+      return { status: 422, body: errorBody(ErrorCode.VALIDATION, 'The new password must differ from the current one') };
+    }
+    await trx
+      .updateTable('staff_users')
+      .set({ password_hash: await this.hasher.hash(input.newPassword), must_change_password: false })
+      .where('id', '=', staff.id)
+      .execute();
+    await trx
+      .updateTable('sessions')
+      .set({ revoked_at: sql<Date>`now()` })
+      .where('actor_type', '=', 'staff')
+      .where('actor_id', '=', staff.id)
+      .where('id', '!=', staff.sessionId)
+      .where('revoked_at', 'is', null)
+      .execute();
+    await this.audit.append(
+      {
+        actorType: 'staff',
+        actorId: staff.id,
+        action: 'staff.password_changed',
+        entityType: 'staff_user',
+        entityId: staff.id,
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+      },
+      trx,
+    );
+    return { status: 200, body: { ok: true } };
   }
 }
 
 export function staffBody(p: StaffPrincipal): {
-  staff: { id: string; username: string; displayName: string; role: string; permissions: string[] };
+  staff: { id: string; username: string; displayName: string; role: string; permissions: string[]; mustChangePassword: boolean };
 } {
   return {
     staff: {
@@ -266,6 +329,7 @@ export function staffBody(p: StaffPrincipal): {
       displayName: p.displayName,
       role: p.roleCode,
       permissions: [...p.permissions].sort(),
+      mustChangePassword: p.mustChangePassword,
     },
   };
 }

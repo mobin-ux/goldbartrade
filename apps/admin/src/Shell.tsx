@@ -276,7 +276,7 @@ function SignedInShell() {
 
 export function Shell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  if (pathname === '/login') {
+  if (pathname === '/login' || pathname === '/password') {
     return (
       <div className="sg-root admin admin--centered">
         <Outlet />

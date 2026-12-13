@@ -41,6 +41,7 @@ export const SUBMIT_PERMISSION: Readonly<Record<ApprovalType, string>> = {
   SET_MANUAL_PRICE: 'submit_price_fee_changes',
   CREATE_STAFF: 'settings_staff',
   CHANGE_STAFF_ROLE: 'settings_staff',
+  RESET_STAFF_2FA: 'settings_staff',
   UPDATE_SETTING_MONEY: 'settings_staff',
   REVERSE_JOURNAL: 'second_approval_money_price',
   DEPOSIT_SECOND_APPROVAL: 'approve_deposits',

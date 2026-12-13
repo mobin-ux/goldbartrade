@@ -10,6 +10,8 @@ export interface StaffPrincipal {
   roleCode: string;
   permissions: ReadonlySet<string>;
   sessionId: string;
+  /** Signed in with a temporary password: only the password change is open. */
+  mustChangePassword: boolean;
 }
 
 export interface CustomerPrincipal {
