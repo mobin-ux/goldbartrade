@@ -53,8 +53,8 @@ export class SettingsController {
   /** AdminSettings: the values the board edits, limits, fees and pending second approvals. */
   @Get('admin')
   @RequirePermission('view_dashboard_reports')
-  async adminView(): Promise<JsonValue> {
-    return (await this.admin.view()) as unknown as JsonValue;
+  async adminView(): Promise<{ settings: JsonValue }> {
+    return { settings: (await this.admin.view()) as unknown as JsonValue };
   }
 
   /** Save from AdminSettings: money settings go to a second approval, the rest apply at once. */
