@@ -383,6 +383,50 @@ const staffChanges = {
   ],
 };
 const staffMe = id(99);
+
+/** Today in Tehran at hh:mm:ss, as an ISO instant (Tehran is UTC+03:30). */
+const tehranToday = (hms) => {
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran' }).format(new Date());
+  return new Date(Date.parse(`${day}T${hms}+03:30`)).toISOString();
+};
+const auditStaff = [
+  { id: staffMe, name: staffNames.elham },
+  { id: id(97), name: staffNames.nima },
+  { id: id(98), name: staffNames.kaveh },
+  { id: id(96), name: 'شیما زارعی' },
+  { id: id(95), name: 'بهرام نیک‌نام' },
+];
+const auditEvent = (seq, hms, who, action, section, extra = {}) => ({
+  seq: String(seq),
+  createdAt: tehranToday(hms),
+  actorType: who ? 'staff' : 'system',
+  actorId: who ? who.id : null,
+  actorName: who ? who.name : null,
+  action,
+  section,
+  entityType: null,
+  entityId: null,
+  before: null,
+  after: null,
+  ip: null,
+  ...extra,
+});
+// AdminAudit.dc.html: the nine rows of today
+const staffAudit = {
+  total: 1248,
+  staff: auditStaff.slice(0, 4),
+  events: [
+    auditEvent(9, '19:59:40', auditStaff[0], 'setting.changed', 'settings', { entityType: 'setting', entityId: 'trading.auto_approval_cap_mg', before: 0, after: 5000, ip: '10.20.4.11' }),
+    auditEvent(8, '19:54:52', auditStaff[1], 'order.approve', 'desk', { entityType: 'order', entityId: id(48217), ip: '10.20.4.18' }),
+    auditEvent(7, '19:48:10', auditStaff[0], 'order.reject', 'desk', { entityType: 'order', entityId: id(48215), after: { reason: 'جابه‌جایی قیمت بیش از حد مجاز' }, ip: '10.20.4.11' }),
+    auditEvent(6, '19:42:03', auditStaff[2], 'deposit.approve', 'deposit', { entityType: 'deposit', entityId: id(77208), ip: '10.20.4.22' }),
+    auditEvent(5, '19:20:15', auditStaff[3], 'safe.opened', 'vault', { entityType: 'safe_access', entityId: id(30), ip: '10.20.4.30' }),
+    auditEvent(4, '19:10:22', auditStaff[0], 'approval.approved', 'approvals', { entityType: 'approval_request', entityId: id(91), ip: '10.20.4.11' }),
+    auditEvent(3, '18:12:44', auditStaff[1], 'hedge.proposal_accepted', 'hedging', { entityType: 'hedge_trade', entityId: id(1030), ip: '10.20.4.18' }),
+    auditEvent(2, '14:20:01', null, 'pricing.published', 'pricing', { entityType: 'published_price', entityId: id(14) }),
+    auditEvent(1, '09:02:37', auditStaff[4], 'staff.login.failed', 'login', { entityType: 'staff_user', entityId: id(95), after: { reason: 'bad_totp', username: 'b.niknam' }, ip: '85.15.0.0' }),
+  ],
+};
 const approval = (n, over) => ({ id: id(n), type: 'UPDATE_SPREAD_FEE', state: 'PENDING', payload: {}, makerId: id(98), makerName: staffNames.kaveh, checkerId: null, checkerName: null, outcome: null, createdAt: '2026-11-15T05:25:00.000Z', decidedAt: null, ...over });
 const staffApprovals = [
   approval(92, { payload: { scope: 'EMAMI_COIN', instrumentCode: 'EMAMI_COIN', feePpm: '5000' } }),
@@ -1537,6 +1581,32 @@ const staffPolicies = {
   },
 };
 
+// AdminSettings.dc.html: the seeded settings, kyc.tier_limits and the company account
+const staffSettings = {
+  settings: {
+    values: {
+      reviewWindowSeconds: 120,
+      autoApprovalCapMg: '5000',
+      autoApprovalCapCoins: '1',
+      priceTolerancePpm: '5500',
+      expiryAction: 'auto_reject',
+      singleApproverCapToman: '300000000',
+      noTradeRule: 'manual_review',
+      supervisoryEnabled: false,
+    },
+    noTradeHoldHours: 24,
+    feePpm: { GOLD_750: '5000', EMAMI_COIN: '5000' },
+    minOrder: { GOLD_750: '100', EMAMI_COIN: '1' },
+    tiers: {
+      L1: { maxOrderMg: '10000', dailyBuyToman: '200000000', dailyWithdrawalToman: null },
+      L2: { maxOrderMg: '50000', dailyBuyToman: '2000000000', dailyWithdrawalToman: '500000000' },
+      L3: { maxOrderMg: '200000', dailyBuyToman: '10000000000', dailyWithdrawalToman: '2000000000' },
+    },
+    receivingAccount: { ibanLast4: '7720', holderName: '[نام صاحب حساب شرکت]' },
+    pending: [],
+  },
+};
+
 const staffCounterpartyDetail = (cpKey) => {
   const c = staffCounterparties.find((x) => x.id === cpKey) ?? staffCounterparties[0];
   const trades =
@@ -1600,6 +1670,9 @@ function staffGet(path, q) {
   if (path === '/v1/staff/dashboard/shell') return staffShell;
   if (path === '/v1/staff/dashboard') return staffDashboard;
   if (path === '/v1/staff/desk') return staffDesk;
+  if (path === '/v1/staff/audit') return staffAudit;
+  if (path === '/v1/staff/audit/export.csv') return 'seq,created_at\n';
+  if (path === '/v1/staff/auth/policy') return { lockoutAttempts: 5, ipAllowlistEnforced: true };
   if (path === '/v1/staff/auth/me')
     return {
       staff: {
@@ -1653,6 +1726,7 @@ function staffGet(path, q) {
   if (path === '/v1/staff/finance') return staffFinance;
   if (path === '/v1/staff/ledger/journals') return staffJournals;
   if (path === '/v1/staff/treasury/policies') return staffPolicies;
+  if (path === '/v1/staff/settings/admin') return staffSettings;
   if (path === '/v1/staff/inventory/pieces') return staffPieceList(q);
   if (path === '/v1/staff/kyc') return staffKyc;
   if (path.startsWith('/v1/staff/kyc/')) return { id: path.split('/')[4], birthDate: '1374/04/12' };
@@ -1725,6 +1799,23 @@ createServer((req, res) => {
       lastQuote = makeQuote(body);
       send(201, { quote: lastQuote });
     });
+  }
+  // AdminLogin.dc.html: code 000000 is refused, any other 6 digits signs in
+  if (req.method === 'POST' && path === '/v1/staff/settings/admin') {
+    return void readJson(req).then((b) => {
+      const money = Object.keys(b ?? {}).filter((k) => k !== 'reviewWindowSeconds');
+      send(money.length > 0 ? 202 : 200, {
+        approvals: money.map((field) => ({ id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f0f01', type: 'UPDATE_SETTING_MONEY', field, state: 'PENDING' })),
+        applied: 'reviewWindowSeconds' in (b ?? {}) ? ['reviewWindowSeconds'] : [],
+      });
+    });
+  }
+  if (req.method === 'POST' && path === '/v1/staff/auth/login') {
+    return void readJson(req).then((b) =>
+      b && b.totp === '000000'
+        ? send(401, { code: 'INVALID_CREDENTIALS', message: 'invalid credentials' })
+        : send(200, { ok: true }),
+    );
   }
   // Login.dc.html → Otp.dc.html → Kyc.dc.html: any number, any 6-digit code
   if (req.method === 'POST' && path === '/v1/auth/otp/request') {

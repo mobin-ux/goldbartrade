@@ -17,6 +17,8 @@ import { StaffLoginPage } from './pages/login.js';
 import { MarketPage } from './pages/market.js';
 import { OrderDetailPage, OrdersPage } from './pages/orders.js';
 import { ApprovalsPage } from './pages/approvals.js';
+import { AuditPage } from './pages/audit.js';
+import { SettingsPage } from './pages/settings.js';
 import { SoonPage } from './pages/common.js';
 import { PricingPage } from './pages/pricing.js';
 import { FinancePage } from './pages/finance.js';
@@ -56,13 +58,13 @@ const routeTree = rootRoute.addChildren([
   page('/finance', FinancePage),
   page('/reports', ReportsPage),
   page('/approvals', ApprovalsPage),
+  page('/audit', AuditPage),
   // boards of later admin slices: the menu links them, the page says they are coming
   page('/delivery', () => <SoonPage titleKey="admin.nav.delivery" />),
   page('/support', () => <SoonPage titleKey="admin.nav.support" />),
   page('/broadcast', () => <SoonPage titleKey="admin.nav.broadcast" />),
-  page('/settings', () => <SoonPage titleKey="admin.nav.settings" />),
+  page('/settings', SettingsPage),
   page('/staff', () => <SoonPage titleKey="admin.nav.staff" />),
-  page('/audit', () => <SoonPage titleKey="admin.nav.audit" />),
   page('/login', StaffLoginPage),
   page('/deposits', DepositsPage),
   page('/withdrawals', WithdrawalsPage),

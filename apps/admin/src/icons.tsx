@@ -368,3 +368,26 @@ export const CircleIcon = ({ size = 18 }: IconProps) => (
     <circle cx="12" cy="12" r="9" />
   </Svg>
 );
+
+export const ShieldCheckIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <path d="M12 3 5 6v5.5c0 4.3 3 7.8 7 9.5 4-1.7 7-5.2 7-9.5V6z" />
+    <path d="m9 12 2.2 2.2L15.5 10" />
+  </Svg>
+);
+
+export const PercentIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <path d="M19 5 5 19" />
+    <circle cx="7" cy="7" r="2.5" />
+    <circle cx="17" cy="17" r="2.5" />
+  </Svg>
+);
+
+export const PlugIcon = ({ size = 18 }: IconProps) => (
+  <Svg size={size}>
+    <path d="M9 3v5M15 3v5" />
+    <path d="M6 8h12v3a6 6 0 0 1-12 0z" />
+    <path d="M12 17v4" />
+  </Svg>
+);

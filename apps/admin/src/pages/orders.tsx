@@ -270,10 +270,24 @@ export function OrdersPage() {
 }
 
 /** The boards' 40px select with the chevron on the start side. */
-export function Select({ width, label, value, onChange, children }: { width: number; label: string; value: string; onChange: (v: string) => void; children: ReactNode }) {
+export function Select({
+  width,
+  label,
+  value,
+  onChange,
+  disabled = false,
+  children,
+}: {
+  width: number;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
   return (
     <span className="adm-oselect" style={{ inlineSize: width }}>
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+      <select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
         {children}
       </select>
       <span className="adm-oselect__icon" aria-hidden="true">

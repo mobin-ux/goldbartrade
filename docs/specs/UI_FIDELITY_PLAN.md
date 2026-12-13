@@ -218,3 +218,19 @@ Each slice: typecheck, lint, tests, an empty probe diff per board, then a PR.
 - Checking: the fixture API serves the boards' treasury, hedging, partners, reconciliation,
   finance and report figures. Above the shell the probe diffs are empty apart from UI-54…UI-73,
   real dates in place of the boards' days, and the 15 px page scrollbar.
+
+## Admin slice E1 built
+
+- AdminLogin: brand row, the card with username, password and authenticator code, the refusal
+  message by error code, and the security note read from the lockout and IP allow-list settings
+  (new public `GET /v1/staff/auth/policy`). A successful sign-in opens the dashboard.
+- AdminAudit: search, staff, section and day filters on the server (`GET /v1/staff/audit` now
+  pages and filters by Tehran day, actor, section and text), event labels and details, pager,
+  and CSV export (`GET /v1/staff/audit/export.csv`, itself audited). Migration 028 indexes events
+  by time.
+- AdminSettings: sticky section menu; desk rules, limits by level, fee and rounding, payments,
+  treasury policies and the supervisory switch. `GET /v1/staff/settings/admin` reads them;
+  `POST /v1/staff/settings/admin` (idempotent, `settings_staff`) applies non-money settings and
+  sends money settings to `UPDATE_SETTING_MONEY`; treasury policies use their existing endpoint.
+- Checking: at 1440×900 the three screens match their boards box for box, apart from UI-74…UI-81.
+  Slice E2 (Staff, and the first sign-in password change) follows.

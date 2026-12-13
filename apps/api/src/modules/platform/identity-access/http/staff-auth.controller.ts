@@ -36,6 +36,12 @@ export class StaffAuthController {
     return sendIdempotent(reply, result);
   }
 
+  @Get('auth/policy')
+  @StaffPublic()
+  policy(): Promise<{ lockoutAttempts: number; ipAllowlistEnforced: boolean }> {
+    return this.auth.loginPolicy();
+  }
+
   @Post('auth/logout')
   @StaffAuthenticated()
   async logout(
@@ -53,7 +59,8 @@ export class StaffAuthController {
     return sendIdempotent(reply, result);
   }
 
-  @Get('me')
+  /** The signed-in member. The admin pages read it as `auth/me`; `me` stays for older callers. */
+  @Get(['me', 'auth/me'])
   @StaffAuthenticated()
   me(@CurrentStaff() staff: StaffPrincipal): ReturnType<typeof staffBody> {
     return staffBody(staff);

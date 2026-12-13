@@ -52,6 +52,14 @@ export class StaffAuthService {
     @Inject(IDENTITY_SECRETS) private readonly secrets: IdentitySecrets,
   ) {}
 
+  /** What the sign-in page tells staff before they sign in (no account data). */
+  async loginPolicy(): Promise<{ lockoutAttempts: number; ipAllowlistEnforced: boolean }> {
+    return {
+      lockoutAttempts: await this.settings.getInt('security.staff_lockout_failed_attempts'),
+      ipAllowlistEnforced: await this.settings.getBool('security.staff_ip_allowlist_enforced'),
+    };
+  }
+
   /** Application-level IP allow-list (the reverse proxy enforces it too). Empty list denies all. */
   async isIpAllowed(ip: string | null, trx?: Db): Promise<boolean> {
     const enforced = await this.settings.getBool('security.staff_ip_allowlist_enforced', trx);
