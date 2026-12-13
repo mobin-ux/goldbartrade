@@ -554,6 +554,69 @@ describe.skipIf(ctx === null)('platform HTTP (identity, approvals, settings, aud
       expect((a.json['events'] as unknown[]).length).toBe(5);
     });
 
+    it('AdminSettings: applies non-money settings at once and sends money settings to a second approval', async () => {
+      const gm = await sessionFor(staff['gm']!);
+      const fin = await sessionFor(staff['fin']!);
+      const desk = await sessionFor(staff['desk']!);
+      const view = await t.request('GET', '/v1/staff/settings/admin', { cookie: gm });
+      expect(view.status).toBe(200);
+      const v = view.json['settings'] as {
+        values: Record<string, unknown>;
+        minOrder: Record<string, string>;
+        tiers: Record<string, unknown>;
+        pending: unknown[];
+      };
+      expect(v.values['reviewWindowSeconds']).toBe(120);
+      expect(v.values['priceTolerancePpm']).toBe('5500');
+      expect(v.minOrder).toEqual({ GOLD_750: '100', EMAMI_COIN: '1' });
+      expect(Object.keys(v.tiers).sort()).toEqual(['L1', 'L2', 'L3']);
+      expect(v.pending).toEqual([]);
+
+      // without settings_staff
+      const denied = await t.request('POST', '/v1/staff/settings/admin', { cookie: desk, body: { reviewWindowSeconds: 90 } });
+      expect(denied.status).toBe(403);
+
+      const saved = await t.request('POST', '/v1/staff/settings/admin', { cookie: gm, body: { reviewWindowSeconds: 90, priceTolerancePpm: '6000' } });
+      expect(saved.status).toBe(202);
+      expect(saved.json['applied']).toEqual(['reviewWindowSeconds']);
+      const queued = saved.json['approvals'] as Array<{ id: string; field: string }>;
+      expect(queued.map((a) => a.field)).toEqual(['priceTolerancePpm']);
+      expect(await settings.getInt('trading.desk_review_window_seconds')).toBe(90);
+      expect(await settings.getInt('trading.price_tolerance_ppm')).toBe(5500);
+
+      // the same key cannot be queued twice; an unchanged save is refused
+      const twice = await t.request('POST', '/v1/staff/settings/admin', { cookie: gm, body: { priceTolerancePpm: '6500' } });
+      expect(twice.status).toBe(409);
+      const same = await t.request('POST', '/v1/staff/settings/admin', { cookie: gm, body: { reviewWindowSeconds: 90 } });
+      expect(same.status).toBe(422);
+      const bad = await t.request('POST', '/v1/staff/settings/admin', { cookie: gm, body: { priceTolerancePpm: '0.5' } });
+      expect(bad.status).toBe(400);
+
+      const after = await t.request('GET', '/v1/staff/settings/admin', { cookie: gm });
+      expect((after.json['settings'] as { pending: Array<{ field: string }> }).pending.map((p) => p.field)).toEqual(['priceTolerancePpm']);
+
+      // leave the seeded values for the rest of the suite
+      const rejected = await t.request('POST', `/v1/staff/approvals/${queued[0]!.id}/reject`, { cookie: fin, body: { reason: 'test' } });
+      expect(rejected.status).toBe(200);
+      const restored = await t.request('POST', '/v1/staff/settings/admin', { cookie: gm, body: { reviewWindowSeconds: 120 } });
+      expect(restored.status).toBe(200);
+      expect(await settings.getInt('trading.desk_review_window_seconds')).toBe(120);
+    });
+
+    it('filters and exports the audit trail, and records the export', async () => {
+      const gm = await sessionFor(staff['gm']!);
+      const logins = await t.request('GET', '/v1/staff/audit?section=login&limit=200', { cookie: gm });
+      expect(logins.status).toBe(200);
+      const events = logins.json['events'] as Array<{ action: string; section: string }>;
+      expect(events.length).toBeGreaterThan(0);
+      expect(events.every((e) => e.section === 'login')).toBe(true);
+      expect(typeof logins.json['total']).toBe('number');
+      const csv = await t.request('GET', '/v1/staff/audit/export.csv?section=login', { cookie: gm });
+      expect(csv.status).toBe(200);
+      expect(String(csv.headers['content-type'])).toContain('text/csv');
+      expect(await audit.list({ action: 'audit.exported', actorId: staff['gm']!.id })).not.toHaveLength(0);
+    });
+
     it('hash-chains audit events and detects tampering; the table is append-only', async () => {
       const verified = await audit.verifyChain();
       expect(verified).toEqual({ ok: true });

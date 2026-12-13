@@ -149,6 +149,13 @@ export const staffLoginSchema = z.object({
 });
 export type StaffLogin = z.infer<typeof staffLoginSchema>;
 
+/** Public sign-in policy shown on the staff sign-in page (values from settings, never hardcoded). */
+export const staffLoginPolicySchema = z.object({
+  lockoutAttempts: z.number().int().positive(),
+  ipAllowlistEnforced: z.boolean(),
+});
+export type StaffLoginPolicy = z.infer<typeof staffLoginPolicySchema>;
+
 export const APPROVAL_TYPES = [
   'UPDATE_SPREAD_FEE',
   'SET_MANUAL_PRICE',
@@ -1217,6 +1224,91 @@ export const staffOrderListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 export type StaffOrderListQuery = z.infer<typeof staffOrderListQuerySchema>;
+
+/**
+ * AdminAudit: sections group audit actions by their code prefix. A code belongs to the first
+ * section whose `include` prefix it starts with and whose `exclude` prefixes it does not.
+ */
+export const AUDIT_SECTIONS = [
+  'login',
+  'staff',
+  'desk',
+  'pricing',
+  'deposit',
+  'withdrawal',
+  'vault',
+  'settings',
+  'kyc',
+  'customers',
+  'hedging',
+  'reconciliation',
+  'finance',
+  'approvals',
+  'other',
+] as const;
+export type AuditSection = (typeof AUDIT_SECTIONS)[number];
+export const AUDIT_SECTION_PREFIXES: Readonly<Record<Exclude<AuditSection, 'other'>, readonly string[]>> = {
+  login: ['staff.login', 'staff.locked', 'staff.logout'],
+  staff: ['staff.'],
+  desk: ['order.', 'desk.'],
+  pricing: ['pricing.'],
+  deposit: ['deposit.'],
+  withdrawal: ['withdrawal.', 'payout_batch.'],
+  vault: ['safe.', 'vault_count.', 'inventory.'],
+  settings: ['setting.', 'market.'],
+  kyc: ['kyc.'],
+  customers: ['customer.', 'bank_instrument.'],
+  hedging: ['hedge.', 'counterparty.', 'counterparty_statement.'],
+  reconciliation: ['reconciliation.', 'business_day.', 'bank_statement.', 'ledger.'],
+  finance: ['finance.', 'expense.', 'capital.', 'treasury.', 'report.'],
+  approvals: ['approval.'],
+};
+
+export function auditSectionOf(action: string): AuditSection {
+  for (const section of AUDIT_SECTIONS) {
+    if (section === 'other') break;
+    if (section === 'staff' && AUDIT_SECTION_PREFIXES.login.some((p) => action.startsWith(p))) continue;
+    if (AUDIT_SECTION_PREFIXES[section].some((p) => action.startsWith(p))) return section;
+  }
+  return 'other';
+}
+
+export const staffAuditQuerySchema = z.object({
+  /** Tehran calendar days (inclusive), Gregorian. */
+  from: tehranDaySchema.optional(),
+  to: tehranDaySchema.optional(),
+  actorId: uuidSchema.optional(),
+  section: z.enum(AUDIT_SECTIONS).optional(),
+  q: z.string().trim().min(1).max(64).optional(),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+export type StaffAuditQuery = z.infer<typeof staffAuditQuerySchema>;
+
+export const staffAuditEventSchema = z.object({
+  seq: z.string(),
+  createdAt: z.string(),
+  actorType: z.enum(['customer', 'staff', 'system', 'anonymous']),
+  actorId: z.string().nullable(),
+  /** The staff member's display name; null for the system, customers and anonymous callers. */
+  actorName: z.string().nullable(),
+  action: z.string(),
+  section: z.enum(AUDIT_SECTIONS),
+  entityType: z.string().nullable(),
+  entityId: z.string().nullable(),
+  before: z.unknown(),
+  after: z.unknown(),
+  ip: z.string().nullable(),
+});
+export type StaffAuditEvent = z.infer<typeof staffAuditEventSchema>;
+
+export const staffAuditListSchema = z.object({
+  total: z.number().int().nonnegative(),
+  events: z.array(staffAuditEventSchema),
+  /** Staff who can be picked in the "who" filter. */
+  staff: z.array(z.object({ id: uuidSchema, name: z.string() })),
+});
+export type StaffAuditList = z.infer<typeof staffAuditListSchema>;
 
 export const staffOrderRowSchema = deskOrderViewSchema.extend({
   decidedByName: z.string().nullable(),
@@ -2619,6 +2711,65 @@ export const treasuryPoliciesRequestSchema = z
   })
   .strict();
 export type TreasuryPoliciesRequest = z.infer<typeof treasuryPoliciesRequestSchema>;
+
+/**
+ * AdminSettings: the settings the board edits, by field. Each maps to one versioned setting key;
+ * money settings change through UPDATE_SETTING_MONEY (second approval), the rest at once.
+ */
+export const ADMIN_SETTING_FIELDS = {
+  reviewWindowSeconds: 'trading.desk_review_window_seconds',
+  autoApprovalCapMg: 'trading.auto_approval_cap_mg',
+  autoApprovalCapCoins: 'trading.auto_approval_cap_coins',
+  priceTolerancePpm: 'trading.price_tolerance_ppm',
+  expiryAction: 'trading.expiry_action',
+  singleApproverCapToman: 'payments.single_approver_cap_toman',
+  noTradeRule: 'payments.deposit_withdraw_no_trade_rule',
+  supervisoryEnabled: 'trading.supervisory_enabled',
+} as const;
+export type AdminSettingField = keyof typeof ADMIN_SETTING_FIELDS;
+export const ADMIN_SETTING_FIELD_NAMES = Object.keys(ADMIN_SETTING_FIELDS) as AdminSettingField[];
+export const EXPIRY_ACTIONS = ['auto_reject', 'auto_approve_in_tolerance', 'manual_review'] as const;
+export const NO_TRADE_RULES = ['manual_review', 'hold_24h', 'none'] as const;
+
+const wholeNumberString = z.string().regex(/^(0|[1-9][0-9]{0,14})$/, 'must be a whole number');
+
+export const adminSettingValuesSchema = z.object({
+  reviewWindowSeconds: z.number().int().min(1).max(86_400),
+  autoApprovalCapMg: wholeNumberString,
+  autoApprovalCapCoins: wholeNumberString,
+  priceTolerancePpm: z.string().regex(/^(0|[1-9][0-9]{0,5}|1000000)$/, 'must be an integer ppm up to 1,000,000'),
+  expiryAction: z.enum(EXPIRY_ACTIONS),
+  singleApproverCapToman: wholeNumberString,
+  noTradeRule: z.enum(NO_TRADE_RULES),
+  supervisoryEnabled: z.boolean(),
+});
+export type AdminSettingValues = z.infer<typeof adminSettingValuesSchema>;
+
+export const adminSettingsViewSchema = z.object({
+  values: adminSettingValuesSchema,
+  /** Hours a `hold_24h` withdrawal waits (`payments.no_trade_hold_hours`). */
+  noTradeHoldHours: z.number().int().nonnegative(),
+  /** Fee per instrument (set on AdminPricing). */
+  feePpm: z.record(z.string(), integerStringSchema),
+  /** Smallest order per instrument: mg for gold, pieces for coins. */
+  minOrder: z.record(z.string(), integerStringSchema),
+  tiers: z.record(
+    z.string(),
+    z.object({
+      maxOrderMg: integerStringSchema.nullable(),
+      dailyBuyToman: integerStringSchema.nullable(),
+      dailyWithdrawalToman: integerStringSchema.nullable(),
+    }),
+  ),
+  receivingAccount: z.object({ ibanLast4: z.string(), holderName: z.string() }).nullable(),
+  /** Money settings waiting for their second approval. */
+  pending: z.array(z.object({ approvalId: uuidSchema, field: z.enum(ADMIN_SETTING_FIELD_NAMES as [AdminSettingField, ...AdminSettingField[]]), createdAt: z.string() })),
+});
+export type AdminSettingsView = z.infer<typeof adminSettingsViewSchema>;
+
+/** A save from AdminSettings: only the fields the member changed. */
+export const adminSettingsChangeSchema = adminSettingValuesSchema.partial().strict();
+export type AdminSettingsChange = z.infer<typeof adminSettingsChangeSchema>;
 
 export const journalListQuerySchema = z.object({
   /** Journals with a lower number than this (paging back). */

@@ -36,6 +36,12 @@ export class StaffAuthController {
     return sendIdempotent(reply, result);
   }
 
+  @Get('auth/policy')
+  @StaffPublic()
+  policy(): Promise<{ lockoutAttempts: number; ipAllowlistEnforced: boolean }> {
+    return this.auth.loginPolicy();
+  }
+
   @Post('auth/logout')
   @StaffAuthenticated()
   async logout(

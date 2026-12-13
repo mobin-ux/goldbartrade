@@ -1,0 +1,176 @@
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  ADMIN_SETTING_FIELD_NAMES,
+  ADMIN_SETTING_FIELDS,
+  ErrorCode,
+  EXPIRY_ACTIONS,
+  NO_TRADE_RULES,
+  type AdminSettingField,
+  type AdminSettingsChange,
+  type AdminSettingsView,
+  type AdminSettingValues,
+} from '@sharghi/contracts';
+import { sql } from 'kysely';
+import type { RequestMeta } from '../../../common/http.js';
+import { errorBody } from '../../../common/http.js';
+import type { Db } from '../../../db/kysely.js';
+import { KYSELY } from '../../../db/tokens.js';
+import type { JsonValue } from '../../../db/types.js';
+import { ApprovalsService } from '../approvals/application/approvals.service.js';
+import type { StaffActor } from '../approvals/domain/approval.types.js';
+import type { HandlerResult } from '../idempotency/idempotency.service.js';
+import { SettingsService } from './settings.service.js';
+
+const KEY_TO_FIELD = new Map<string, AdminSettingField>(
+  ADMIN_SETTING_FIELD_NAMES.map((f) => [ADMIN_SETTING_FIELDS[f], f]),
+);
+
+const intString = (v: JsonValue | undefined): string => (typeof v === 'number' && Number.isSafeInteger(v) ? String(v) : '0');
+const nullableIntString = (v: JsonValue | undefined): string | null =>
+  typeof v === 'number' && Number.isSafeInteger(v) ? String(v) : null;
+const asObject = (v: JsonValue | undefined): Record<string, JsonValue> =>
+  v !== null && v !== undefined && typeof v === 'object' && !Array.isArray(v) ? v : {};
+
+/** The stored JSON value of a field as the board sends it. */
+function toStored(field: AdminSettingField, value: AdminSettingValues[AdminSettingField]): JsonValue {
+  switch (field) {
+    case 'autoApprovalCapMg':
+    case 'autoApprovalCapCoins':
+    case 'priceTolerancePpm':
+    case 'singleApproverCapToman': {
+      // the contract allows at most 15 digits, always a safe integer
+      return Number(value);
+    }
+    default:
+      return value as JsonValue;
+  }
+}
+
+/**
+ * AdminSettings: reads the desk, limits, payments and supervisory settings the board shows, and
+ * saves a change. Money settings are submitted as UPDATE_SETTING_MONEY approvals (one per key,
+ * refused while that key already waits); other settings change at once and are audited.
+ */
+@Injectable()
+export class AdminSettingsService {
+  constructor(
+    @Inject(KYSELY) private readonly db: Db,
+    @Inject(SettingsService) private readonly settings: SettingsService,
+    @Inject(ApprovalsService) private readonly approvals: ApprovalsService,
+  ) {}
+
+  private async values(db: Db): Promise<AdminSettingValues> {
+    const v = async (f: AdminSettingField) => (await this.settings.require(ADMIN_SETTING_FIELDS[f], db)).value;
+    const [rw, capMg, capCoins, tol, expiry, single, rule, sup] = await Promise.all([
+      v('reviewWindowSeconds'),
+      v('autoApprovalCapMg'),
+      v('autoApprovalCapCoins'),
+      v('priceTolerancePpm'),
+      v('expiryAction'),
+      v('singleApproverCapToman'),
+      v('noTradeRule'),
+      v('supervisoryEnabled'),
+    ]);
+    return {
+      reviewWindowSeconds: typeof rw === 'number' ? rw : 0,
+      autoApprovalCapMg: intString(capMg),
+      autoApprovalCapCoins: intString(capCoins),
+      priceTolerancePpm: intString(tol),
+      // unknown stored values show as the behaviour the server falls back to
+      expiryAction: (EXPIRY_ACTIONS as readonly unknown[]).includes(expiry) ? (expiry as AdminSettingValues['expiryAction']) : 'auto_reject',
+      singleApproverCapToman: intString(single),
+      noTradeRule: (NO_TRADE_RULES as readonly unknown[]).includes(rule) ? (rule as AdminSettingValues['noTradeRule']) : 'manual_review',
+      supervisoryEnabled: sup === true,
+    };
+  }
+
+  async view(db: Db = this.db): Promise<AdminSettingsView> {
+    const [values, holdHours, tiers, instruments, account, pending] = await Promise.all([
+      this.values(db),
+      this.settings.getInt('payments.no_trade_hold_hours', db),
+      this.settings.getJson('kyc.tier_limits', db),
+      db.selectFrom('instruments').select(['code', 'min_order']).orderBy('code', 'desc').execute(),
+      db
+        .selectFrom('company_receiving_accounts')
+        .select(['iban', 'holder_name'])
+        .where('active', '=', true)
+        .orderBy('created_at')
+        .limit(1)
+        .executeTakeFirst(),
+      this.pending(db),
+    ]);
+    const feePpm: Record<string, string> = {};
+    for (const i of instruments) {
+      const fee = await this.settings.getEffective(`fees.commission_ppm.${i.code}`, db);
+      feePpm[i.code] = intString(fee?.value ?? (await this.settings.require('fees.commission_ppm', db)).value);
+    }
+    const tierRows: AdminSettingsView['tiers'] = {};
+    for (const [level, raw] of Object.entries(asObject(tiers))) {
+      const t = asObject(raw);
+      tierRows[level] = {
+        maxOrderMg: nullableIntString(t['maxOrderMg']),
+        dailyBuyToman: nullableIntString(t['dailyBuyToman']),
+        dailyWithdrawalToman: nullableIntString(t['dailyWithdrawalToman']),
+      };
+    }
+    return {
+      values,
+      noTradeHoldHours: holdHours,
+      feePpm,
+      minOrder: Object.fromEntries(instruments.map((i) => [i.code, i.min_order.toString()])),
+      tiers: tierRows,
+      receivingAccount: account ? { ibanLast4: account.iban.slice(-4), holderName: account.holder_name } : null,
+      pending,
+    };
+  }
+
+  async change(trx: Db, staff: StaffActor, body: AdminSettingsChange, meta: RequestMeta): Promise<HandlerResult> {
+    // one settings save at a time, so two saves never both pass the pending check
+    await sql`SELECT pg_advisory_xact_lock(hashtext('admin.settings'))`.execute(trx);
+    const [current, pending] = await Promise.all([this.values(trx), this.pending(trx)]);
+    const changed = ADMIN_SETTING_FIELD_NAMES.filter((f) => body[f] !== undefined && body[f] !== current[f]);
+    if (changed.length === 0) {
+      return { status: 422, body: errorBody(ErrorCode.VALIDATION, 'No setting changed') };
+    }
+    const waiting = changed.find((f) => pending.some((p) => p.field === f));
+    if (waiting) {
+      return { status: 409, body: errorBody(ErrorCode.CONFLICT, `A change to ${ADMIN_SETTING_FIELDS[waiting]} is already waiting for its second approval`) };
+    }
+
+    const approvals: Array<{ id: string; field: AdminSettingField }> = [];
+    const applied: AdminSettingField[] = [];
+    for (const field of changed) {
+      const key = ADMIN_SETTING_FIELDS[field];
+      const value = toStored(field, body[field] as AdminSettingValues[AdminSettingField]);
+      const setting = await this.settings.require(key, trx);
+      if (setting.affectsMoney) {
+        const r = await this.approvals.submit(trx, staff, { type: 'UPDATE_SETTING_MONEY', payload: { key, value } }, meta);
+        if (!r.ok) return { status: r.status, body: errorBody(r.code, r.message) };
+        approvals.push({ id: r.value.id, field });
+      } else {
+        await this.settings.setNonMoney({ key, value, actorStaffId: staff.id }, trx);
+        applied.push(field);
+      }
+    }
+    return {
+      status: approvals.length > 0 ? 202 : 200,
+      body: { approvals: approvals.map((a) => ({ id: a.id, type: 'UPDATE_SETTING_MONEY', field: a.field, state: 'PENDING' })), applied },
+    };
+  }
+
+  /** PENDING UPDATE_SETTING_MONEY approvals for a key the board edits, whoever submitted them. */
+  private async pending(db: Db): Promise<AdminSettingsView['pending']> {
+    const rows = await db
+      .selectFrom('approval_requests')
+      .select(['id', 'created_at', sql<string>`payload_json->>'key'`.as('key')])
+      .where('type', '=', 'UPDATE_SETTING_MONEY')
+      .where('state', '=', 'PENDING')
+      .where(sql<string>`payload_json->>'key'`, 'in', [...KEY_TO_FIELD.keys()])
+      .orderBy('created_at')
+      .execute();
+    return rows.flatMap((r) => {
+      const field = KEY_TO_FIELD.get(r.key);
+      return field ? [{ approvalId: r.id, field, createdAt: r.created_at.toISOString() }] : [];
+    });
+  }
+}

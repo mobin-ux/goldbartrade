@@ -611,19 +611,113 @@ body {
 .admin--centered {
   align-items: center;
   justify-content: center;
-  padding: var(--space-6);
+  min-block-size: 100vh;
+  min-block-size: 100dvh;
+  padding: 32px 24px;
 }
 
-.admin__login {
+/* AdminLogin board */
+.adm-login {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: 20px;
   inline-size: 100%;
   max-inline-size: 420px;
-  padding: var(--space-6);
-  border-radius: var(--radius-md);
+}
+
+.adm-login__brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.adm-login__logo {
+  display: inline-flex;
+  gap: 5px;
+  color: var(--text-primary);
+  font-size: 26px;
+  line-height: 1.4;
+  font-weight: 900;
+}
+
+.adm-login__logo-gold {
+  color: var(--brand-gold-text);
+}
+
+.adm-login__tag {
+  display: inline-flex;
+  align-items: center;
+  block-size: 22px;
+  padding: 0 8px;
+  border-radius: 7px;
+  background: var(--bg-sunken);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.adm-login__card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin: 0;
+  padding: 28px;
+  border-radius: 24px;
   background: var(--bg-surface);
-  box-shadow: var(--shadow-sm);
+}
+
+.adm-login__head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.adm-login__title {
+  margin: 0;
+  font-size: 22px;
+  line-height: 32px;
+  font-weight: 800;
+}
+
+.adm-login__text {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 24px;
+}
+
+.adm-login__error {
+  margin: 0;
+  color: var(--danger-fg);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+.sg-button.adm-login__submit {
+  block-size: 48px;
+  min-block-size: 48px;
+  padding: 0 16px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.adm-login__note {
+  display: flex;
+  gap: 10px;
+  padding: 0 4px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.adm-login__note svg {
+  flex-shrink: 0;
+  margin-block-start: 2px;
+  color: var(--icon-secondary);
 }
 
 .admin__page {
@@ -5304,5 +5398,114 @@ body {
 @media (max-width: 1100px) {
   .adm-rep__grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ───────── Admin slice E: AdminAudit ───────── */
+.adm-audit__details {
+  color: var(--text-secondary);
+}
+
+.adm-audit__tbl td {
+  white-space: nowrap;
+}
+
+/* AdminSettings: sticky section menu beside the cards */
+.adm-set {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.adm-set__nav {
+  position: sticky;
+  inset-block-start: 92px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px;
+  border-radius: 20px;
+  background: var(--bg-surface);
+}
+
+.adm-set__navi {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  block-size: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 24px;
+  text-decoration: none;
+  transition:
+    background-color 120ms var(--ease-standard),
+    color 120ms var(--ease-standard);
+}
+
+.adm-set__navi:hover {
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+.adm-set__navi[aria-current='page'] {
+  background: var(--bg-sunken);
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.adm-set__navi[aria-current='page'] svg {
+  color: var(--icon-primary);
+}
+
+.adm-set__main {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-inline-size: 0;
+}
+
+.adm-set__main > .adm-card {
+  scroll-margin-block-start: 92px;
+}
+
+.adm-set__after-table {
+  padding: 4px 20px 12px;
+}
+
+.adm-set__value {
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.adm-set__account {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.adm-set__sub {
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.adm-inp:has(input:disabled),
+.adm-oselect:has(select:disabled) {
+  background: var(--bg-sunken);
+}
+
+@media (max-width: 980px) {
+  .adm-set {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .adm-set__nav {
+    position: static;
   }
 }
