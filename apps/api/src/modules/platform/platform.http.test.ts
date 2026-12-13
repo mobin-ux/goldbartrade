@@ -105,6 +105,10 @@ describe.skipIf(ctx === null)('platform HTTP (identity, approvals, settings, aud
 
       const me = await t.request('GET', '/v1/staff/me', { cookie: res.cookie });
       expect(me.status).toBe(200);
+      // the admin pages read the same member as auth/me
+      const authMe = await t.request('GET', '/v1/staff/auth/me', { cookie: res.cookie });
+      expect(authMe.status).toBe(200);
+      expect(authMe.json).toEqual(me.json);
       const events = await audit.list({ action: 'staff.login', actorId: staff['gm']!.id });
       expect(events.length).toBeGreaterThan(0);
     });
