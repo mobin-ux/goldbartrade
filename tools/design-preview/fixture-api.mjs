@@ -221,6 +221,32 @@ function terms(instrument, side) {
   };
 }
 
+/** PriceAlert.dc.html: the two alerts already on the board. */
+let priceAlerts = [
+  { id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f0a01', instrument: 'GOLD_750', direction: 'ABOVE', targetToman: '25500000', active: true, createdAt: '2026-11-10T08:00:00.000Z', triggeredAt: null, triggeredPriceToman: null },
+  { id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f0a02', instrument: 'EMAMI_COIN', direction: 'BELOW', targetToman: '250000000', active: true, createdAt: '2026-11-09T08:00:00.000Z', triggeredAt: null, triggeredPriceToman: null },
+];
+let alertSeq = 3;
+
+/** Same sampling as the API (pricing-history.service.ts); a steady wave that ends at today's buy price. */
+const HISTORY_STEPS = { day: [48, 30 * 60_000], week: [42, 4 * 3_600_000], month: [30, 86_400_000], year: [52, 7 * 86_400_000] };
+function priceHistory(instrument, range) {
+  const [steps, stepMs] = HISTORY_STEPS[range] ?? HISTORY_STEPS.day;
+  const end = BigInt(BOARD_PRICE[instrument].BUY);
+  const amp = end / (range === 'year' ? 6n : range === 'month' ? 25n : range === 'week' ? 60n : 120n);
+  const now = Date.now();
+  const points = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const left = steps - i;
+    // integer wave: the drift falls to zero at the last point
+    const wave = BigInt(Math.round(Math.sin(i / 3) * 1000)) * amp / 4000n;
+    const drift = amp * BigInt(left) / BigInt(steps);
+    const price = i === steps ? end : end - drift + wave;
+    points.push({ at: new Date(now - left * stepMs).toISOString(), priceToman: price.toString() });
+  }
+  return { history: { instrument, range, points } };
+}
+
 function market() {
   const open = mode.market === 'open';
   return {
@@ -1943,6 +1969,33 @@ createServer((req, res) => {
   if (req.method === 'DELETE' && path.startsWith('/v1/bank-accounts/')) {
     return send(200, {});
   }
+  if (req.method === 'POST' && path === '/v1/price-alerts') {
+    return void readJson(req).then((b) => {
+      const buy = BigInt(BOARD_PRICE[b?.instrument]?.BUY ?? '0');
+      const target = BigInt(/^[1-9][0-9]{0,14}$/.test(b?.targetToman ?? '') ? b.targetToman : '0');
+      if (!buy || !target || (b.direction !== 'ABOVE' && b.direction !== 'BELOW')) return send(400, { code: 'VALIDATION_FAILED', message: 'bad alert' });
+      if (b.direction === 'ABOVE' ? buy >= target : buy <= target) {
+        return send(422, { code: 'ALERT_TARGET_REACHED', message: 'target already reached' });
+      }
+      if (priceAlerts.filter((a) => a.active).length >= 10) return send(409, { code: 'LIMIT_EXCEEDED', message: 'too many alerts' });
+      const alert = {
+        id: `0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f0a${String(alertSeq++).padStart(2, '0')}`,
+        instrument: b.instrument, direction: b.direction, targetToman: b.targetToman, active: true,
+        createdAt: new Date().toISOString(), triggeredAt: null, triggeredPriceToman: null,
+      };
+      priceAlerts = [alert, ...priceAlerts];
+      send(201, { alert });
+    });
+  }
+  const alertToggle = /^\/v1\/price-alerts\/([^/]+)\/active$/.exec(path);
+  if (req.method === 'POST' && alertToggle) {
+    return void readJson(req).then((b) => {
+      const found = priceAlerts.find((a) => a.id === alertToggle[1]);
+      if (!found) return send(404, { code: 'NOT_FOUND', message: 'no alert' });
+      found.active = b?.active === true;
+      send(200, { alert: found });
+    });
+  }
   if (req.method === 'POST' && path === '/v1/orders') {
     return void readJson(req).then(() => send(201, placeOrder()));
   }
@@ -1953,6 +2006,9 @@ createServer((req, res) => {
     const q = new URL(req.url ?? '/', 'http://localhost').searchParams;
     if (path === '/v1/quotes/terms') return send(200, terms(q.get('instrument'), q.get('side')));
     if (path === '/v1/market/status') return send(200, market());
+    if (path === '/v1/price-alerts') return send(200, { alerts: priceAlerts, maxActive: 10 });
+    const hist = /^\/v1\/prices\/(GOLD_750|EMAMI_COIN)\/history$/.exec(path);
+    if (hist) return send(200, priceHistory(hist[1], q.get('range') ?? 'day'));
     if (path === '/v1/wallet') return send(200, wallet());
     if (path === `/v1/withdrawals/${boardWithdrawal.id}`) {
       return send(200, { withdrawal: withdrawalCancelled ? { ...boardWithdrawal, state: 'CANCELLED' } : boardWithdrawal });
@@ -1964,7 +2020,14 @@ createServer((req, res) => {
     if (one) {
       const side = q.get('side') ?? 'BUY';
       return send(200, {
-        price: { instrument: one[1], side, priceToman: BOARD_PRICE[one[1]][side], change24hToman: null, publishedAt: PUBLISHED, stale: false },
+        price: {
+          instrument: one[1],
+          side,
+          priceToman: BOARD_PRICE[one[1]][side],
+          change24hToman: side === 'BUY' ? (fixtures['/v1/prices'].prices.find((p) => p.instrument === one[1])?.change24hToman ?? null) : null,
+          publishedAt: PUBLISHED,
+          stale: false,
+        },
       });
     }
   }

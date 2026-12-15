@@ -78,6 +78,8 @@ export const ErrorCode = {
   PASSWORD_CHANGE_REQUIRED: 'PASSWORD_CHANGE_REQUIRED',
   /** The change would leave no active general manager. */
   LAST_GENERAL_MANAGER: 'LAST_GENERAL_MANAGER',
+  // Phase 6 — price alerts
+  ALERT_TARGET_REACHED: 'ALERT_TARGET_REACHED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -846,6 +848,62 @@ export const publishedPriceViewSchema = z.object({
 export type PublishedPriceView = z.infer<typeof publishedPriceViewSchema>;
 export const publishedPriceListResponseSchema = z.object({ prices: z.array(publishedPriceViewSchema) });
 export const publishedPriceResponseSchema = z.object({ price: publishedPriceViewSchema });
+
+/**
+ * PriceDetail.dc.html / PriceCoin.dc.html chart ranges. Each is sampled at fixed steps ending now:
+ * day 48 × 30 min, week 42 × 4 h, month 30 × 1 day, year 52 × 1 week.
+ */
+export const PRICE_HISTORY_RANGES = ['day', 'week', 'month', 'year'] as const;
+export const priceHistoryRangeSchema = z.enum(PRICE_HISTORY_RANGES);
+export type PriceHistoryRange = z.infer<typeof priceHistoryRangeSchema>;
+export const priceHistoryQuerySchema = z.object({ range: priceHistoryRangeSchema.default('day') }).strict();
+
+/** The published BUY price in force at each step (steps before the first publication are left out). */
+export const priceHistorySchema = z.object({
+  instrument: instrumentCodeSchema,
+  range: priceHistoryRangeSchema,
+  points: z.array(z.object({ at: z.string(), priceToman: integerStringSchema })),
+});
+export type PriceHistory = z.infer<typeof priceHistorySchema>;
+export const priceHistoryResponseSchema = z.object({ history: priceHistorySchema });
+
+/** PriceAlert.dc.html: tell me when the BUY price goes above / below a target. */
+export const PRICE_ALERT_DIRECTIONS = ['ABOVE', 'BELOW'] as const;
+export const priceAlertDirectionSchema = z.enum(PRICE_ALERT_DIRECTIONS);
+export type PriceAlertDirection = z.infer<typeof priceAlertDirectionSchema>;
+
+/** Whole Toman above zero, at most 15 digits (well inside bigint). */
+export const alertTargetTomanSchema = z.string().regex(/^[1-9][0-9]{0,14}$/, 'must be a whole Toman above zero');
+
+export const priceAlertCreateSchema = z
+  .object({
+    instrument: instrumentCodeSchema,
+    direction: priceAlertDirectionSchema,
+    targetToman: alertTargetTomanSchema,
+  })
+  .strict();
+export type PriceAlertCreate = z.infer<typeof priceAlertCreateSchema>;
+
+export const priceAlertActiveSchema = z.object({ active: z.boolean() }).strict();
+
+export const priceAlertViewSchema = z.object({
+  id: uuidSchema,
+  instrument: instrumentCodeSchema,
+  direction: priceAlertDirectionSchema,
+  targetToman: integerStringSchema,
+  active: z.boolean(),
+  createdAt: z.string(),
+  /** Set when a published price crossed the target (the alert then turned itself off). */
+  triggeredAt: z.string().nullable(),
+  triggeredPriceToman: integerStringSchema.nullable(),
+});
+export type PriceAlertView = z.infer<typeof priceAlertViewSchema>;
+export const priceAlertListResponseSchema = z.object({
+  alerts: z.array(priceAlertViewSchema),
+  /** `alerts.max_active_per_customer`. */
+  maxActive: z.number().int(),
+});
+export const priceAlertResponseSchema = z.object({ alert: priceAlertViewSchema });
 
 /** Staff view of the latest published row (both sides plus inputs). */
 export const staffPublishedPriceSchema = z.object({

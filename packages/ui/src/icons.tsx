@@ -270,6 +270,17 @@ export const AlertCircleIcon = createIcon(
   </>,
 );
 
+/** PriceDetail.dc.html header: make a price alert. */
+export const AlarmIcon = createIcon(
+  'AlarmIcon',
+  <>
+    <circle cx="12" cy="13" r="7.5" />
+    <path d="M12 9v4l2.5 1.5" />
+    <path d="M4.5 4.5 2.5 6.5" />
+    <path d="M19.5 4.5l2 2" />
+  </>,
+);
+
 export const InfoIcon = createIcon(
   'InfoIcon',
   <>

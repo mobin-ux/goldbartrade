@@ -9,6 +9,7 @@ import { LoginPage, OtpPage } from './pages/auth.js';
 import { BankAccountsPage, BankAddPage, NotificationsPage } from './pages/bank.js';
 import { DepositPage, DepositResultPage } from './pages/deposit.js';
 import { Home } from './pages/home.js';
+import { PriceAlertPage, PriceDetailPage } from './pages/prices.js';
 import { KycPage, PersonalInfoPage, ProfilePage, VerificationPage } from './pages/kyc.js';
 import { BuyPage, SellPage, TradeSheetPage } from './pages/trade.js';
 import { OrderDetailPage } from './pages/activity.js';
@@ -44,6 +45,14 @@ const routeTree = rootRoute.addChildren([
   page('/profile', ProfilePage),
   page('/profile/personal', PersonalInfoPage),
   page('/verification', VerificationPage),
+  page('/prices/$instrument', PriceDetailPage),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/price-alerts',
+    component: PriceAlertPage,
+    validateSearch: (search: Record<string, unknown>): { asset?: 'gold' | 'coin' } =>
+      search.asset === 'gold' || search.asset === 'coin' ? { asset: search.asset } : {},
+  }),
 ]);
 
 export function createAppRouter(history?: RouterHistory) {

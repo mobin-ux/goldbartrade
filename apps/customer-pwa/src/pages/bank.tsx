@@ -21,6 +21,7 @@ import {
 import {
   AppBar,
   BankCard,
+  AlarmIcon,
   BellIcon,
   CheckCircleIcon,
   ClockIcon,
@@ -359,6 +360,7 @@ function noticeLook(kind: string): { tone: NoticeTone; icon: ReactNode } {
   if (kind === 'DEPOSIT_SUBMITTED') return { tone: 'warning', icon: <ClockIcon size={22} /> };
   if (kind === 'WITHDRAWAL_REQUESTED') return { tone: 'neutral', icon: <ClockIcon size={22} /> };
   if (kind === 'KYC_DECIDED') return { tone: 'neutral', icon: <ShieldCheckIcon size={22} /> };
+  if (kind === 'PRICE_ALERT') return { tone: 'warning', icon: <AlarmIcon size={22} /> };
   if (kind.endsWith('_REJECTED') || kind.endsWith('_EXPIRED') || kind.endsWith('_RETURNED') || kind.endsWith('_CANCELLED')) {
     return { tone: 'neutral', icon: <CloseIcon size={22} /> };
   }
@@ -367,7 +369,8 @@ function noticeLook(kind: string): { tone: NoticeTone; icon: ReactNode } {
 
 type NoticeTarget =
   | { kind: 'order' | 'deposit' | 'withdrawal'; id: string }
-  | { kind: 'verification' };
+  | { kind: 'verification' }
+  | { kind: 'price'; instrument: 'gold' | 'coin' };
 
 /** Where a notification leads: its order, deposit or withdrawal, or the verification levels. */
 function noticeTarget(n: NotificationView): NoticeTarget | null {
@@ -379,6 +382,7 @@ function noticeTarget(n: NotificationView): NoticeTarget | null {
   const withdrawal = id('withdrawalId');
   if (withdrawal) return { kind: 'withdrawal', id: withdrawal };
   if (n.kind === 'KYC_DECIDED') return { kind: 'verification' };
+  if (n.kind === 'PRICE_ALERT') return { kind: 'price', instrument: n.data.instrument === 'EMAMI_COIN' ? 'coin' : 'gold' };
   return null;
 }
 
@@ -416,6 +420,7 @@ export function NotificationsPage() {
     if (to.kind === 'order') void navigate({ to: '/orders/$id', params: { id: to.id } });
     else if (to.kind === 'deposit') void navigate({ to: '/deposit/$id', params: { id: to.id } });
     else if (to.kind === 'withdrawal') void navigate({ to: '/withdrawals/$id', params: { id: to.id } });
+    else if (to.kind === 'price') void navigate({ to: '/prices/$instrument', params: { instrument: to.instrument } });
     else void navigate({ to: '/verification' });
   };
 

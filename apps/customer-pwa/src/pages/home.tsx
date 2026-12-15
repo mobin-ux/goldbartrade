@@ -367,7 +367,7 @@ export function PriceStrip() {
               p.stale ? <StatusBadge tone="warning">{t('trade.priceStale')}</StatusBadge> : null
             }
             onPress={() =>
-              void navigate({ to: '/buy/$instrument', params: { instrument: SLUG[p.instrument] } })
+              void navigate({ to: '/prices/$instrument', params: { instrument: SLUG[p.instrument] } })
             }
           />
         ))}
