@@ -21,6 +21,8 @@ export interface PortfolioCardProps {
   unit: ReactNode;
   /** Prefix the total with ≈ (an estimate at current prices). */
   approximate?: boolean;
+  /** A line under the total (HomeNew.dc.html: "after your first deposit…"). */
+  note?: ReactNode;
   rows?: readonly PortfolioRow[];
   /** Masks every figure with •••••• . */
   hidden?: boolean;
@@ -50,6 +52,7 @@ export function PortfolioCard({
   total,
   unit,
   approximate = false,
+  note,
   rows = [],
   hidden = false,
   onToggleHidden,
@@ -85,6 +88,7 @@ export function PortfolioCard({
             <span className="sg-portfolio__unit">{unit}</span>
           </span>
         )}
+        {note ? <p className="sg-portfolio__note">{note}</p> : null}
       </div>
       {rows.length > 0 ? (
         <div className="sg-portfolio__rows">

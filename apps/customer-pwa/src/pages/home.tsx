@@ -1,6 +1,8 @@
 import {
+  bankInstrumentListResponseSchema,
   depositListResponseSchema,
   notificationListResponseSchema,
+  profileResponseSchema,
   publishedPriceListResponseSchema,
   walletResponseSchema,
   type PublishedPriceView,
@@ -22,6 +24,8 @@ import {
   Button,
   BuyGoldIcon,
   CashStrip,
+  CheckIcon,
+  ChevronIcon,
   CoinIcon,
   DepositIcon,
   GoldIcon,
@@ -34,11 +38,12 @@ import {
   SellGoldIcon,
   Skeleton,
   StatusBadge,
+  TapButton,
   WalletIcon,
   WithdrawIcon,
 } from '@sharghi/ui';
 import { useNavigate } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useApiQuery, useCustomerStream } from '../api.js';
 import { Screen } from './common.js';
 
@@ -82,19 +87,40 @@ function HomeHeader() {
   );
 }
 
-/** Dark hero: ≈ total at the published buy prices (OPEN_QUESTIONS UI-1), then cash, gold and coins. */
+/** Anything held or on its way: cash, gold or coins, available or reserved. */
+function holdsAnything(w: Wallet): boolean {
+  return [
+    w.irr.available,
+    w.irr.reservedWithdrawal,
+    w.irr.reservedOrder,
+    w.goldMg.available,
+    w.goldMg.reserved,
+    w.coins.available,
+    w.coins.reserved,
+  ].some((v) => BigInt(v) !== 0n);
+}
+
+/**
+ * Dark hero: ≈ total at the published buy prices (OPEN_QUESTIONS UI-1), then cash, gold and coins.
+ * With no gold and no coins the total is the cash itself, so it is shown without ≈; before the first
+ * deposit a line says the holdings will appear here (HomeNew.dc.html).
+ */
 function Holdings({
   wallet,
   prices,
+  firstDepositPending,
 }: {
   wallet: Wallet;
   prices: readonly PublishedPriceView[] | undefined;
+  firstDepositPending: boolean;
 }) {
   const [hidden, setHidden] = useState(false);
   const gold = priceOf(prices, 'GOLD_750');
   const coin = priceOf(prices, 'EMAMI_COIN');
-  const total =
-    gold && coin
+  const cashOnly = BigInt(wallet.goldMg.available) === 0n && BigInt(wallet.coins.available) === 0n;
+  const total = cashOnly
+    ? formatTomanFromRial(wallet.irr.available)
+    : gold && coin
       ? formatToman(
           holdingsEstimateToman({
             cashIrr: BigInt(wallet.irr.available),
@@ -110,7 +136,8 @@ function Holdings({
       title={t('home.totalValue')}
       total={total}
       unit={t('common.toman')}
-      approximate
+      approximate={!cashOnly}
+      note={firstDepositPending ? t('home.firstDepositNote') : undefined}
       hidden={hidden}
       onToggleHidden={() => setHidden((h) => !h)}
       toggleLabels={[t('home.hideBalances'), t('home.showBalances')]}
@@ -169,6 +196,138 @@ function PendingDeposit() {
   );
 }
 
+interface StartStep {
+  id: string;
+  title: string;
+  done: boolean;
+  sub: string;
+  onPress: () => void;
+}
+
+/** One step of "شروع کنید": a ticked circle when done, else its number, a chevron and a link. */
+function StartRow({ step, n }: { step: StartStep; n: number }) {
+  const body = (mark: ReactNode, end: ReactNode) => (
+    <>
+      {mark}
+      <span className="menu-row__body">
+        <span className="start-row__text">
+          <span className="menu-row__title">{step.title}</span>
+          <span className="start-row__sub">{step.sub}</span>
+        </span>
+        {end}
+      </span>
+    </>
+  );
+  if (step.done) {
+    return (
+      <div className="menu-row start-row start-row--done">
+        {body(
+          <span className="start-row__mark start-row__mark--done">
+            <CheckIcon size={16} strokeWidth={2.5} />
+          </span>,
+          null,
+        )}
+      </div>
+    );
+  }
+  return (
+    <TapButton onPress={step.onPress} className="menu-row start-row sg-focusable">
+      {body(
+        <span className="start-row__mark" aria-hidden="true">
+          {toPersianDigits(n)}
+        </span>,
+        <span className="menu-row__end">
+          <ChevronIcon direction="end" size={18} className="menu-row__chevron" />
+        </span>,
+      )}
+    </TapButton>
+  );
+}
+
+/**
+ * HomeNew.dc.html's "شروع کنید": identity, a bank account and the first deposit, shown until all
+ * three are done. A step under review says so and opens its own page (OPEN_QUESTIONS MOB-8).
+ */
+function GettingStarted({ wallet }: { wallet: Wallet }) {
+  const navigate = useNavigate();
+  const me = useApiQuery(['profile'], '/v1/profile', profileResponseSchema);
+  const banks = useApiQuery(['bank-accounts'], '/v1/bank-accounts', bankInstrumentListResponseSchema);
+  const deposits = useApiQuery(['deposits'], '/v1/deposits', depositListResponseSchema);
+  if (!me.data || !banks.data || !deposits.data) return null;
+
+  const instruments = banks.data.instruments;
+  const bankDone = instruments.some((b) => b.status === 'VERIFIED');
+  const bankPending = !bankDone && instruments.some((b) => b.status === 'PENDING');
+  const list = deposits.data.deposits;
+  const depositDone = holdsAnything(wallet) || list.some((d) => d.state === 'APPROVED');
+  const pendingDeposit = list.find((d) => PENDING_DEPOSIT.has(d.state));
+  const kycDone = me.data.profile.level !== 'L0';
+
+  const steps: StartStep[] = [
+    {
+      id: 'kyc',
+      title: t('home.start.kyc'),
+      done: kycDone,
+      sub: kycDone ? t('home.start.done') : t('home.start.kycTodo'),
+      onPress: () => void navigate({ to: '/kyc' }),
+    },
+    {
+      id: 'bank',
+      title: t('home.start.bank'),
+      done: bankDone,
+      sub: bankDone
+        ? t('home.start.done')
+        : bankPending
+          ? t('home.start.pending')
+          : t('home.start.bankTodo'),
+      onPress: () =>
+        void navigate({ to: instruments.length > 0 ? '/bank-accounts' : '/bank-accounts/add' }),
+    },
+    {
+      id: 'deposit',
+      title: t('home.start.deposit'),
+      done: depositDone,
+      sub: depositDone
+        ? t('home.start.depositDone')
+        : pendingDeposit
+          ? t('home.start.pending')
+          : t('home.start.depositTodo'),
+      onPress: () =>
+        void navigate(
+          pendingDeposit
+            ? { to: '/deposit/$id', params: { id: pendingDeposit.id } }
+            : { to: '/deposit' },
+        ),
+    },
+  ];
+  const done = steps.filter((s) => s.done).length;
+  if (done === steps.length) return null;
+  return (
+    <section className="start" aria-labelledby="home-start-title">
+      <div className="start__head">
+        <h2 id="home-start-title" className="start__title">
+          {t('home.start.title')}
+        </h2>
+        <span className="start__count">
+          {`${toPersianDigits(done)} ${t('home.start.of')} ${toPersianDigits(steps.length)}`}
+        </span>
+      </div>
+      <div className="menu-list">
+        {steps.map((step, i) => (
+          <StartRow key={step.id} step={step} n={i + 1} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** Before the first deposit: an empty wallet and no approved deposit yet. */
+function useFirstDepositPending(wallet: Wallet | undefined): boolean {
+  const deposits = useApiQuery(['deposits'], '/v1/deposits', depositListResponseSchema);
+  if (!wallet || !deposits.data) return false;
+  return !holdsAnything(wallet) && !deposits.data.deposits.some((d) => d.state === 'APPROVED');
+}
+
 function change(p: PublishedPriceView) {
   if (p.change24hToman === null) return null;
   const h = changeHundredthsOfPercent(BigInt(p.priceToman), BigInt(p.change24hToman));
@@ -223,10 +382,15 @@ export function Home() {
   const prices = useApiQuery(['prices', 'BUY'], '/v1/prices', publishedPriceListResponseSchema, {
     refetchInterval: 30_000,
   });
+  const firstDepositPending = useFirstDepositPending(wallet.data?.wallet);
   return (
     <Screen header={<HomeHeader />} gap={24}>
       {wallet.data ? (
-        <Holdings wallet={wallet.data.wallet} prices={prices.data?.prices} />
+        <Holdings
+          wallet={wallet.data.wallet}
+          prices={prices.data?.prices}
+          firstDepositPending={firstDepositPending}
+        />
       ) : (
         <Skeleton height={228} />
       )}
@@ -275,6 +439,7 @@ export function Home() {
           ]}
         />
       </div>
+      {wallet.data ? <GettingStarted wallet={wallet.data.wallet} /> : null}
       <PriceStrip />
     </Screen>
   );

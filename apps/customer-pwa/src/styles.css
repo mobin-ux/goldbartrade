@@ -244,6 +244,18 @@ body {
 .menu-row__value { font-size: 13px; line-height: 20px; font-weight: 500; color: var(--text-tertiary); }
 .menu-row__chevron { display: block; flex-shrink: 0; color: var(--icon-disabled); }
 
+/* HomeNew.dc.html: "شروع کنید" */
+.start { display: flex; flex-direction: column; gap: 10px; }
+.start__head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; padding: 4px; }
+.start__title { margin: 0; font-size: 15px; line-height: 24px; font-weight: 800; color: var(--text-primary); }
+.start__count { font-size: 12px; line-height: 18px; color: var(--text-tertiary); }
+.start-row > .menu-row__body { min-block-size: 60px; }
+.start-row--done { cursor: default; }
+.start-row__text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-inline-size: 0; }
+.start-row__sub { font-size: 12px; line-height: 18px; color: var(--text-tertiary); }
+.start-row__mark { display: flex; align-items: center; justify-content: center; flex-shrink: 0; inline-size: 28px; block-size: 28px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--border-control); font-size: 13px; line-height: 20px; font-weight: 700; color: var(--text-primary); }
+.start-row__mark--done { box-shadow: none; background: var(--success-icon); color: var(--on-action-primary); }
+
 /* Notifications.dc.html */
 .notice-day { display: flex; flex-direction: column; gap: 10px; }
 .notice-day__title { display: flex; align-items: center; min-block-size: 32px; margin: 0; padding: 0 4px; font-size: 15px; line-height: 24px; font-weight: 800; color: var(--text-primary); }

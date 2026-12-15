@@ -639,6 +639,7 @@
   .sg-portfolio__approx { margin: 0; font-size: 14px; line-height: 24px; font-weight: 400; color: var(--hero-text-muted); }
   .sg-portfolio__total-value,
   .sg-portfolio__masked--lg { margin: 0; font-size: 32px; line-height: 44px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--hero-text); }
+  .sg-portfolio__note { margin: 0; font-size: 12px; line-height: 18px; font-weight: 400; color: var(--hero-text-muted); }
   .sg-portfolio__unit { margin: 0; font-size: 12px; line-height: 18px; font-weight: 400; color: var(--hero-text-muted); }
   .sg-portfolio__rows { display: flex; flex-direction: column; }
   .sg-portfolio__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-block-size: 40px; }
