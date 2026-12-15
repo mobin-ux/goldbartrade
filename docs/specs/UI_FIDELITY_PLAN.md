@@ -38,13 +38,13 @@ states. `design/` stays read-only.
 | 2 ✅ | Wallet, Transactions, TxDetail, TxCoin, TxSell, TxDeposit, TxFailed | `/assets`, `/transactions`, `/orders/$id`, approved `/deposit/$id`, returned `/withdrawals/$id` | Orders, deposits and withdrawals merged on the client. Probe diffs empty apart from UI-4…UI-7. |
 | 3 ✅ | TradeSheet, TradeClosed, BuyGold, BuyCoin, BuyConfirm, BuyGoldError, BuyPriceChanged, BuyPending, BuyRejected, BuyReceipt, CoinReceipt, SellGold, SellCoin, SellConfirm, SellReceipt | `/trade`, `/buy/*`, `/sell/*` | One board family (same logic, different start state). Probe diffs empty apart from UI-8…UI-13. |
 | 4 ✅ | Deposit, DepositResult, DepositRejected, Withdraw, WithdrawStatus, BankAccounts, BankAdd, BankRemove | `/deposit*`, `/withdraw*`, `/bank-accounts*` | Shared form, status and bank pieces in `@sharghi/ui`. Probe diffs empty apart from UI-4, UI-5, UI-7 and UI-14…UI-19. |
-| 5 | Login, Otp, Kyc, Verification, Profile, PersonalInfo, Notifications, Logout, HomeNew, QuickActions | auth, profile, `/notifications`, first-run home | HomeNew is the home state with nothing held yet. |
+| 5 ✅ | Login, Otp, Kyc, Verification, Profile, PersonalInfo, Notifications, Logout, HomeNew, QuickActions | auth, profile, `/notifications`, first-run home | HomeNew is the home state with nothing held yet. |
 | 6 (Phase 6) | Delivery, DeliveryDone, PriceDetail, PriceCoin, PriceAlert, Security, Passcode, Settings, Support | new routes | Need Phase 6 backend (delivery, alerts, passcode, support); built with that phase. |
 | A ✅ | (admin shell), AdminPricing, AdminApprovals | admin `/pricing`, `/approvals` + shell | Shell on every admin page. Manual price, per-instrument spreads, rules, history. Probe diffs empty apart from UI-20…UI-26. |
 | B ✅ | AdminDashboard, AdminDesk, AdminDeskReject, AdminOrders, AdminOrderDetail, AdminMarket | admin `/`, `/desk`, `/orders`, `/orders/$id`, `/market` | Desk queue and detail, reject dialog, orders cards and filters, order detail with notes, market switches. Probe diffs empty apart from UI-27…UI-40. |
 | C ✅ | AdminDeposits, AdminWithdrawals, AdminCustomers, AdminCustomer, AdminKyc | admin money and customer pages | Receipt review, payouts, customer file with notes, KYC queue. Probe diffs empty apart from UI-41…UI-53. |
 | D ✅ | AdminTreasury, AdminHedge, AdminCounterparties, AdminReconcile, AdminFinance, AdminReports | admin back-office pages | Vault, hedging, partners, day close, finance and reports. Probe diffs empty apart from UI-54…UI-73. |
-| E | AdminLogin, AdminSettings, AdminStaff, AdminAudit | sign-in and system pages | Settings, staff and audit need their own APIs. |
+| E ✅ | AdminLogin, AdminSettings, AdminStaff, AdminAudit | sign-in and system pages | Settings, staff and audit need their own APIs. |
 | F (Phase 6) | AdminDelivery, AdminSupport, AdminBroadcast | new admin routes | Built with the Phase 6 backend. |
 
 Each slice: typecheck, lint, tests, an empty probe diff per board, then a PR.
@@ -126,6 +126,18 @@ Each slice: typecheck, lint, tests, an empty probe diff per board, then a PR.
 - Checking: the fixture API serves the deposit info, six instruments, the board deposits and
   withdrawal, and accepts the money POSTs (and DELETE for bank accounts). Masks are the server's
   (UI-5).
+
+## Slice 5 built
+
+- Login, Otp, Kyc, Profile, PersonalInfo, Verification and Notifications were rebuilt from their
+  boards in PR #31 (MOB-1…MOB-7); Logout is Profile's sign-out confirmation from the same PR.
+- HomeNew: the home before the first deposit. The hero shows the cash total without ≈ and the line
+  under it; "شروع کنید" lists identity, a bank account and the first deposit, each ticked when done or
+  opening its page, until all three are done (MOB-8).
+- QuickActions is a choice between two button styles; option A is the home already (MOB-9).
+- Checking: the fixture API serves a new customer after `POST /__fixture/new-customer`
+  (`POST /__fixture/board` goes back). At 390×844 HomeNew and the Logout dialog match their boards
+  box for box, and Main is unchanged.
 
 ## Admin slice A built
 

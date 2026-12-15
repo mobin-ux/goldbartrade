@@ -298,8 +298,33 @@ function placeOrder() {
   return { order: lastOrder };
 }
 
+/**
+ * HomeNew.dc.html: a verified customer with nothing yet (no bank account, no deposit, empty wallet).
+ * `POST /__fixture/new-customer` turns it on, `POST /__fixture/board` back to the boards' customer.
+ */
+let newCustomer = false;
+const NEW_CUSTOMER = {
+  '/v1/bank-accounts': { instruments: [] },
+  '/v1/deposits': { deposits: [] },
+  '/v1/withdrawals': { withdrawals: [] },
+  '/v1/orders': { orders: [] },
+  '/v1/notifications': { unread: 0, notifications: [] },
+  '/v1/profile': {
+    profile: { customerId: id(1), mobileMasked: '0912***6789', level: 'L1', firstName: 'علی', lastName: 'محمدی',
+      nationalIdMasked: '001****678', status: 'ACTIVE' },
+  },
+};
+const EMPTY_WALLET = {
+  wallet: {
+    irr: { available: '0', reservedWithdrawal: '0', reservedOrder: '0', pendingDeposits: '0' },
+    goldMg: { available: '0', reserved: '0' },
+    coins: { available: '0', reserved: '0' },
+  },
+};
+
 /** Holdings after a completed board trade (so the receipt's "new balance" matches the board). */
 function wallet() {
+  if (newCustomer) return structuredClone(EMPTY_WALLET);
   const w = structuredClone(fixtures['/v1/wallet']);
   const o = lastOrder;
   if (o && o.status === 'COMPLETED') {
@@ -1817,6 +1842,11 @@ createServer((req, res) => {
     return res.end();
   }
   const path = new URL(req.url ?? '/', 'http://localhost').pathname;
+  if (req.method === 'POST' && (path === '/__fixture/new-customer' || path === '/__fixture/board')) {
+    newCustomer = path === '/__fixture/new-customer';
+    res.writeHead(204);
+    return res.end();
+  }
   if (req.method === 'POST' && /^\/__probe\/[a-z0-9-]+$/.test(path)) {
     let data = '';
     req.on('data', (c) => (data += c));
@@ -1962,7 +1992,7 @@ createServer((req, res) => {
           ? byId(deposits, 'deposit')
           : path.startsWith('/v1/withdrawals/')
             ? byId(withdrawals, 'withdrawal')
-            : fixtures[path];
+            : (newCustomer && NEW_CUSTOMER[path]) || fixtures[path];
   if (!body) {
     res.writeHead(404, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ code: 'NOT_FOUND', message: 'no fixture' }));
