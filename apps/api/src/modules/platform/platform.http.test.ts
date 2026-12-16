@@ -605,6 +605,35 @@ describe.skipIf(ctx === null)('platform HTTP (identity, approvals, settings, aud
       const restored = await t.request('POST', '/v1/staff/settings/admin', { cookie: gm, body: { reviewWindowSeconds: 120 } });
       expect(restored.status).toBe(200);
       expect(await settings.getInt('trading.desk_review_window_seconds')).toBe(120);
+
+      // Phase 6b: delivery fees go through a second approval; gallery and lead time apply at once
+      const dv = (await t.request('GET', '/v1/staff/settings/admin', { cookie: gm })).json['settings'] as {
+        values: { deliveryFees: { bars: Record<string, string | null>; coin: string | null }; deliveryLeadHours: number };
+        deliverySizesMg: string[];
+      };
+      expect(dv.deliverySizesMg).toEqual(['1000', '2500', '5000', '10000', '20000']);
+      expect(dv.values.deliveryFees).toEqual({ bars: { '1000': null, '2500': null, '5000': null, '10000': null, '20000': null }, coin: null });
+      expect(dv.values.deliveryLeadHours).toBe(24);
+      const wrongSizes = await t.request('POST', '/v1/staff/settings/admin', { cookie: gm, body: { deliveryFees: { bars: { '1000': '450000' }, coin: '300000' } } });
+      expect(wrongSizes.status).toBe(422);
+      const fees = { bars: { '1000': '450000', '2500': '650000', '5000': '900000', '10000': '1400000', '20000': '2200000' }, coin: '300000' };
+      const feeSave = await t.request('POST', '/v1/staff/settings/admin', {
+        cookie: gm,
+        body: { deliveryFees: fees, deliveryLeadHours: 12, deliveryGallery: { name: 'گالری شرقی گلد، اصفهان', address: 'خیابان چهارباغ', hours: null } },
+      });
+      expect(feeSave.status).toBe(202);
+      expect(feeSave.json['applied']).toEqual(['deliveryGallery', 'deliveryLeadHours']);
+      const feeApproval = (feeSave.json['approvals'] as Array<{ id: string; field: string }>)[0]!;
+      expect(feeApproval.field).toBe('deliveryFees');
+      expect(await settings.getInt('delivery.min_lead_hours')).toBe(12);
+      expect(await settings.getJson('delivery.gallery')).toEqual({ name: 'گالری شرقی گلد، اصفهان', address: 'خیابان چهارباغ', hours: null });
+      // rejected so the seeded (unset) fees stay for the rest of the suite
+      expect((await t.request('POST', `/v1/staff/approvals/${feeApproval.id}/reject`, { cookie: fin, body: { reason: 'test' } })).status).toBe(200);
+      const restoreDelivery = await t.request('POST', '/v1/staff/settings/admin', {
+        cookie: gm,
+        body: { deliveryLeadHours: 24, deliveryGallery: { name: 'گالری شرقی گلد، اصفهان', address: null, hours: null } },
+      });
+      expect(restoreDelivery.status).toBe(200);
     });
 
     it('filters and exports the audit trail, and records the export', async () => {

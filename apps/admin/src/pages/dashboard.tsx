@@ -114,7 +114,7 @@ function Queues({ d, fetchedAt }: { d: StaffDashboard; fetchedAt: number }) {
   const qs = d.queues;
   const serverNow = useServerNow(d.now, fetchedAt);
   const desk = qs.deskOpen + qs.manualReview;
-  const total = desk + qs.depositsPending + qs.withdrawalsPending + qs.kycPending + qs.approvalsPending;
+  const total = desk + qs.depositsPending + qs.withdrawalsPending + qs.kycPending + qs.approvalsPending + qs.deliveriesNew;
   const oldest = (at: string | null) => (at ? `${t('admin.dashboardPage.oldest')} ${ago(at, d.now)}` : undefined);
   const waiting = (n: number, irr: string) => (n > 0 ? `${tomanText(irr)} ${t('admin.dashboardPage.waiting')}` : undefined);
   return (
@@ -140,8 +140,8 @@ function Queues({ d, fetchedAt }: { d: StaffDashboard; fetchedAt: number }) {
         <QueueCard to="/withdrawals" icon={<I.WithdrawalsIcon size={18} />} count={qs.withdrawalsPending} label={t('admin.dashboardPage.withdrawals')} hint={waiting(qs.withdrawalsPending, qs.withdrawalsPendingIrr)} />
         <QueueCard to="/kyc" icon={<I.KycIcon size={18} />} count={qs.kycPending} label={t('admin.dashboardPage.kyc')} hint={oldest(qs.kycOldestAt)} />
         <QueueCard to="/approvals" icon={<I.ApprovalsIcon size={18} />} count={qs.approvalsPending} label={t('admin.dashboardPage.approvals')} hint={oldest(qs.approvalsOldestAt)} />
-        {/* Phase 6 owns physical delivery and support; until then they stay at zero */}
-        <QueueCard to="/delivery" icon={<I.DeliveryIcon size={18} />} count={0} label={t('admin.dashboardPage.delivery')} hint={t('admin.reports.phase6')} />
+        <QueueCard to="/delivery" icon={<I.DeliveryIcon size={18} />} count={qs.deliveriesNew} label={t('admin.dashboardPage.delivery')} />
+        {/* Phase 6 slice d owns support; until then it stays at zero */}
         <QueueCard to="/support" icon={<I.SupportIcon size={18} />} count={0} label={t('admin.dashboardPage.support')} hint={t('admin.reports.phase6')} />
       </div>
     </section>

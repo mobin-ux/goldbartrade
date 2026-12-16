@@ -40,6 +40,8 @@ export function financeTotals(f: {
   orders: readonly CompletedOrder[];
   hedges: readonly HedgeTrade[];
   commissionIrr: bigint;
+  /** `delivery_fee_revenue` credited in the period, net of refunds (P6-2). */
+  deliveryFeesIrr?: bigint;
   expensesIrr: bigint;
   /** The gold mid at the period end, Toman per gram; null when none was published. */
   goldMidToman: bigint | null;
@@ -57,7 +59,7 @@ export function financeTotals(f: {
     }
     improvement += hedgeImprovementRial(h.side, h.notionalIrr, h.quantity, h.referenceMidToman, quoteUnitOf(h.unit));
   }
-  const net = spread + f.commissionIrr + improvement - f.expensesIrr;
+  const net = spread + f.commissionIrr + (f.deliveryFeesIrr ?? 0n) + improvement - f.expensesIrr;
   return {
     spreadIrr: spread,
     counterpartyImprovementIrr: improvement,

@@ -16,6 +16,7 @@ import {
   BuyGoldIcon,
   CashCard,
   CoinIcon,
+  DeliveryIcon,
   DepositIcon,
   GoldIcon,
   ItemList,
@@ -207,7 +208,23 @@ function Metals({ wallet }: { wallet: Wallet }) {
   );
 }
 
-/** Assets tab (Wallet.dc.html). The delivery row waits for Phase 6 (OPEN_QUESTIONS UI-7). */
+function DeliveryRow() {
+  const navigate = useNavigate();
+  return (
+    <ItemList variant="inset">
+      <ItemRow
+        icon={<DeliveryIcon size={22} />}
+        iconTone="neutral"
+        title={t('assets.delivery')}
+        note={t('assets.deliveryNote')}
+        chevron
+        onPress={() => void navigate({ to: '/delivery' })}
+      />
+    </ItemList>
+  );
+}
+
+/** Assets tab (Wallet.dc.html), ending with the physical delivery row (Phase 6b). */
 export function WalletPage() {
   const wallet = useApiQuery(['wallet'], '/v1/wallet', walletResponseSchema);
   if (wallet.isError) {
@@ -231,6 +248,7 @@ export function WalletPage() {
       <Total wallet={w} />
       <Cash wallet={w} />
       <Metals wallet={w} />
+      <DeliveryRow />
     </Screen>
   );
 }

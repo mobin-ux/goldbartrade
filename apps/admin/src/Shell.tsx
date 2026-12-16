@@ -46,7 +46,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { id: 'treasury', to: '/treasury', label: 'admin.nav.treasury', icon: <I.TreasuryIcon /> },
       { id: 'deposits', to: '/deposits', label: 'admin.nav.deposits', icon: <I.DepositsIcon />, count: 'deposits' },
       { id: 'withdrawals', to: '/withdrawals', label: 'admin.nav.withdrawals', icon: <I.WithdrawalsIcon />, count: 'withdrawals' },
-      { id: 'delivery', to: '/delivery', label: 'admin.nav.delivery', icon: <I.DeliveryIcon /> },
+      { id: 'delivery', to: '/delivery', label: 'admin.nav.delivery', icon: <I.DeliveryIcon />, count: 'delivery' },
       { id: 'reconciliation', to: '/reconciliation', label: 'admin.nav.reconcile', icon: <I.ReconcileIcon /> },
     ],
   },

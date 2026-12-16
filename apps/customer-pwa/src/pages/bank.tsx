@@ -361,6 +361,8 @@ function noticeLook(kind: string): { tone: NoticeTone; icon: ReactNode } {
   if (kind === 'WITHDRAWAL_REQUESTED') return { tone: 'neutral', icon: <ClockIcon size={22} /> };
   if (kind === 'KYC_DECIDED') return { tone: 'neutral', icon: <ShieldCheckIcon size={22} /> };
   if (kind === 'PRICE_ALERT') return { tone: 'warning', icon: <AlarmIcon size={22} /> };
+  if (kind === 'DELIVERY_READY' || kind === 'DELIVERY_DONE') return { tone: 'success', icon: <CheckCircleIcon size={22} /> };
+  if (kind === 'DELIVERY_RESCHEDULED') return { tone: 'neutral', icon: <ClockIcon size={22} /> };
   if (kind.endsWith('_REJECTED') || kind.endsWith('_EXPIRED') || kind.endsWith('_RETURNED') || kind.endsWith('_CANCELLED')) {
     return { tone: 'neutral', icon: <CloseIcon size={22} /> };
   }
@@ -368,7 +370,7 @@ function noticeLook(kind: string): { tone: NoticeTone; icon: ReactNode } {
 }
 
 type NoticeTarget =
-  | { kind: 'order' | 'deposit' | 'withdrawal'; id: string }
+  | { kind: 'order' | 'deposit' | 'withdrawal' | 'delivery'; id: string }
   | { kind: 'verification' }
   | { kind: 'price'; instrument: 'gold' | 'coin' };
 
@@ -381,6 +383,8 @@ function noticeTarget(n: NotificationView): NoticeTarget | null {
   if (deposit) return { kind: 'deposit', id: deposit };
   const withdrawal = id('withdrawalId');
   if (withdrawal) return { kind: 'withdrawal', id: withdrawal };
+  const delivery = id('deliveryId');
+  if (delivery) return { kind: 'delivery', id: delivery };
   if (n.kind === 'KYC_DECIDED') return { kind: 'verification' };
   if (n.kind === 'PRICE_ALERT') return { kind: 'price', instrument: n.data.instrument === 'EMAMI_COIN' ? 'coin' : 'gold' };
   return null;
@@ -420,6 +424,7 @@ export function NotificationsPage() {
     if (to.kind === 'order') void navigate({ to: '/orders/$id', params: { id: to.id } });
     else if (to.kind === 'deposit') void navigate({ to: '/deposit/$id', params: { id: to.id } });
     else if (to.kind === 'withdrawal') void navigate({ to: '/withdrawals/$id', params: { id: to.id } });
+    else if (to.kind === 'delivery') void navigate({ to: '/delivery/$id', params: { id: to.id } });
     else if (to.kind === 'price') void navigate({ to: '/prices/$instrument', params: { instrument: to.instrument } });
     else void navigate({ to: '/verification' });
   };

@@ -124,12 +124,16 @@ describe('admin slice E', () => {
               singleApproverCapToman: '300000000',
               noTradeRule: 'manual_review',
               supervisoryEnabled: false,
+              deliveryFees: { bars: { '1000': null, '2500': null, '5000': null, '10000': null, '20000': null }, coin: null },
+              deliveryGallery: { name: 'گالری شرقی گلد، اصفهان', address: null, hours: null },
+              deliveryLeadHours: 24,
             },
             noTradeHoldHours: 24,
             feePpm: { GOLD_750: '5000', EMAMI_COIN: '5000' },
             minOrder: { GOLD_750: '100', EMAMI_COIN: '1' },
             tiers: { L1: { maxOrderMg: '10000', dailyBuyToman: '200000000', dailyWithdrawalToman: null } },
             receivingAccount: { ibanLast4: '7720', holderName: 'شرکت' },
+            deliverySizesMg: ['1000', '2500', '5000', '10000', '20000'],
             pending: [{ approvalId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f0f02', field: 'singleApproverCapToman', createdAt: '2026-12-10T08:00:00.000Z' }],
           },
         },
@@ -164,6 +168,52 @@ describe('admin slice E', () => {
     expect(posts[0]?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
   });
 
+  it('settings: delivery fees per bar size and coin are sent for the second approval', async () => {
+    const calls = stubApi(
+      {
+        '/v1/staff/auth/me': ME,
+        '/v1/staff/settings/admin': {
+          settings: {
+            values: {
+              reviewWindowSeconds: 120,
+              autoApprovalCapMg: '5000',
+              autoApprovalCapCoins: '1',
+              priceTolerancePpm: '5500',
+              expiryAction: 'auto_reject',
+              singleApproverCapToman: '300000000',
+              noTradeRule: 'manual_review',
+              supervisoryEnabled: false,
+              deliveryFees: { bars: { '1000': null, '2500': null }, coin: null },
+              deliveryGallery: { name: 'گالری شرقی گلد، اصفهان', address: null, hours: null },
+              deliveryLeadHours: 24,
+            },
+            noTradeHoldHours: 24,
+            feePpm: { GOLD_750: '5000', EMAMI_COIN: '5000' },
+            minOrder: { GOLD_750: '100', EMAMI_COIN: '1' },
+            tiers: {},
+            receivingAccount: null,
+            deliverySizesMg: ['1000', '2500'],
+            pending: [],
+          },
+        },
+        '/v1/staff/treasury/policies': {
+          policies: { minCompanyGoldMg: '100000', freeLiquidityToman: '1000000000', profitToGoldPpm: '500000', targetMg: '150000', bandMg: '20000', taxRatePpm: null, pending: [] },
+        },
+      },
+      { '/v1/staff/settings/admin': { status: 202, body: { approvals: [{ id: 'x', type: 'UPDATE_SETTING_MONEY', field: 'deliveryFees', state: 'PENDING' }], applied: [] } } },
+    );
+    render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/settings'] }))} />);
+    const bar1 = await screen.findByLabelText('کارمزد شمش ۱ گرم', { selector: 'input' });
+    expect(screen.getByText('هنوز تعیین نشده است')).toBeTruthy();
+    fireEvent.change(bar1, { target: { value: '۴۵۰٬۰۰۰' } });
+    fireEvent.change(screen.getByLabelText('کارمزد شمش ۲٫۵ گرم', { selector: 'input' }), { target: { value: '650000' } });
+    fireEvent.change(screen.getByLabelText('کارمزد هر سکه', { selector: 'input' }), { target: { value: '300000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیره برای تأیید دوم' }));
+    expect(await screen.findByText('تغییرها برای تأیید دوم فرستاده شد')).toBeTruthy();
+    const posts = calls.filter((c) => c.method === 'POST');
+    expect(posts[0]?.body).toEqual({ deliveryFees: { bars: { '1000': '450000', '2500': '650000' }, coin: '300000' } });
+  });
+
   it('settings: a value that would need rounding blocks the save', async () => {
     stubApi({
       '/v1/staff/auth/me': ME,
@@ -178,12 +228,16 @@ describe('admin slice E', () => {
             singleApproverCapToman: '300000000',
             noTradeRule: 'manual_review',
             supervisoryEnabled: false,
+            deliveryFees: { bars: { '1000': null, '2500': null, '5000': null, '10000': null, '20000': null }, coin: null },
+            deliveryGallery: { name: 'گالری شرقی گلد، اصفهان', address: null, hours: null },
+            deliveryLeadHours: 24,
           },
           noTradeHoldHours: 24,
           feePpm: { GOLD_750: '5000', EMAMI_COIN: '6000' },
           minOrder: { GOLD_750: '100', EMAMI_COIN: '1' },
           tiers: {},
           receivingAccount: null,
+          deliverySizesMg: ['1000', '2500', '5000', '10000', '20000'],
           pending: [],
         },
       },

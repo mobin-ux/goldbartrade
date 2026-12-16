@@ -18,6 +18,10 @@ import type { TreasuryStaff } from './staff-actor.js';
 export type PieceRow = Selectable<InventoryPiecesTable>;
 type PiecePatch = UpdateObject<Database, 'inventory_pieces'>;
 
+/** Who moved a piece: a staff member, or the system (a customer cancelling a prepared delivery). */
+export type PieceActor = { type: 'staff'; id: string } | { type: 'system'; id: null };
+const staffActor = (s: TreasuryStaff): PieceActor => ({ type: 'staff', id: s.id });
+
 /** A piece weighed / assayed (gold) or sealed (coins) on arrival from a hedge counterparty. */
 export interface HedgeIntakePiece {
   kind: 'MELTED' | 'DELIVERY_BAR' | 'COIN_BATCH';
@@ -153,7 +157,7 @@ export class InventoryService {
     kind: string,
     from: PieceRow['status'] | null,
     to: PieceRow['status'] | null,
-    staff: TreasuryStaff,
+    actor: PieceActor,
     extra: { safeSessionId?: string | null; journalId?: string | null; data?: Record<string, JsonValue> } = {},
   ): Promise<void> {
     await trx
@@ -163,8 +167,8 @@ export class InventoryService {
         kind,
         from_status: from,
         to_status: to,
-        actor_type: 'staff',
-        actor_id: staff.id,
+        actor_type: actor.type,
+        actor_id: actor.id,
         safe_session_id: extra.safeSessionId ?? null,
         journal_id: extra.journalId ?? null,
         data_json: JSON.stringify(extra.data ?? {}),
@@ -235,7 +239,7 @@ export class InventoryService {
         })
         .returningAll()
         .executeTakeFirstOrThrow();
-      await this.appendEvent(trx, id, 'intake', null, row.status, staff, {
+      await this.appendEvent(trx, id, 'intake', null, row.status, staffActor(staff), {
         safeSessionId: input.safeSessionId ?? null,
         journalId,
         data: input.note ? { note: input.note } : {},
@@ -262,10 +266,12 @@ export class InventoryService {
     p: PieceRow,
     event: PieceEvent,
     patch: PiecePatch,
-    staff: TreasuryStaff,
-    extra: { safeSessionId?: string | null; journalId?: string | null; data?: Record<string, JsonValue> },
+    actor: TreasuryStaff | PieceActor,
+    extra: { safeSessionId?: string | null; journalId?: string | null; data?: Record<string, JsonValue>; kind?: string },
     meta: RequestMeta,
   ): Promise<PieceRow> {
+    const who: PieceActor = 'type' in actor ? actor : staffActor(actor);
+    const kind = extra.kind ?? event;
     const to = pieceStateMachine.next(p.status, event);
     const updated = await trx
       .updateTable('inventory_pieces')
@@ -275,9 +281,9 @@ export class InventoryService {
       .returningAll()
       .executeTakeFirst();
     if (!updated) throw concurrentModification();
-    await this.appendEvent(trx, p.id, event, p.status, to, staff, extra);
+    await this.appendEvent(trx, p.id, kind, p.status, to, who, extra);
     await this.audit.append(
-      { actorType: 'staff', actorId: staff.id, action: `inventory.${event}`, entityType: 'inventory_piece', entityId: p.id, before: { status: p.status }, after: { status: to, ...(extra.data ?? {}) }, ip: meta.ip, userAgent: meta.userAgent },
+      { actorType: who.type, actorId: who.id, action: `inventory.${kind}`, entityType: 'inventory_piece', entityId: p.id, before: { status: p.status }, after: { status: to, ...(extra.data ?? {}) }, ip: meta.ip, userAgent: meta.userAgent },
       trx,
     );
     return updated;
@@ -350,7 +356,7 @@ export class InventoryService {
         })
         .returningAll()
         .executeTakeFirstOrThrow();
-      await this.appendEvent(trx, id, 'hedge_receive', null, 'FREE', staff, { safeSessionId: args.safeSessionId, journalId: args.journalId, data: { hedgeGoldLegId: args.legId } });
+      await this.appendEvent(trx, id, 'hedge_receive', null, 'FREE', staffActor(staff), { safeSessionId: args.safeSessionId, journalId: args.journalId, data: { hedgeGoldLegId: args.legId } });
       await this.audit.append(
         {
           actorType: 'staff',
@@ -403,5 +409,83 @@ export class InventoryService {
       const row = await this.transition(trx, p, 'unreserve', { reserved_for_delivery_id: null }, staff, { data: { deliveryId: p.reserved_for_delivery_id } }, meta);
       return okResult(200, { piece: pieceView(row) });
     });
+  }
+  // -------------------------------------------------------------------------
+  // Customer delivery (Phase 6 slice b). The delivery service owns the ledger; pieces follow it.
+  // -------------------------------------------------------------------------
+
+  /** FREE → RESERVED_DELIVERY for one delivery (bars or coin batches set aside, P6-11 / P6-12). */
+  async setAsideForDelivery(trx: Db, staff: TreasuryStaff, pieces: readonly PieceRow[], deliveryId: string, safeSessionId: string | null, meta: RequestMeta): Promise<PieceRow[]> {
+    const out: PieceRow[] = [];
+    for (const p of pieces) {
+      out.push(await this.transition(trx, p, 'reserve', { reserved_for_delivery_id: deliveryId }, staff, { safeSessionId, data: { deliveryId } }, meta));
+    }
+    return out;
+  }
+
+  /**
+   * P6-12: a sealed coin batch is split inside an OPEN OUTBOUND session. The old batch is closed
+   * (FREE → CONVERTED) and two batches take its place: `take` coins under the old seal (for the
+   * customer) and the rest under a new seal back in stock. Total coins in the safe do not change,
+   * so no journal is posted.
+   */
+  async splitCoinBatch(
+    trx: Db,
+    staff: TreasuryStaff,
+    p: PieceRow,
+    args: { take: bigint; remainderSealNumber: string; safeSessionId: string; deliveryId: string },
+    meta: RequestMeta,
+  ): Promise<{ taken: PieceRow; remainder: PieceRow }> {
+    const count = p.coin_count ?? 0n;
+    if (p.kind !== 'COIN_BATCH' || p.status !== 'FREE' || args.take <= 0n || args.take >= count) {
+      throw new Error(`Piece ${p.code} cannot be split for ${args.take} coins`);
+    }
+    const data = { deliveryId: args.deliveryId, take: args.take.toString(), remainder: (count - args.take).toString() };
+    await this.transition(trx, p, 'convert', {}, staff, { safeSessionId: args.safeSessionId, data, kind: 'split' }, meta);
+    const make = async (coins: bigint, seal: string | null): Promise<PieceRow> => {
+      const code = await allocatePieceCode(trx, 'COIN_BATCH');
+      const row = await trx
+        .insertInto('inventory_pieces')
+        .values({ code, kind: 'COIN_BATCH', status: 'FREE', scale_weight_mg: null, purity_ppt: null, eq750_mg: null, coin_count: coins, seal_number: seal, location: p.location, split_from_id: p.id, created_by: staff.id })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      await this.appendEvent(trx, row.id, 'split_from', null, 'FREE', staffActor(staff), { safeSessionId: args.safeSessionId, data: { fromCode: p.code, deliveryId: args.deliveryId } });
+      await this.audit.append(
+        { actorType: 'staff', actorId: staff.id, action: 'inventory.split_from', entityType: 'inventory_piece', entityId: row.id, after: { code, fromCode: p.code, coinCount: coins.toString(), safeSessionId: args.safeSessionId }, ip: meta.ip, userAgent: meta.userAgent },
+        trx,
+      );
+      return row;
+    };
+    const taken = await make(args.take, p.seal_number);
+    const remainder = await make(count - args.take, args.remainderSealNumber);
+    return { taken, remainder };
+  }
+
+  /** Pieces set aside for a delivery, locked in id order. */
+  lockDeliveryPieces(trx: Db, deliveryId: string): Promise<PieceRow[]> {
+    return trx
+      .selectFrom('inventory_pieces')
+      .selectAll()
+      .where('reserved_for_delivery_id', '=', deliveryId)
+      .where('status', '=', 'RESERVED_DELIVERY')
+      .orderBy('id')
+      .forUpdate()
+      .execute();
+  }
+
+  /** RESERVED_DELIVERY → FREE for every piece of a cancelled delivery. */
+  async releaseFromDelivery(trx: Db, actor: TreasuryStaff | PieceActor, deliveryId: string, meta: RequestMeta): Promise<number> {
+    const pieces = await this.lockDeliveryPieces(trx, deliveryId);
+    for (const p of pieces) {
+      await this.transition(trx, p, 'unreserve', { reserved_for_delivery_id: null }, actor, { data: { deliveryId } }, meta);
+    }
+    return pieces.length;
+  }
+
+  /** RESERVED_DELIVERY → DELIVERED at the counter, linked to the hand-over journal. */
+  async handOverForDelivery(trx: Db, staff: TreasuryStaff, pieces: readonly PieceRow[], args: { deliveryId: string; journalId: string; safeSessionId: string }, meta: RequestMeta): Promise<void> {
+    for (const p of pieces) {
+      await this.transition(trx, p, 'deliver', {}, staff, { safeSessionId: args.safeSessionId, journalId: args.journalId, data: { deliveryId: args.deliveryId } }, meta);
+    }
   }
 }

@@ -80,6 +80,17 @@ export const ErrorCode = {
   LAST_GENERAL_MANAGER: 'LAST_GENERAL_MANAGER',
   // Phase 6 — price alerts
   ALERT_TARGET_REACHED: 'ALERT_TARGET_REACHED',
+  // Phase 6 — physical delivery
+  /** Booking is closed until every delivery fee is set (P6-2). */
+  DELIVERY_UNAVAILABLE: 'DELIVERY_UNAVAILABLE',
+  /** The time slot is not one on offer (closed day, too soon, past the booking window). */
+  DELIVERY_SLOT_INVALID: 'DELIVERY_SLOT_INVALID',
+  DELIVERY_SLOT_FULL: 'DELIVERY_SLOT_FULL',
+  /** The bars / coin batches chosen do not fit the delivery (P6-11, P6-12). */
+  DELIVERY_PIECES_INVALID: 'DELIVERY_PIECES_INVALID',
+  DELIVERY_CODE_INVALID: 'DELIVERY_CODE_INVALID',
+  /** Too many wrong hand-over codes: a new code must be sent first. */
+  DELIVERY_CODE_LOCKED: 'DELIVERY_CODE_LOCKED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -905,6 +916,193 @@ export const priceAlertListResponseSchema = z.object({
 });
 export const priceAlertResponseSchema = z.object({ alert: priceAlertViewSchema });
 
+// ---------------------------------------------------------------------------
+// Phase 6 slice b — physical delivery (Delivery, DeliveryDone, AdminDelivery)
+// ---------------------------------------------------------------------------
+export const DELIVERY_STATUSES = ['REQUESTED', 'READY', 'DELIVERED', 'CANCELLED'] as const;
+export const deliveryStatusSchema = z.enum(DELIVERY_STATUSES);
+export type DeliveryStatus = z.infer<typeof deliveryStatusSchema>;
+
+/** The gallery where deliveries are collected (`delivery.gallery`; address and hours may be unset). */
+export const deliveryGallerySchema = z.object({
+  name: z.string(),
+  address: z.string().nullable(),
+  hours: z.string().nullable(),
+});
+export type DeliveryGallery = z.infer<typeof deliveryGallerySchema>;
+
+export const deliverySlotSchema = z.object({ start: z.string(), end: z.string(), full: z.boolean() });
+/** One open gallery day (Tehran date `yyyy-mm-dd`) and its slots after the minimum lead time. */
+export const deliveryDaySchema = z.object({ date: z.string(), slots: z.array(deliverySlotSchema) });
+export type DeliveryDay = z.infer<typeof deliveryDaySchema>;
+
+/** What the Delivery board offers this customer now. */
+export const deliveryOptionsSchema = z.object({
+  /** False until every fee is set (P6-2): the board explains and booking is refused. */
+  open: z.boolean(),
+  gold: z.object({
+    availableMg: integerStringSchema,
+    sizes: z.array(z.object({ sizeMg: integerStringSchema, feeToman: integerStringSchema.nullable() })),
+  }),
+  coin: z.object({ available: integerStringSchema, feeToman: integerStringSchema.nullable() }),
+  cashAvailableToman: integerStringSchema,
+  maxItems: z.number().int(),
+  gallery: deliveryGallerySchema,
+  days: z.array(deliveryDaySchema),
+});
+export type DeliveryOptions = z.infer<typeof deliveryOptionsSchema>;
+export const deliveryOptionsResponseSchema = z.object({ options: deliveryOptionsSchema });
+
+const barSizeMgSchema = z.string().regex(/^[1-9][0-9]{0,9}$/, 'must be a whole number of mg');
+
+export const deliveryCreateSchema = z
+  .object({
+    instrument: instrumentCodeSchema,
+    /** Gold only: one of `delivery.bar_sizes_mg`. */
+    barSizeMg: barSizeMgSchema.optional(),
+    count: z.number().int().min(1).max(100),
+    slotStart: z.string().datetime(),
+  })
+  .strict()
+  .refine((v) => (v.instrument === 'GOLD_750') === (v.barSizeMg !== undefined), {
+    message: 'barSizeMg is required for gold and not allowed for coins',
+    path: ['barSizeMg'],
+  });
+export type DeliveryCreate = z.infer<typeof deliveryCreateSchema>;
+export const deliveryCancelSchema = z.object({}).strict();
+
+export const deliveryViewSchema = z.object({
+  id: uuidSchema,
+  number: z.number().int(),
+  /** `SG-D-<number>`, shown on DeliveryDone. */
+  code: z.string(),
+  instrument: instrumentCodeSchema,
+  barSizeMg: integerStringSchema.nullable(),
+  count: z.number().int(),
+  /** mg (gold) or pieces (coins) reserved until hand-over. */
+  quantity: integerStringSchema,
+  feeToman: integerStringSchema,
+  status: deliveryStatusSchema,
+  slotStart: z.string(),
+  slotEnd: z.string(),
+  createdAt: z.string(),
+  readyAt: z.string().nullable(),
+  deliveredAt: z.string().nullable(),
+  cancelledAt: z.string().nullable(),
+  cancelledBy: z.enum(['customer', 'staff']).nullable(),
+});
+export type DeliveryView = z.infer<typeof deliveryViewSchema>;
+export const deliveryListResponseSchema = z.object({ deliveries: z.array(deliveryViewSchema) });
+export const deliveryResponseSchema = z.object({ delivery: deliveryViewSchema, gallery: deliveryGallerySchema });
+
+// Staff (AdminDelivery)
+export const STAFF_DELIVERY_FILTERS = ['ALL', ...DELIVERY_STATUSES] as const;
+export const staffDeliveryListQuerySchema = z.object({
+  status: z.enum(STAFF_DELIVERY_FILTERS).default('ALL'),
+  offset: z.coerce.number().int().min(0).default(0),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+export type StaffDeliveryListQuery = z.infer<typeof staffDeliveryListQuerySchema>;
+
+export const staffDeliveryRowSchema = deliveryViewSchema.extend({
+  customer: z.object({ id: uuidSchema, name: z.string().nullable(), mobileMasked: z.string() }),
+  /** REQUESTED and the safe has too few free bars of the size / coins to set aside now. */
+  stockShort: z.boolean(),
+});
+export type StaffDeliveryRow = z.infer<typeof staffDeliveryRowSchema>;
+
+export const staffDeliveryListSchema = z.object({
+  deliveries: z.array(staffDeliveryRowSchema),
+  total: z.number().int(),
+  offset: z.number().int(),
+  limit: z.number().int(),
+  counts: z.object({
+    ALL: z.number().int(),
+    REQUESTED: z.number().int(),
+    READY: z.number().int(),
+    DELIVERED: z.number().int(),
+    CANCELLED: z.number().int(),
+  }),
+  kpis: z.object({
+    requested: z.number().int(),
+    requestedShort: z.number().int(),
+    ready: z.number().int(),
+    nextReadySlot: z.string().nullable(),
+    /** Delivered since the start of this Tehran month. */
+    monthCount: z.number().int(),
+    monthGoldMg: integerStringSchema,
+    monthCoins: integerStringSchema,
+  }),
+});
+export type StaffDeliveryList = z.infer<typeof staffDeliveryListSchema>;
+
+export const staffDeliveryPieceSchema = z.object({
+  id: uuidSchema,
+  code: z.string(),
+  kind: z.enum(['DELIVERY_BAR', 'COIN_BATCH']),
+  status: z.string(),
+  eq750Mg: integerStringSchema.nullable(),
+  coinCount: integerStringSchema.nullable(),
+  sealNumber: z.string().nullable(),
+  location: z.string(),
+});
+export type StaffDeliveryPiece = z.infer<typeof staffDeliveryPieceSchema>;
+
+export const staffDeliveryDetailSchema = z.object({
+  delivery: staffDeliveryRowSchema.extend({
+    /** What the customer still holds in the unit after this reservation (available balance). */
+    customerAvailable: integerStringSchema,
+    pieces: z.array(staffDeliveryPieceSchema),
+    codeSentAt: z.string().nullable(),
+    codeAttempts: z.number().int(),
+    codeMaxAttempts: z.number().int(),
+    preparedByName: z.string().nullable(),
+    deliveredByName: z.string().nullable(),
+    cancelReason: z.string().nullable(),
+    hasReceipt: z.boolean(),
+  }),
+  /** FREE bars of exactly the size, or FREE sealed coin batches, to set aside (REQUESTED only). */
+  candidates: z.array(staffDeliveryPieceSchema),
+  gallery: deliveryGallerySchema,
+  /** Slots staff may move the booking to. */
+  days: z.array(deliveryDaySchema),
+  /** OPEN OUTBOUND safe sessions (needed to split a coin batch and to hand over). */
+  safeSessions: z.array(
+    z.object({
+      id: uuidSchema,
+      note: z.string().nullable(),
+      openerName: z.string().nullable(),
+      confirmerName: z.string().nullable(),
+      openedAt: z.string().nullable(),
+    }),
+  ),
+});
+export type StaffDeliveryDetail = z.infer<typeof staffDeliveryDetailSchema>;
+
+export const staffDeliveryPrepareSchema = z
+  .object({
+    pieceIds: z.array(uuidSchema).min(1).max(100),
+    /** Needed only when a coin batch must be split (an OPEN OUTBOUND safe session). */
+    safeSessionId: uuidSchema.optional(),
+    /** The new seal on the coins that go back into the safe after a split. */
+    remainderSealNumber: z.string().trim().min(1).max(64).optional(),
+  })
+  .strict();
+export type StaffDeliveryPrepare = z.infer<typeof staffDeliveryPrepareSchema>;
+export const staffDeliveryRescheduleSchema = z.object({ slotStart: z.string().datetime() }).strict();
+export const staffDeliveryCancelSchema = z.object({ reason: z.string().trim().min(1).max(500) }).strict();
+export const staffDeliveryResendSchema = z.object({}).strict();
+export const staffDeliveryHandOverSchema = z
+  .object({
+    safeSessionId: uuidSchema,
+    code: z.string().regex(/^[0-9]{6}$/),
+    /** The original national ID card was checked against the KYC photo. */
+    idChecked: z.literal(true),
+    receipt: z.object({ contentType: z.enum(['image/jpeg', 'image/png']), dataBase64: z.string().min(16).max(950_000) }),
+  })
+  .strict();
+export type StaffDeliveryHandOver = z.infer<typeof staffDeliveryHandOverSchema>;
+
 /** Staff view of the latest published row (both sides plus inputs). */
 export const staffPublishedPriceSchema = z.object({
   id: uuidSchema,
@@ -1010,6 +1208,8 @@ export const staffShellSchema = z.object({
     withdrawals: z.number().int(),
     kyc: z.number().int(),
     approvals: z.number().int(),
+    /** New delivery requests (REQUESTED). */
+    delivery: z.number().int(),
   }),
   market: z.object({ open: z.boolean(), closesAt: z.string().nullable(), nextOpenAt: z.string().nullable() }),
   prices: z.array(
@@ -1660,6 +1860,8 @@ export const staffDashboardSchema = z.object({
     kycOldestAt: z.string().nullable(),
     approvalsPending: z.number().int(),
     approvalsOldestAt: z.string().nullable(),
+    /** Delivery requests waiting to be set aside (REQUESTED). */
+    deliveriesNew: z.number().int(),
   }),
   market: marketStatusSchema,
   kills: z.array(killSwitchViewSchema),
@@ -2809,6 +3011,8 @@ export const financeViewSchema = z.object({
     spreadIrr: integerStringSchema,
     /** `fee_revenue` credited in the period. */
     commissionIrr: integerStringSchema,
+    /** `delivery_fee_revenue` credited in the period, net of refunds (P6-2). */
+    deliveryFeesIrr: integerStringSchema.default('0'),
     /** Hedge prices against the mid at opening, signed. */
     counterpartyImprovementIrr: integerStringSchema,
     ordersCounted: z.number().int(),
@@ -2904,6 +3108,9 @@ export const ADMIN_SETTING_FIELDS = {
   singleApproverCapToman: 'payments.single_approver_cap_toman',
   noTradeRule: 'payments.deposit_withdraw_no_trade_rule',
   supervisoryEnabled: 'trading.supervisory_enabled',
+  deliveryFees: 'delivery.fees_toman',
+  deliveryGallery: 'delivery.gallery',
+  deliveryLeadHours: 'delivery.min_lead_hours',
 } as const;
 export type AdminSettingField = keyof typeof ADMIN_SETTING_FIELDS;
 export const ADMIN_SETTING_FIELD_NAMES = Object.keys(ADMIN_SETTING_FIELDS) as AdminSettingField[];
@@ -2921,6 +3128,21 @@ export const adminSettingValuesSchema = z.object({
   singleApproverCapToman: wholeNumberString,
   noTradeRule: z.enum(NO_TRADE_RULES),
   supervisoryEnabled: z.boolean(),
+  /** P6-2: whole Toman per bar (by size in mg) and per coin; null = not set, which keeps booking closed. */
+  deliveryFees: z
+    .object({
+      bars: z.record(z.string().regex(/^[1-9][0-9]{0,9}$/), wholeNumberString.nullable()),
+      coin: wholeNumberString.nullable(),
+    })
+    .strict(),
+  deliveryGallery: z
+    .object({
+      name: z.string().trim().min(1).max(120),
+      address: z.string().trim().max(300).nullable(),
+      hours: z.string().trim().max(120).nullable(),
+    })
+    .strict(),
+  deliveryLeadHours: z.number().int().min(0).max(336),
 });
 export type AdminSettingValues = z.infer<typeof adminSettingValuesSchema>;
 
@@ -2941,6 +3163,8 @@ export const adminSettingsViewSchema = z.object({
     }),
   ),
   receivingAccount: z.object({ ibanLast4: z.string(), holderName: z.string() }).nullable(),
+  /** Bar sizes on offer (`delivery.bar_sizes_mg`), in the order the board lists them. */
+  deliverySizesMg: z.array(integerStringSchema),
   /** Money settings waiting for their second approval. */
   pending: z.array(z.object({ approvalId: uuidSchema, field: z.enum(ADMIN_SETTING_FIELD_NAMES as [AdminSettingField, ...AdminSettingField[]]), createdAt: z.string() })),
 });

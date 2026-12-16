@@ -57,6 +57,7 @@ export class DashboardService {
         withdrawals: queues.withdrawalsPending,
         kyc: queues.kycPending,
         approvals: queues.approvalsPending,
+        delivery: queues.deliveriesNew,
       },
       market: { open: market.open, closesAt: market.closesAt, nextOpenAt: market.nextOpenAt },
       prices: [...latest]
@@ -175,7 +176,7 @@ export class DashboardService {
 
   private async queues(): Promise<StaffDashboard['queues']> {
     const db = this.db;
-    const [desk, manualReview, nearest, deposits, withdrawals, kyc, approvals] = await Promise.all([
+    const [desk, manualReview, nearest, deposits, withdrawals, kyc, approvals, deliveries] = await Promise.all([
       db.selectFrom('orders').select(sql<number>`count(*)::int`.as('n')).where('state', 'in', ['PENDING_REVIEW', 'CLAIMED', 'APPROVING']).executeTakeFirstOrThrow(),
       db.selectFrom('orders').select(sql<number>`count(*)::int`.as('n')).where('state', '=', 'MANUAL_REVIEW').executeTakeFirstOrThrow(),
       db.selectFrom('orders').select(sql<Date | null>`min(review_deadline)`.as('d')).where('state', 'in', ['PENDING_REVIEW', 'CLAIMED']).executeTakeFirstOrThrow(),
@@ -199,6 +200,7 @@ export class DashboardService {
         .select([sql<number>`count(*)::int`.as('n'), sql<Date | null>`min(created_at)`.as('oldest')])
         .where('state', '=', 'PENDING')
         .executeTakeFirstOrThrow(),
+      db.selectFrom('deliveries').select(sql<number>`count(*)::int`.as('n')).where('status', '=', 'REQUESTED').executeTakeFirstOrThrow(),
     ]);
     return {
       deskOpen: desk.n,
@@ -212,6 +214,7 @@ export class DashboardService {
       kycOldestAt: iso(kyc.oldest),
       approvalsPending: approvals.n,
       approvalsOldestAt: iso(approvals.oldest),
+      deliveriesNew: deliveries.n,
     };
   }
 

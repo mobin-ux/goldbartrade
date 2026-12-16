@@ -5627,3 +5627,21 @@ body {
   overflow-wrap: anywhere;
   user-select: all;
 }
+
+/* ───────── AdminDelivery.dc.html (Phase 6b) ───────── */
+.adm-dlv__detail { display: flex; flex-direction: column; gap: 16px; }
+.adm-dlv__form { display: flex; flex-direction: column; gap: 12px; padding-block-start: 16px; border-block-start: 1px solid var(--border-subtle); }
+.adm-dlv__label { font-size: 13px; line-height: 20px; font-weight: 600; color: var(--text-primary); }
+.adm-dlv__checks { display: flex; flex-direction: column; gap: 10px; }
+.adm-dlv__check { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; line-height: 20px; color: var(--text-primary); cursor: pointer; }
+.adm-dlv__grow { display: flex; flex-direction: column; gap: 6px; flex: 1; min-inline-size: 0; }
+.adm-dlv__code { max-inline-size: 180px; }
+.adm-dlv__code input { letter-spacing: 0.2em; font-variant-numeric: tabular-nums; }
+.adm-dlv__more { padding-block-start: 4px; }
+.adm-dlv__form .adm-inp select,
+.adm-dlg .adm-inp select { flex: 1; min-inline-size: 0; inline-size: 100%; block-size: 100%; margin: 0; border: 0; background: transparent; color: var(--text-primary); font: inherit; font-size: 14px; outline: none; text-overflow: ellipsis; }
+.adm-dlv__form input[type='file'] { max-inline-size: 100%; font: inherit; font-size: 12px; }
+.adm-set__chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.adm-set__fees { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.adm-set__fee { display: flex; align-items: center; gap: 10px; }
+.adm-set__text input { text-align: start; }

@@ -7,6 +7,7 @@ import {
 import type { ReactNode } from 'react';
 import { LoginPage, OtpPage } from './pages/auth.js';
 import { BankAccountsPage, BankAddPage, NotificationsPage } from './pages/bank.js';
+import { DeliveryDonePage, DeliveryPage } from './pages/delivery.js';
 import { DepositPage, DepositResultPage } from './pages/deposit.js';
 import { Home } from './pages/home.js';
 import { PriceAlertPage, PriceDetailPage } from './pages/prices.js';
@@ -37,6 +38,8 @@ const routeTree = rootRoute.addChildren([
   page('/wallet', WalletPage),
   page('/deposit', DepositPage),
   page('/deposit/$id', DepositResultPage),
+  page('/delivery', DeliveryPage),
+  page('/delivery/$id', DeliveryDonePage),
   page('/withdraw', WithdrawPage),
   page('/withdrawals/$id', WithdrawStatusPage),
   page('/bank-accounts', BankAccountsPage),
