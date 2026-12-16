@@ -4,6 +4,8 @@ import {
   setManualPricePayloadSchema,
   updateSettingMoneyPayloadSchema,
   updateSpreadFeePayloadSchema,
+  type PriceHistory,
+  type PriceHistoryRange,
   type PricingChangeField,
   type StaffPricingChange,
   type StaffPricingIntraday,
@@ -22,6 +24,14 @@ export const PRICING_RULE_KEYS: Readonly<Record<string, PricingChangeField>> = {
 };
 
 const HISTORY_LIMIT = 20;
+
+/** Customer chart steps per range (contracts `PRICE_HISTORY_RANGES`): how many, and how long. */
+const RANGE_STEPS: Readonly<Record<PriceHistoryRange, { steps: number; step: string }>> = {
+  day: { steps: 48, step: '30 minutes' },
+  week: { steps: 42, step: '4 hours' },
+  month: { steps: 30, step: '1 day' },
+  year: { steps: 52, step: '7 days' },
+};
 
 interface ApprovalRow {
   id: string;
@@ -68,6 +78,30 @@ export class PricingHistoryService {
       SELECT observed_at, mid_toman FROM latest
       ORDER BY observed_at`.execute(this.db);
     return { instrument, points: rows.map((r) => ({ at: r.observed_at.toISOString(), midToman: r.mid_toman.toString() })) };
+  }
+
+  /**
+   * The customer's chart (PriceDetail / PriceCoin): the published BUY price in force at each step
+   * of the range, oldest first, ending now. Steps before the first publication are left out. At
+   * most 53 index lookups (`published_prices_instrument_idx`).
+   */
+  async customerHistory(instrument: InstrumentCode, range: PriceHistoryRange): Promise<PriceHistory> {
+    const { steps, step } = RANGE_STEPS[range];
+    const { rows } = await sql<{ at: Date; customer_buy_toman: bigint }>`
+      SELECT s.at, p.customer_buy_toman
+        FROM generate_series(now() - ${step}::interval * ${steps}::int, now(), ${step}::interval) AS s (at)
+        JOIN LATERAL (
+          SELECT customer_buy_toman FROM published_prices
+           WHERE instrument_code = ${instrument} AND published_at <= s.at
+           ORDER BY published_at DESC
+           LIMIT 1
+        ) p ON true
+       ORDER BY s.at`.execute(this.db);
+    return {
+      instrument,
+      range,
+      points: rows.map((r) => ({ at: r.at.toISOString(), priceToman: r.customer_buy_toman.toString() })),
+    };
   }
 
   /** The latest price-related approval requests, newest first, with the figures before and after. */

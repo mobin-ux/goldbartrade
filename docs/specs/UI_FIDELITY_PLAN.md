@@ -39,7 +39,10 @@ states. `design/` stays read-only.
 | 3 ✅ | TradeSheet, TradeClosed, BuyGold, BuyCoin, BuyConfirm, BuyGoldError, BuyPriceChanged, BuyPending, BuyRejected, BuyReceipt, CoinReceipt, SellGold, SellCoin, SellConfirm, SellReceipt | `/trade`, `/buy/*`, `/sell/*` | One board family (same logic, different start state). Probe diffs empty apart from UI-8…UI-13. |
 | 4 ✅ | Deposit, DepositResult, DepositRejected, Withdraw, WithdrawStatus, BankAccounts, BankAdd, BankRemove | `/deposit*`, `/withdraw*`, `/bank-accounts*` | Shared form, status and bank pieces in `@sharghi/ui`. Probe diffs empty apart from UI-4, UI-5, UI-7 and UI-14…UI-19. |
 | 5 ✅ | Login, Otp, Kyc, Verification, Profile, PersonalInfo, Notifications, Logout, HomeNew, QuickActions | auth, profile, `/notifications`, first-run home | HomeNew is the home state with nothing held yet. |
-| 6 (Phase 6) | Delivery, DeliveryDone, PriceDetail, PriceCoin, PriceAlert, Security, Passcode, Settings, Support | new routes | Need Phase 6 backend (delivery, alerts, passcode, support); built with that phase. |
+| 6a ✅ | PriceDetail, PriceCoin, PriceAlert | `/prices/$instrument`, `/price-alerts` | Price history and alerts API (P6-5…P6-10). |
+| 6b (Phase 6) | Delivery, DeliveryDone | new routes | Delivery booking and fee (P6-2). |
+| 6c (Phase 6) | Security, Passcode, Settings | new routes | Optional passcode (P6-4). |
+| 6d (Phase 6) | Support | new route | Support tickets; in-app only (P6-3). |
 | A ✅ | (admin shell), AdminPricing, AdminApprovals | admin `/pricing`, `/approvals` + shell | Shell on every admin page. Manual price, per-instrument spreads, rules, history. Probe diffs empty apart from UI-20…UI-26. |
 | B ✅ | AdminDashboard, AdminDesk, AdminDeskReject, AdminOrders, AdminOrderDetail, AdminMarket | admin `/`, `/desk`, `/orders`, `/orders/$id`, `/market` | Desk queue and detail, reject dialog, orders cards and filters, order detail with notes, market switches. Probe diffs empty apart from UI-27…UI-40. |
 | C ✅ | AdminDeposits, AdminWithdrawals, AdminCustomers, AdminCustomer, AdminKyc | admin money and customer pages | Receipt review, payouts, customer file with notes, KYC queue. Probe diffs empty apart from UI-41…UI-53. |
@@ -138,6 +141,22 @@ Each slice: typecheck, lint, tests, an empty probe diff per board, then a PR.
 - Checking: the fixture API serves a new customer after `POST /__fixture/new-customer`
   (`POST /__fixture/board` goes back). At 390×844 HomeNew and the Logout dialog match their boards
   box for box, and Main is unchanged.
+
+## Slice 6a built
+
+- PriceDetail and PriceCoin at `/prices/gold` and `/prices/coin`: the buy price with its 24-hour
+  change, the converter (grams for 1, 5 or 10 million Toman; Toman for one coin), the chart with
+  1 day / 1 week / 1 month / 1 year (`GET /v1/prices/:instrument/history?range=`), the FAQ, the three
+  steps and the sell / buy bar. The header's alarm opens PriceAlert for that asset. The home price
+  tiles open these pages.
+- PriceAlert at `/price-alerts`: asset, above / below, target in Toman, and the customer's alerts
+  with on / off switches (`GET /v1/price-alerts`, `POST /v1/price-alerts`,
+  `POST /v1/price-alerts/:id/active`, all writes idempotent and audited). Each published price fires
+  the crossed alerts once through the outbox and sends an in-app notification (P6-7). Profile links
+  here.
+- Checking: the fixture API serves price history and alerts. At 390×844 the three pages match their
+  boards box for box, apart from the figures that come from the terms (P6-9) and the choices in
+  P6-10.
 
 ## Admin slice A built
 

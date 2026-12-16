@@ -403,3 +403,24 @@ Record unanswered business or ops questions here. Until answered, implement the 
 | MOB-7 | Browser colour (the iPhone status-bar area and Android's address bar). | The page colour `--bg-page` instead of the gold accent, so the bar and the app header read as one surface. | index.html |
 | MOB-8 | HomeNew.dc.html's "شروع کنید": when is it shown, and what do unfinished steps say? The board shows only identity done and two steps to do. | Shown until all three are done: identity (level 1 or above), a verified bank account, and the first deposit (an approved deposit, or anything already held). Unfinished identity reads "نام و کد ملی برای خرید و فروش طلا"; a bank account or deposit under review reads "در حال بررسی" and opens it; a finished deposit reads "انجام شد". The note under the total shows until the first deposit. A total of cash alone is shown without ≈, since it is not an estimate. | Slice 5 |
 | MOB-9 | QuickActions.dc.html shows two options for the home's main buttons (A: two full buttons, B: two gold tiles). | It is a choice board, not a screen. Option A is the home on Main.dc.html and HomeNew.dc.html, so nothing else is built. Logout.dc.html is Profile's sign-out confirmation, built in PR #31; it matches the board box for box. | Slice 5 |
+
+## Phase 6 — decided by the owner (2026-12-16)
+
+| # | Topic | Decision | Where |
+|---|---|---|---|
+| P6-1 | Order of the Phase 6 slices. | (a) price pages and price alerts, (b) physical delivery, (c) security, passcode and settings, (d) support and broadcast. | `docs/specs/UI_FIDELITY_PLAN.md` |
+| P6-2 | Delivery fee (brief Q5). | A fee per bar size and per coin, set in admin settings with a second approval, taken from the cash wallet when the booking is made and returned if it is cancelled. The amounts themselves are still yours to set. | Slice 6b |
+| P6-3 | Paid SMS for price alerts and broadcasts. | In-app only for now. SMS stays for sign-in, withdrawals and delivery codes; it can be turned on later. | Slices 6a, 6d |
+| P6-4 | The four-digit app passcode. | Optional: off by default, turned on in Security; checked on the server with a lockout; fingerprint or face can replace it. | Slice 6c |
+
+## Phase 6 — assumptions made while building slice 6a (price pages and alerts; please confirm)
+
+| # | Assumption / question | Interim default | Where |
+|---|---|---|---|
+| P6-5 | Price chart: how many points and how far back. | The customer buy price as published, sampled at even steps that end now: 1 day = every 30 minutes (49 points), 1 week = every 4 hours, 1 month = every day, 1 year = every week. Each point is the last price published at or before that moment, so a quiet hour repeats the previous price. Before the first publish there is no point. Highest and lowest are over those points, not every tick. | Slice 6a |
+| P6-6 | How many alerts may a customer keep on? | 10 turned-on alerts per customer (setting `alerts.max_active_per_customer`); alerts that are off do not count. The list shows the latest 100. | Slice 6a |
+| P6-7 | When does an alert fire, and what happens after? | It compares the customer **buy** price (the one the page shows) with the target each time a price is published: "above" fires at or above the target, "below" at or below. It fires once, turns itself off and sends one in-app notification (P6-3); turning it on again starts over. A target the price has already passed is refused, so an alert never fires the moment it is made. | Slice 6a |
+| P6-8 | PriceAlert.dc.html says "با اعلان و پیامک خبرتان می‌کنیم". | The page says "با اعلان در برنامه" because alerts send no SMS for now (P6-3). | Slice 6a |
+| P6-9 | Figures on the price boards. | The fee, minimum amount and review time in the converter, FAQ and steps come from the trade terms, not the board's fixed ۰٫۵٪ / ۱۰۰٬۰۰۰ / ۲ دقیقه. Grams for a sample amount use the same rounding as the buy screen; one coin is the price plus the fee rounded up (the board divides by 0.995, so its ۲۵۵٬۸۷۹٬۳۹۷ becomes ۲۵۵٬۸۷۳٬۰۰۰ at the same price). | Slice 6a |
+| P6-10 | Smaller PriceDetail / PriceAlert choices. | (a) The FAQ question about taking delivery is left out until delivery is built (slice 6b). (b) The coin page's "فروش" button opens coin selling, as gold's opens gold selling. (c) The target box starts empty, not with the board's sample ۲۵٬۰۰۰٬۰۰۰. (d) "هشدارهای فعال" lists every alert, on or off; one that fired reads "… · رسید" with its switch off; the one just made reads "جدید" as on the board until the page is opened again. (e) Profile gets a "هشدارهای قیمت" row, and a fired alert's notification opens that price page. (f) The home price tiles now open the price pages, as on Main.dc.html, instead of the buy screen. | Slice 6a |
+

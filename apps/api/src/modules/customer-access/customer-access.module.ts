@@ -22,6 +22,8 @@ import { StaffDepositsView } from './payments/application/staff-deposits.view.js
 import { StaffWithdrawalsView } from './payments/application/staff-withdrawals.view.js';
 import { StatementImportService } from './payments/application/statement-import.service.js';
 import { WithdrawalService } from './payments/application/withdrawal.service.js';
+import { PriceAlertOutboxConsumer, PriceAlertService } from './price-alerts/price-alert.service.js';
+import { PriceAlertsController } from './price-alerts/price-alerts.controller.js';
 import { CustomerPaymentsController } from './payments/http/customer-payments.controller.js';
 import { StaffDepositsController, StaffWithdrawalsController } from './payments/http/staff-payments.controller.js';
 import { WalletController } from './wallet/wallet.controller.js';
@@ -39,6 +41,7 @@ import { WalletService } from './wallet/wallet.service.js';
     StaffKycController,
     StaffCustomersController,
     NotificationsController,
+    PriceAlertsController,
   ],
   providers: [
     PiiCipher,
@@ -57,6 +60,8 @@ import { WalletService } from './wallet/wallet.service.js';
     WithdrawalService,
     NotificationService,
     NotificationOutboxConsumer,
+    PriceAlertService,
+    PriceAlertOutboxConsumer,
   ],
   exports: [
     CustomerContextLoader,

@@ -489,6 +489,20 @@ export interface CustomerNotificationsTable {
   created_at: Generated<Date>;
 }
 
+/** 030: a customer's alert on the published BUY price (PriceAlert.dc.html). */
+export interface PriceAlertsTable {
+  id: Generated<string>;
+  customer_id: string;
+  instrument_code: 'GOLD_750' | 'EMAMI_COIN';
+  direction: 'ABOVE' | 'BELOW';
+  target_toman: bigint;
+  active: Generated<boolean>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+  triggered_at: NullableTimestamp;
+  triggered_price_toman: bigint | null;
+}
+
 // ---------------------------------------------------------------------------
 // Phase 3 — trading (005_trading.sql)
 // ---------------------------------------------------------------------------
@@ -1178,6 +1192,7 @@ export interface Database {
   order_events: OrderEventsTable;
   customer_trade_watch: CustomerTradeWatchTable;
   customer_notes: CustomerNotesTable;
+  price_alerts: PriceAlertsTable;
   safe_access_log: SafeAccessLogTable;
   inventory_code_counters: InventoryCodeCountersTable;
   inventory_pieces: InventoryPiecesTable;
