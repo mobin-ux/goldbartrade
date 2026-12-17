@@ -31,7 +31,7 @@ export interface StaffCustomerDetail {
   watched: boolean;
   transactions: Array<{ id: string; kind: 'deposit' | 'withdraw'; amountIrr: string; state: string; createdAt: string }>;
   limitsUsedToday: { buyIrr: string; sellIrr: string; withdrawalIrr: string };
-  security: { lastLoginAt: string | null; lastLoginDevice: Device; activeSessions: number };
+  security: { lastLoginAt: string | null; lastLoginDevice: Device; activeSessions: number; passcodeEnabled: boolean };
   activity: Activity[];
   notes: Array<{ id: string; text: string; authorName: string; createdAt: string }>;
   orderCount: number;
@@ -561,6 +561,10 @@ function SecurityCard({ d, name, onRevoked }: { d: StaffCustomerDetail; name: st
           <div className="adm-glance__row">
             <dt>{t('admin.cd.sec.devices')}</dt>
             <dd>{count(s.activeSessions)}</dd>
+          </div>
+          <div className="adm-glance__row">
+            <dt>{t('admin.cd.sec.passcode')}</dt>
+            <dd>{s.passcodeEnabled ? t('admin.cd.sec.passcodeOn') : t('admin.cd.sec.passcodeOff')}</dd>
           </div>
           <div className="adm-glance__row">
             <dt>{t('admin.cd.sec.banks')}</dt>

@@ -57,9 +57,13 @@ const build = {
  */
 const css = { postcss: { plugins: [postcssCascadeLayers()] } };
 
+/** Settings.dc.html "نسخه برنامه": the app's own package version, fixed at build time. */
+const appVersion = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
+
 export default defineConfig({
   build,
   css,
+  define: { __APP_VERSION__: JSON.stringify(appVersion) },
   plugins: [
     react(),
     themeColorMeta(chromeColor),

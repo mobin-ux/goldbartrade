@@ -64,6 +64,8 @@ function stubApi(routes: Record<string, unknown>) {
       const path = new URL(url).pathname;
       if (path === '/health') return Response.json({ status: 'ok', service: 'api', version: '0', time: AT });
       if (path in routes) return Response.json(routes[path]);
+      // Slice 6c: home and the buy screen read the customer's settings (defaults here).
+      if (path === '/v1/preferences') return Response.json({ preferences: { notifyTransactions: true, notifyPriceAlerts: true, notifyNews: true, hideBalances: false, buyUnit: 'TOMAN' } });
       return Response.json({ code: 'UNAUTHORIZED', message: 'x' }, { status: 401 });
     }),
   );

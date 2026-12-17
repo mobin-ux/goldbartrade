@@ -418,8 +418,10 @@ export function ProfilePage() {
         />
       </div>
       <div className="menu-list">
+        <MenuRow title={t('profile.security')} onPress={() => void navigate({ to: '/security' })} />
         <MenuRow title={t('notifications.title')} onPress={() => void navigate({ to: '/notifications' })} />
         <MenuRow title={t('profile.priceAlerts')} onPress={() => void navigate({ to: '/price-alerts' })} />
+        <MenuRow title={t('profile.settings')} onPress={() => void navigate({ to: '/settings' })} />
       </div>
       <Button variant="ghost" fullWidth className="account__logout" iconStart={<LogoutIcon size={20} />} onPress={() => setConfirming(true)}>
         {t('profile.logout')}

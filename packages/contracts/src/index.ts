@@ -91,6 +91,11 @@ export const ErrorCode = {
   DELIVERY_CODE_INVALID: 'DELIVERY_CODE_INVALID',
   /** Too many wrong hand-over codes: a new code must be sent first. */
   DELIVERY_CODE_LOCKED: 'DELIVERY_CODE_LOCKED',
+  // Phase 6 — security
+  /** The passcode is on and this session is locked: only unlock and sign-out are open. */
+  PASSCODE_REQUIRED: 'PASSCODE_REQUIRED',
+  /** Wrong passcode; `details.attemptsLeft` says how many tries remain before sign-out. */
+  PASSCODE_WRONG: 'PASSCODE_WRONG',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -994,6 +999,73 @@ export const deliveryViewSchema = z.object({
 export type DeliveryView = z.infer<typeof deliveryViewSchema>;
 export const deliveryListResponseSchema = z.object({ deliveries: z.array(deliveryViewSchema) });
 export const deliveryResponseSchema = z.object({ delivery: deliveryViewSchema, gallery: deliveryGallerySchema });
+
+// ---------------------------------------------------------------------------
+// Phase 6 slice c — security, passcode and settings (Security, Passcode, Settings)
+// ---------------------------------------------------------------------------
+
+export const passcodeSchema = z.string().regex(/^[0-9]{4}$/);
+
+/** Browser and system read from the session's user agent (never the raw string). */
+export const DEVICE_BROWSERS = ['CHROME', 'SAFARI', 'FIREFOX', 'EDGE', 'SAMSUNG', 'OPERA', 'OTHER'] as const;
+export const DEVICE_SYSTEMS = ['ANDROID', 'IOS', 'WINDOWS', 'MACOS', 'LINUX', 'OTHER'] as const;
+export type DeviceBrowser = (typeof DEVICE_BROWSERS)[number];
+export type DeviceSystem = (typeof DEVICE_SYSTEMS)[number];
+
+export const customerDeviceViewSchema = z.object({
+  /** The session id; sign-out of one device names it. */
+  id: uuidSchema,
+  browser: z.enum(DEVICE_BROWSERS),
+  system: z.enum(DEVICE_SYSTEMS),
+  signedInAt: z.string(),
+  lastSeenAt: z.string(),
+  current: z.boolean(),
+});
+export type CustomerDeviceView = z.infer<typeof customerDeviceViewSchema>;
+
+export const securityViewSchema = z.object({
+  passcode: z.object({ enabled: z.boolean(), changedAt: z.string().nullable() }),
+  /** Minutes without a request before the app asks for the passcode again. */
+  relockMinutes: z.number().int().positive(),
+  maxAttempts: z.number().int().positive(),
+  /** Live sign-ins, this device first, then most recently seen. */
+  devices: z.array(customerDeviceViewSchema),
+});
+export type SecurityView = z.infer<typeof securityViewSchema>;
+
+/** Set or change the passcode: the SMS step-up code (`POST /v1/security/passcode/otp`) and the new passcode. */
+export const passcodeSetRequestSchema = z
+  .object({ challengeId: uuidSchema, code: z.string().regex(/^[0-9]{6}$/), passcode: passcodeSchema })
+  .strict();
+export type PasscodeSetRequest = z.infer<typeof passcodeSetRequestSchema>;
+
+export const passcodeOffRequestSchema = z.object({ challengeId: uuidSchema, code: z.string().regex(/^[0-9]{6}$/) }).strict();
+export type PasscodeOffRequest = z.infer<typeof passcodeOffRequestSchema>;
+
+export const passcodeUnlockRequestSchema = z.object({ passcode: passcodeSchema }).strict();
+export type PasscodeUnlockRequest = z.infer<typeof passcodeUnlockRequestSchema>;
+
+export const passcodeWrongDetailsSchema = z.object({ attemptsLeft: z.number().int().nonnegative() });
+
+export const BUY_UNITS = ['TOMAN', 'GRAM'] as const;
+export type BuyUnit = (typeof BUY_UNITS)[number];
+
+export const customerPreferencesSchema = z.object({
+  notifyTransactions: z.boolean(),
+  notifyPriceAlerts: z.boolean(),
+  notifyNews: z.boolean(),
+  hideBalances: z.boolean(),
+  buyUnit: z.enum(BUY_UNITS),
+});
+export type CustomerPreferences = z.infer<typeof customerPreferencesSchema>;
+export const customerPreferencesResponseSchema = z.object({ preferences: customerPreferencesSchema });
+
+/** Change one or more settings; the rest stay as they are. */
+export const customerPreferencesUpdateSchema = customerPreferencesSchema
+  .partial()
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to change' });
+export type CustomerPreferencesUpdate = z.infer<typeof customerPreferencesUpdateSchema>;
 
 // Staff (AdminDelivery)
 export const STAFF_DELIVERY_FILTERS = ['ALL', ...DELIVERY_STATUSES] as const;

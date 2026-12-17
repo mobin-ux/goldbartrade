@@ -25,6 +25,7 @@ import {
   BellIcon,
   CheckCircleIcon,
   ClockIcon,
+  LockIcon,
   CloseIcon,
   ShieldCheckIcon,
   BankChip,
@@ -363,6 +364,7 @@ function noticeLook(kind: string): { tone: NoticeTone; icon: ReactNode } {
   if (kind === 'PRICE_ALERT') return { tone: 'warning', icon: <AlarmIcon size={22} /> };
   if (kind === 'DELIVERY_READY' || kind === 'DELIVERY_DONE') return { tone: 'success', icon: <CheckCircleIcon size={22} /> };
   if (kind === 'DELIVERY_RESCHEDULED') return { tone: 'neutral', icon: <ClockIcon size={22} /> };
+  if (kind === 'NEW_DEVICE_LOGIN') return { tone: 'warning', icon: <LockIcon size={22} /> };
   if (kind.endsWith('_REJECTED') || kind.endsWith('_EXPIRED') || kind.endsWith('_RETURNED') || kind.endsWith('_CANCELLED')) {
     return { tone: 'neutral', icon: <CloseIcon size={22} /> };
   }
@@ -372,6 +374,7 @@ function noticeLook(kind: string): { tone: NoticeTone; icon: ReactNode } {
 type NoticeTarget =
   | { kind: 'order' | 'deposit' | 'withdrawal' | 'delivery'; id: string }
   | { kind: 'verification' }
+  | { kind: 'security' }
   | { kind: 'price'; instrument: 'gold' | 'coin' };
 
 /** Where a notification leads: its order, deposit or withdrawal, or the verification levels. */
@@ -386,8 +389,21 @@ function noticeTarget(n: NotificationView): NoticeTarget | null {
   const delivery = id('deliveryId');
   if (delivery) return { kind: 'delivery', id: delivery };
   if (n.kind === 'KYC_DECIDED') return { kind: 'verification' };
+  if (n.kind === 'NEW_DEVICE_LOGIN') return { kind: 'security' };
   if (n.kind === 'PRICE_ALERT') return { kind: 'price', instrument: n.data.instrument === 'EMAMI_COIN' ? 'coin' : 'gold' };
   return null;
+}
+
+/** The notification's line; a new sign-in names the device ("Safari روی iPhone"). */
+function noticeTitle(n: NotificationView): string {
+  if (n.kind === 'NEW_DEVICE_LOGIN') {
+    const browser = typeof n.data.browser === 'string' ? n.data.browser : 'OTHER';
+    const system = typeof n.data.system === 'string' ? n.data.system : 'OTHER';
+    return fillMessage(t('notification.NEW_DEVICE_LOGIN'), {
+      device: fillMessage(t('security.deviceName'), { browser: tDynamic(`security.browser.${browser}`), system: tDynamic(`security.system.${system}`) }),
+    });
+  }
+  return tDynamic(`notification.${n.kind}`);
 }
 
 function NoticeItem({ n, onOpen }: { n: NotificationView; onOpen: (() => void) | null }) {
@@ -398,7 +414,7 @@ function NoticeItem({ n, onOpen }: { n: NotificationView; onOpen: (() => void) |
       <span className={`notice-item__tile notice-item__tile--${look.tone}`}>{look.icon}</span>
       <span className="notice-item__text">
         <span className="notice-item__title" {...(unread ? { 'data-unread': '' } : {})}>
-          {tDynamic(`notification.${n.kind}`)}
+          {noticeTitle(n)}
         </span>
         <span className="notice-item__time">{formatTehranJalali(new Date(n.createdAt), 'HH:mm')}</span>
       </span>
@@ -426,6 +442,7 @@ export function NotificationsPage() {
     else if (to.kind === 'withdrawal') void navigate({ to: '/withdrawals/$id', params: { id: to.id } });
     else if (to.kind === 'delivery') void navigate({ to: '/delivery/$id', params: { id: to.id } });
     else if (to.kind === 'price') void navigate({ to: '/prices/$instrument', params: { instrument: to.instrument } });
+    else if (to.kind === 'security') void navigate({ to: '/security' });
     else void navigate({ to: '/verification' });
   };
 

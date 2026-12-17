@@ -248,7 +248,7 @@ describe('admin staff screens', () => {
         watched: false,
         transactions: [],
         limitsUsedToday: { buyIrr: '3120650630', sellIrr: '0', withdrawalIrr: '0' },
-        security: { lastLoginAt: now, lastLoginDevice: 'android', activeSessions: 2 },
+        security: { lastLoginAt: now, lastLoginDevice: 'android', activeSessions: 2, passcodeEnabled: true },
         activity: [
           { kind: 'order', at: now, id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f7d21', humanCode: 'SG-0190A1B2C3D4', side: 'BUY', instrument: 'GOLD_750', quantity: '12500', state: 'AWAITING_DESK', autoApproved: false },
           { kind: 'login', at: now, id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f7d22', device: 'android' },

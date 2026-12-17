@@ -6,7 +6,7 @@ import { getRequestMeta, parseBody, requireIdempotencyKey, sendIdempotent } from
 import { IdempotencyService } from '../../idempotency/idempotency.service.js';
 import { CustomerAuthService } from '../application/customer-auth.service.js';
 import { CUSTOMER_SESSION_COOKIE, type AuthedRequest, type CustomerPrincipal } from '../domain/principal.js';
-import { CurrentCustomer, CustomerGuard, CustomerPublic } from './auth.guards.js';
+import { CurrentCustomer, CustomerGuard, CustomerPublic, OpenWhileLocked } from './auth.guards.js';
 
 @Controller('v1')
 @UseGuards(CustomerGuard)
@@ -50,6 +50,7 @@ export class CustomerAuthController {
   }
 
   @Post('auth/logout')
+  @OpenWhileLocked()
   async logout(
     @Req() req: AuthedRequest,
     @Res({ passthrough: true }) reply: FastifyReply,

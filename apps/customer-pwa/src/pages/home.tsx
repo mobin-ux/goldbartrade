@@ -1,5 +1,6 @@
 import {
   bankInstrumentListResponseSchema,
+  customerPreferencesResponseSchema,
   depositListResponseSchema,
   notificationListResponseSchema,
   profileResponseSchema,
@@ -114,7 +115,10 @@ function Holdings({
   prices: readonly PublishedPriceView[] | undefined;
   firstDepositPending: boolean;
 }) {
-  const [hidden, setHidden] = useState(false);
+  // Settings "پنهان کردن موجودی‌ها": hidden until tapped. A tap here wins over the setting.
+  const prefs = useApiQuery(['preferences'], '/v1/preferences', customerPreferencesResponseSchema);
+  const [tapped, setHidden] = useState<boolean | null>(null);
+  const hidden = tapped ?? prefs.data?.preferences.hideBalances ?? false;
   const gold = priceOf(prices, 'GOLD_750');
   const coin = priceOf(prices, 'EMAMI_COIN');
   const cashOnly = BigInt(wallet.goldMg.available) === 0n && BigInt(wallet.coins.available) === 0n;
@@ -139,7 +143,7 @@ function Holdings({
       approximate={!cashOnly}
       note={firstDepositPending ? t('home.firstDepositNote') : undefined}
       hidden={hidden}
-      onToggleHidden={() => setHidden((h) => !h)}
+      onToggleHidden={() => setHidden(!hidden)}
       toggleLabels={[t('home.hideBalances'), t('home.showBalances')]}
       hiddenLabel={t('home.hiddenAmount')}
       rows={[

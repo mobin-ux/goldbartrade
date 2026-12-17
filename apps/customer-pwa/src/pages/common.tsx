@@ -159,3 +159,74 @@ export function stateBadge(
     return { tone: 'neutral', label: t('tx.returned') };
   return { tone: 'warning', label: t('tx.waiting') };
 }
+
+/** The board's segmented choice: real radio inputs inside labels. */
+export function Segments<V extends string>({
+  name,
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  name: string;
+  label: string;
+  options: ReadonlyArray<{ value: V; label: string }>;
+  value: V;
+  onChange: (v: V) => void;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="board-seg">
+      {options.map((o) => (
+        <label key={o.value} className="board-seg__item">
+          <input
+            type="radio"
+            name={name}
+            className="sg-sr-only"
+            checked={o.value === value}
+            onChange={() => onChange(o.value)}
+          />
+          <span>{o.label}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The board's switch: a 44×26 track inside a 48×44 hit area, a real checkbox underneath. `locked`
+ * shows a setting that cannot change (it stays at `checked`, without the busy look of `disabled`),
+ * and `description` explains why to screen readers.
+ */
+export function BoardSwitch({
+  label,
+  checked,
+  disabled,
+  locked = false,
+  description,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  disabled: boolean;
+  locked?: boolean;
+  description?: string;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <label className={`board-switch${locked ? ' board-switch--locked' : ''}`} {...(description ? { title: description } : {})}>
+      <input
+        type="checkbox"
+        role="switch"
+        aria-label={label}
+        {...(description ? { 'aria-description': description } : {})}
+        className="sg-sr-only"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span className="board-switch__track" aria-hidden="true">
+        <span className="board-switch__knob" />
+      </span>
+    </label>
+  );
+}
