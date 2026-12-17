@@ -57,7 +57,7 @@ export class FinanceService {
     const db = this.db;
     const { starts, ends } = await this.bounds(from, to);
 
-    const [orders, hedges, commission, expenses, mid, acquired, goldStart, goldEnd, wac] = await Promise.all([
+    const [orders, hedges, commission, expenses, mid, acquired, goldStart, goldEnd, wac, deliveryFees] = await Promise.all([
       this.completedOrders(db, starts, ends),
       db
         .selectFrom('hedge_trades')
@@ -91,6 +91,7 @@ export class FinanceService {
       this.companyGold(db, starts),
       this.companyGold(db, ends),
       this.wac(db, starts, ends),
+      this.companyNet(db, 'delivery_fee_revenue', 'credit', starts, ends),
     ]);
 
     const byGroup = FINANCE_EXPENSE_GROUPS.map((group) => ({ group, amount: expenses.rows.find((r) => r.grp === group)?.amount ?? 0n }));
@@ -100,6 +101,7 @@ export class FinanceService {
       orders,
       hedges: hedges.map((h): HedgeTrade => ({ side: h.side, unit: h.unit, quantity: h.quantity, notionalIrr: h.notional_irr, feeIrr: h.fee_irr, referenceMidToman: h.reference_mid_toman })),
       commissionIrr: commission,
+      deliveryFeesIrr: deliveryFees,
       expensesIrr,
       goldMidToman: goldMid?.mid_toman ?? null,
     });
@@ -109,6 +111,7 @@ export class FinanceService {
       income: {
         spreadIrr: totals.spreadIrr.toString(),
         commissionIrr: commission.toString(),
+        deliveryFeesIrr: deliveryFees.toString(),
         counterpartyImprovementIrr: totals.counterpartyImprovementIrr.toString(),
         ordersCounted: orders.length,
         hedgesCounted: hedges.length,

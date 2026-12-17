@@ -30,6 +30,25 @@ const nullableIntString = (v: JsonValue | undefined): string | null =>
   typeof v === 'number' && Number.isSafeInteger(v) ? String(v) : null;
 const asObject = (v: JsonValue | undefined): Record<string, JsonValue> =>
   v !== null && v !== undefined && typeof v === 'object' && !Array.isArray(v) ? v : {};
+const wholeOrNull = (v: JsonValue | undefined): string | null =>
+  typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? String(v) : null;
+const textOrNull = (v: JsonValue | undefined): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
+
+/** `delivery.bar_sizes_mg` as whole mg strings (bad entries dropped). */
+function barSizes(raw: JsonValue | undefined): string[] {
+  return Array.isArray(raw) ? raw.flatMap((v) => (typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? [String(v)] : [])) : [];
+}
+
+/** JSON with object keys sorted, so two values compare equal whatever their key order. */
+function canonical(v: unknown): string {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v);
+  if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`;
+  const o = v as Record<string, unknown>;
+  return `{${Object.keys(o)
+    .sort()
+    .map((k) => `${JSON.stringify(k)}:${canonical(o[k])}`)
+    .join(',')}}`;
+}
 
 /** The stored JSON value of a field as the board sends it. */
 function toStored(field: AdminSettingField, value: AdminSettingValues[AdminSettingField]): JsonValue {
@@ -40,6 +59,17 @@ function toStored(field: AdminSettingField, value: AdminSettingValues[AdminSetti
     case 'singleApproverCapToman': {
       // the contract allows at most 15 digits, always a safe integer
       return Number(value);
+    }
+    case 'deliveryFees': {
+      const fees = value as AdminSettingValues['deliveryFees'];
+      return {
+        bars: Object.fromEntries(Object.entries(fees.bars).map(([size, fee]) => [size, fee === null ? null : Number(fee)])),
+        coin: fees.coin === null ? null : Number(fees.coin),
+      };
+    }
+    case 'deliveryGallery': {
+      const g = value as AdminSettingValues['deliveryGallery'];
+      return { name: g.name.trim(), address: textOrNull(g.address ?? undefined), hours: textOrNull(g.hours ?? undefined) };
     }
     default:
       return value as JsonValue;
@@ -61,7 +91,7 @@ export class AdminSettingsService {
 
   private async values(db: Db): Promise<AdminSettingValues> {
     const v = async (f: AdminSettingField) => (await this.settings.require(ADMIN_SETTING_FIELDS[f], db)).value;
-    const [rw, capMg, capCoins, tol, expiry, single, rule, sup] = await Promise.all([
+    const [rw, capMg, capCoins, tol, expiry, single, rule, sup, fees, gallery, lead, sizes] = await Promise.all([
       v('reviewWindowSeconds'),
       v('autoApprovalCapMg'),
       v('autoApprovalCapCoins'),
@@ -70,7 +100,14 @@ export class AdminSettingsService {
       v('singleApproverCapToman'),
       v('noTradeRule'),
       v('supervisoryEnabled'),
+      v('deliveryFees'),
+      v('deliveryGallery'),
+      v('deliveryLeadHours'),
+      this.deliverySizes(db),
     ]);
+    const feeObj = asObject(fees);
+    const barsObj = asObject(feeObj['bars']);
+    const galleryObj = asObject(gallery);
     return {
       reviewWindowSeconds: typeof rw === 'number' ? rw : 0,
       autoApprovalCapMg: intString(capMg),
@@ -81,11 +118,18 @@ export class AdminSettingsService {
       singleApproverCapToman: intString(single),
       noTradeRule: (NO_TRADE_RULES as readonly unknown[]).includes(rule) ? (rule as AdminSettingValues['noTradeRule']) : 'manual_review',
       supervisoryEnabled: sup === true,
+      deliveryFees: { bars: Object.fromEntries(sizes.map((size) => [size, wholeOrNull(barsObj[size])])), coin: wholeOrNull(feeObj['coin']) },
+      deliveryGallery: { name: textOrNull(galleryObj['name']) ?? '', address: textOrNull(galleryObj['address']), hours: textOrNull(galleryObj['hours']) },
+      deliveryLeadHours: typeof lead === 'number' && Number.isSafeInteger(lead) && lead >= 0 ? lead : 0,
     };
   }
 
+  private async deliverySizes(db: Db): Promise<string[]> {
+    return barSizes((await this.settings.require('delivery.bar_sizes_mg', db)).value);
+  }
+
   async view(db: Db = this.db): Promise<AdminSettingsView> {
-    const [values, holdHours, tiers, instruments, account, pending] = await Promise.all([
+    const [values, holdHours, tiers, instruments, account, pending, sizes] = await Promise.all([
       this.values(db),
       this.settings.getInt('payments.no_trade_hold_hours', db),
       this.settings.getJson('kyc.tier_limits', db),
@@ -98,6 +142,7 @@ export class AdminSettingsService {
         .limit(1)
         .executeTakeFirst(),
       this.pending(db),
+      this.deliverySizes(db),
     ]);
     const feePpm: Record<string, string> = {};
     for (const i of instruments) {
@@ -120,6 +165,7 @@ export class AdminSettingsService {
       minOrder: Object.fromEntries(instruments.map((i) => [i.code, i.min_order.toString()])),
       tiers: tierRows,
       receivingAccount: account ? { ibanLast4: account.iban.slice(-4), holderName: account.holder_name } : null,
+      deliverySizesMg: sizes,
       pending,
     };
   }
@@ -128,9 +174,18 @@ export class AdminSettingsService {
     // one settings save at a time, so two saves never both pass the pending check
     await sql`SELECT pg_advisory_xact_lock(hashtext('admin.settings'))`.execute(trx);
     const [current, pending] = await Promise.all([this.values(trx), this.pending(trx)]);
-    const changed = ADMIN_SETTING_FIELD_NAMES.filter((f) => body[f] !== undefined && body[f] !== current[f]);
+    const changed = ADMIN_SETTING_FIELD_NAMES.filter(
+      (f) => body[f] !== undefined && canonical(toStored(f, body[f] as AdminSettingValues[AdminSettingField])) !== canonical(toStored(f, current[f])),
+    );
     if (changed.length === 0) {
       return { status: 422, body: errorBody(ErrorCode.VALIDATION, 'No setting changed') };
+    }
+    if (body.deliveryFees !== undefined) {
+      // a fee for every size on offer and nothing else (P6-2)
+      const offered = Object.keys(current.deliveryFees.bars).sort();
+      if (canonical(Object.keys(body.deliveryFees.bars).sort()) !== canonical(offered)) {
+        return { status: 422, body: errorBody(ErrorCode.VALIDATION, 'Delivery fees must list exactly the bar sizes on offer') };
+      }
     }
     const waiting = changed.find((f) => pending.some((p) => p.field === f));
     if (waiting) {

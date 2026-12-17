@@ -27,7 +27,7 @@ const wacUnit = {
 };
 const finance = {
   period: { from: '2026-11-22', to: '2026-11-24', startsAt: '2026-11-21T20:30:00.000Z', endsAt: '2026-11-24T20:30:00.000Z' },
-  income: { spreadIrr: '19200000000', commissionIrr: '17040000000', counterpartyImprovementIrr: '520000000', ordersCounted: 40, hedgesCounted: 3, hedgesWithoutMid: 1 },
+  income: { spreadIrr: '19200000000', commissionIrr: '17040000000', counterpartyImprovementIrr: '520000000', deliveryFeesIrr: '0', ordersCounted: 40, hedgesCounted: 3, hedgesWithoutMid: 1 },
   counterpartyFeesIrr: '3700000',
   expenses: { totalIrr: '14500000000', byGroup: [] },
   netBeforeTaxIrr: '22260000000',

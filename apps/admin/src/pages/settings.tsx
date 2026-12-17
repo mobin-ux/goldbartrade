@@ -59,12 +59,38 @@ function millionsLabel(toman: string): string {
 // ---------------------------------------------------------------------------
 // Form model
 
-type TextField = 'rw' | 'aag' | 'aac' | 'tol' | 'two' | 'mres' | 'tgt' | 'bnd' | 'liq' | 'p2g';
+type TextField = 'rw' | 'aag' | 'aac' | 'tol' | 'two' | 'mres' | 'tgt' | 'bnd' | 'liq' | 'p2g' | 'lead';
 type FormState = Record<TextField, string> & {
   exp: AdminSettingsView['values']['expiryAction'];
   aml: AdminSettingsView['values']['noTradeRule'];
   sup: boolean;
+  /** Delivery fee per bar size (mg → Toman text) and per coin; empty = not set. */
+  dfee: Record<string, string>;
+  dcoin: string;
+  gname: string;
+  gaddr: string;
+  ghours: string;
 };
+
+/** A delivery fee input: empty is "not set" (null); otherwise whole Toman, or undefined when invalid. */
+function parseFee(raw: string): string | null | undefined {
+  if (raw.trim() === '') return null;
+  return decimalToUnits(raw, 0, 12) ?? undefined;
+}
+
+/** JSON with sorted keys, so objects compare by value. */
+function same(a: unknown, b: unknown): boolean {
+  const canon = (v: unknown): string =>
+    v === null || typeof v !== 'object'
+      ? JSON.stringify(v)
+      : Array.isArray(v)
+        ? `[${v.map(canon).join(',')}]`
+        : `{${Object.keys(v as Record<string, unknown>)
+            .sort()
+            .map((k) => `${JSON.stringify(k)}:${canon((v as Record<string, unknown>)[k])}`)
+            .join(',')}}`;
+  return canon(a) === canon(b);
+}
 
 /** Each text field: its parse (to the wire value) and how its stored value prints in the input. */
 const PARSE: Record<TextField, (raw: string) => string | null> = {
@@ -84,6 +110,10 @@ const PARSE: Record<TextField, (raw: string) => string | null> = {
     const v = decimalToUnits(raw, 4, 3);
     return v !== null && BigInt(v) <= 1_000_000n ? v : null;
   },
+  lead: (raw) => {
+    const v = decimalToUnits(raw, 0, 3);
+    return v !== null && Number(v) <= 336 ? v : null;
+  },
 };
 
 function initialState(view: AdminSettingsView, p: TreasuryPoliciesView): FormState {
@@ -99,10 +129,33 @@ function initialState(view: AdminSettingsView, p: TreasuryPoliciesView): FormSta
     bnd: unitsToInput(p.bandMg, 3),
     liq: unitsToInput(p.freeLiquidityToman, 6),
     p2g: unitsToInput(p.profitToGoldPpm, 4),
+    lead: unitsToInput(String(v.deliveryLeadHours), 0),
     exp: v.expiryAction,
     aml: v.noTradeRule,
     sup: v.supervisoryEnabled,
+    dfee: Object.fromEntries(
+      view.deliverySizesMg.map((size) => {
+        const fee = v.deliveryFees.bars[size];
+        return [size, fee ? unitsToInput(fee, 0) : ''];
+      }),
+    ),
+    dcoin: v.deliveryFees.coin ? unitsToInput(v.deliveryFees.coin, 0) : '',
+    gname: v.deliveryGallery.name,
+    gaddr: v.deliveryGallery.address ?? '',
+    ghours: v.deliveryGallery.hours ?? '',
   };
+}
+
+/** The fees as the API takes them, or null when any input is invalid. */
+function deliveryFees(view: AdminSettingsView, f: FormState): AdminSettingsView['values']['deliveryFees'] | null {
+  const bars: Record<string, string | null> = {};
+  for (const size of view.deliverySizesMg) {
+    const fee = parseFee(f.dfee[size] ?? '');
+    if (fee === undefined) return null;
+    bars[size] = fee;
+  }
+  const coin = parseFee(f.dcoin);
+  return coin === undefined ? null : { bars, coin };
 }
 
 type Parsed = Record<TextField, string | null>;
@@ -118,11 +171,14 @@ function settingsChange(view: AdminSettingsView, f: FormState, p: Parsed): Admin
     singleApproverCapToman: p.two,
     noTradeRule: f.aml,
     supervisoryEnabled: f.sup,
+    deliveryFees: deliveryFees(view, f),
+    deliveryGallery: f.gname.trim() === '' ? null : { name: f.gname.trim(), address: f.gaddr.trim() || null, hours: f.ghours.trim() || null },
+    deliveryLeadHours: p.lead === null ? null : Number(p.lead),
   } satisfies Record<AdminSettingField, unknown>;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(next)) {
     if (v === null) return null;
-    if (v !== view.values[k as AdminSettingField]) out[k] = v;
+    if (!same(v, view.values[k as AdminSettingField])) out[k] = v;
   }
   return out as AdminSettingsChange;
 }
@@ -141,6 +197,7 @@ function treasuryChange(pol: TreasuryPoliciesView, p: Parsed): Record<string, st
 const SECTIONS = [
   { id: 's-desk', label: 'admin.set.nav.desk', icon: I.DeskIcon },
   { id: 's-lim', label: 'admin.set.nav.limits', icon: I.PercentIcon },
+  { id: 's-dlv', label: 'admin.set.nav.delivery', icon: I.DeliveryIcon },
   { id: 's-pay', label: 'admin.set.nav.payments', icon: I.BankIcon },
   { id: 's-tre', label: 'admin.set.nav.treasury', icon: I.TreasuryIcon },
   { id: 's-int', label: 'admin.set.nav.connections', icon: I.PlugIcon },
@@ -346,6 +403,68 @@ function SettingsForm({
             </div>
           </AdmCard>
 
+          <AdmCard titleId="s-dlv" title={t('admin.set.nav.delivery')}>
+            <div className="adm-card__body adm-card__body--flush">
+              <Rule title="admin.set.dlv.sizes" hint="admin.set.dlv.sizes.hint">
+                <span className="adm-set__chips">
+                  {view.deliverySizesMg.map((size) => (
+                    <span key={size} className="adm-tag">
+                      {fillMessage(t('admin.set.dlv.size'), { g: gramsShort(size) })}
+                    </span>
+                  ))}
+                </span>
+              </Rule>
+              <Rule title="admin.set.dlv.fee" hint="admin.set.dlv.fee.hint" pending={pendingFields.has('deliveryFees')}>
+                <span className="adm-set__fees">
+                  {view.deliverySizesMg.map((size) => {
+                    const raw = form.dfee[size] ?? '';
+                    return (
+                      <span key={size} className="adm-set__fee">
+                        <span className="adm-set__sub">{fillMessage(t('admin.set.dlv.size'), { g: gramsShort(size) })}</span>
+                        <NumberInput
+                          id={`dfee-${size}`}
+                          width={150}
+                          unit={t('admin.set.toman')}
+                          label={fillMessage(t('admin.set.dlv.fee.bar'), { g: gramsShort(size) })}
+                          disabled={locked('deliveryFees')}
+                          value={raw}
+                          invalid={parseFee(raw) === undefined}
+                          onChange={(v) => setForm((st) => ({ ...st, dfee: { ...st.dfee, [size]: v } }))}
+                        />
+                      </span>
+                    );
+                  })}
+                  <span className="adm-set__fee">
+                    <span className="adm-set__sub">{t('admin.set.dlv.coin')}</span>
+                    <NumberInput
+                      id="dfee-coin"
+                      width={150}
+                      unit={t('admin.set.toman')}
+                      label={t('admin.set.dlv.fee.coin')}
+                      disabled={locked('deliveryFees')}
+                      value={form.dcoin}
+                      invalid={parseFee(form.dcoin) === undefined}
+                      onChange={(v) => setForm((st) => ({ ...st, dcoin: v }))}
+                    />
+                  </span>
+                  {view.values.deliveryFees.coin === null || Object.values(view.values.deliveryFees.bars).some((v) => v === null) ? (
+                    <span className="adm-set__sub">{t('admin.set.dlv.fee.unset')}</span>
+                  ) : null}
+                </span>
+              </Rule>
+              <Rule id="gname" title="admin.set.dlv.place" pending={pendingFields.has('deliveryGallery')}>
+                <span className="adm-set__fees">
+                  <TextInput id="gname" width={260} label={t('admin.set.dlv.place.name')} value={form.gname} invalid={form.gname.trim() === ''} disabled={locked('deliveryGallery')} onChange={(v) => setForm((st) => ({ ...st, gname: v }))} />
+                  <TextInput id="gaddr" width={260} label={t('admin.set.dlv.place.address')} value={form.gaddr} invalid={false} disabled={locked('deliveryGallery')} onChange={(v) => setForm((st) => ({ ...st, gaddr: v }))} />
+                  <TextInput id="ghours" width={260} label={t('admin.set.dlv.place.hours')} value={form.ghours} invalid={false} disabled={locked('deliveryGallery')} onChange={(v) => setForm((st) => ({ ...st, ghours: v }))} />
+                </span>
+              </Rule>
+              <Rule id="lead" title="admin.set.dlv.lead" hint="admin.set.dlv.lead.hint" pending={pendingFields.has('deliveryLeadHours')}>
+                <NumberInput id="lead" width={110} unit={t('admin.set.hours')} label={t('admin.set.dlv.lead')} disabled={locked('deliveryLeadHours')} {...text('lead')} />
+              </Rule>
+            </div>
+          </AdmCard>
+
           <AdmCard titleId="s-pay" title={t('admin.set.nav.payments')}>
             <div className="adm-card__body adm-card__body--flush">
               <Rule title="admin.set.account" hint="admin.set.account.hint">
@@ -498,6 +617,31 @@ export function NumberInput({
       />
       <span className="adm-inp__suffix">{unit}</span>
     </div>
+  );
+}
+
+/** A free-text setting (the gallery's name, address and hours), labelled by its placeholder. */
+function TextInput({
+  id,
+  width,
+  label,
+  value,
+  invalid,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  width: number;
+  label: string;
+  value: string;
+  invalid: boolean;
+  disabled: boolean;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <span className="adm-inp adm-set__text" style={{ inlineSize: width }} data-invalid={invalid ? 'true' : undefined}>
+      <input id={id} aria-label={label} placeholder={label} maxLength={300} aria-invalid={invalid || undefined} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
+    </span>
   );
 }
 

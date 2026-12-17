@@ -25,7 +25,7 @@ describe('admin shell', () => {
   });
 
   it('renders the board menu groups, badges, ticker, market pill, bell and account', async () => {
-    render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/delivery'] }))} />);
+    render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/support'] }))} />);
     const nav = await screen.findByRole('navigation');
     for (const label of ['داشبورد', 'معاملات', 'میز معاملات', 'قیمت‌گذاری', 'دارایی و پرداخت', 'مشتریان', 'مالی', 'سیستم', 'تأیید دوم', 'گزارش فعالیت']) {
       expect(nav.textContent).toContain(label);
@@ -39,12 +39,12 @@ describe('admin shell', () => {
     expect(screen.getByRole('link', { name: 'اعلان‌ها و موارد منتظر تأیید (۳)' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'تأیید دوم' }).textContent).toContain('۳');
     expect(screen.getByRole('link', { name: 'میز معاملات' }).querySelector('.adm-nav__count--danger')?.textContent).toBe('۳');
-    expect(screen.getByRole('link', { name: 'تحویل فیزیکی' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('link', { name: 'پشتیبانی' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByText('این بخش در مرحله‌های بعدی ساخته می‌شود.')).toBeTruthy();
   });
 
   it('sends a mobile number from the top search to customers', async () => {
-    const router = createAppRouter(createMemoryHistory({ initialEntries: ['/delivery'] }));
+    const router = createAppRouter(createMemoryHistory({ initialEntries: ['/support'] }));
     render(<App router={router} />);
     const input = await screen.findByRole('textbox', { name: 'جستجو در پنل' });
     fireEvent.change(input, { target: { value: '۰۹۱۲۳۴۵۶۷۸۹' } });

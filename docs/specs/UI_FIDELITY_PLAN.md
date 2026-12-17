@@ -40,7 +40,7 @@ states. `design/` stays read-only.
 | 4 ✅ | Deposit, DepositResult, DepositRejected, Withdraw, WithdrawStatus, BankAccounts, BankAdd, BankRemove | `/deposit*`, `/withdraw*`, `/bank-accounts*` | Shared form, status and bank pieces in `@sharghi/ui`. Probe diffs empty apart from UI-4, UI-5, UI-7 and UI-14…UI-19. |
 | 5 ✅ | Login, Otp, Kyc, Verification, Profile, PersonalInfo, Notifications, Logout, HomeNew, QuickActions | auth, profile, `/notifications`, first-run home | HomeNew is the home state with nothing held yet. |
 | 6a ✅ | PriceDetail, PriceCoin, PriceAlert | `/prices/$instrument`, `/price-alerts` | Price history and alerts API (P6-5…P6-10). |
-| 6b (Phase 6) | Delivery, DeliveryDone | new routes | Delivery booking and fee (P6-2). |
+| 6b ✅ | Delivery, DeliveryDone | `/delivery`, `/delivery/$id` | Delivery booking and fee (P6-2, P6-11…P6-19). |
 | 6c (Phase 6) | Security, Passcode, Settings | new routes | Optional passcode (P6-4). |
 | 6d (Phase 6) | Support | new route | Support tickets; in-app only (P6-3). |
 | A ✅ | (admin shell), AdminPricing, AdminApprovals | admin `/pricing`, `/approvals` + shell | Shell on every admin page. Manual price, per-instrument spreads, rules, history. Probe diffs empty apart from UI-20…UI-26. |
@@ -48,7 +48,7 @@ states. `design/` stays read-only.
 | C ✅ | AdminDeposits, AdminWithdrawals, AdminCustomers, AdminCustomer, AdminKyc | admin money and customer pages | Receipt review, payouts, customer file with notes, KYC queue. Probe diffs empty apart from UI-41…UI-53. |
 | D ✅ | AdminTreasury, AdminHedge, AdminCounterparties, AdminReconcile, AdminFinance, AdminReports | admin back-office pages | Vault, hedging, partners, day close, finance and reports. Probe diffs empty apart from UI-54…UI-73. |
 | E ✅ | AdminLogin, AdminSettings, AdminStaff, AdminAudit | sign-in and system pages | Settings, staff and audit need their own APIs. |
-| F (Phase 6) | AdminDelivery, AdminSupport, AdminBroadcast | new admin routes | Built with the Phase 6 backend. |
+| F (Phase 6) | AdminDelivery ✅, AdminSupport, AdminBroadcast | `/delivery` built in 6b; the rest new admin routes | Built with the Phase 6 backend. |
 
 Each slice: typecheck, lint, tests, an empty probe diff per board, then a PR.
 
@@ -157,6 +157,27 @@ Each slice: typecheck, lint, tests, an empty probe diff per board, then a PR.
 - Checking: the fixture API serves price history and alerts. At 390×844 the three pages match their
   boards box for box, apart from the figures that come from the terms (P6-9) and the choices in
   P6-10.
+
+## Slice 6b built
+
+- Delivery at `/delivery` (from the assets page and the trade sheet): gold bar or coins, bar size
+  (sizes over the balance struck out), a count when more than one fits (P6-15), what is taken and
+  what is left, the fee, the gallery, and day and time chips (full slots struck out). The booking
+  (`POST /v1/deliveries`) moves the metal to `reserved_delivery` and the fee to delivery fee revenue
+  in one journal; it is refused while any fee is unset (P6-2), and the board then says delivery is
+  coming. DeliveryDone at `/delivery/$id`: status, slot, place, fee, `SG-D-…` code, the reservation
+  note, "افزودن به تقویم" (.ics) and cancel (P6-14). Delivery notifications open it. The price
+  pages' FAQ asks about delivery again.
+- AdminDelivery at `/delivery`: KPIs, status filters, table and a detail card. Staff set bars or
+  coin batches aside (coins split and re-sealed in an OUTBOUND session, P6-12), which sends the
+  six-digit code by SMS; resend the code; move the slot; cancel with a reason; and hand over with
+  the ID check, the code, the receipt scan and an OUTBOUND session, which posts the vault journal
+  and marks the pieces delivered. The menu badge and dashboard queue count new requests. Finance
+  shows delivery fee income.
+- AdminSettings gains the board's physical delivery section: sizes, a fee per size and per coin
+  (second approval), the gallery and the lead time (P6-17).
+- Checking: the fixture API serves deliveries for both apps. At 390×844 Delivery and DeliveryDone
+  match their boards apart from P6-15 and P6-19; AdminDelivery matches apart from P6-18.
 
 ## Admin slice A built
 

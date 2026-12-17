@@ -22,6 +22,7 @@ import { PasswordChangePage } from './pages/password.js';
 import { SettingsPage } from './pages/settings.js';
 import { StaffPage } from './pages/staff.js';
 import { SoonPage } from './pages/common.js';
+import { DeliveryPage } from './pages/delivery.js';
 import { PricingPage } from './pages/pricing.js';
 import { FinancePage } from './pages/finance.js';
 import { ReconcilePage } from './pages/reconcile.js';
@@ -62,7 +63,7 @@ const routeTree = rootRoute.addChildren([
   page('/approvals', ApprovalsPage),
   page('/audit', AuditPage),
   // boards of later admin slices: the menu links them, the page says they are coming
-  page('/delivery', () => <SoonPage titleKey="admin.nav.delivery" />),
+  page('/delivery', DeliveryPage),
   page('/support', () => <SoonPage titleKey="admin.nav.support" />),
   page('/broadcast', () => <SoonPage titleKey="admin.nav.broadcast" />),
   page('/settings', SettingsPage),

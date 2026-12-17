@@ -3,6 +3,7 @@ import { DatabaseModule } from './db/database.module.js';
 import { CounterpartiesModule } from './modules/company/counterparties/counterparties.module.js';
 import { HedgingModule } from './modules/company/hedging/hedging.module.js';
 import { InventoryModule } from './modules/company/inventory/inventory.module.js';
+import { DeliveryModule } from './modules/company/delivery/delivery.module.js';
 import { CompanyRiskModule } from './modules/company/risk/company-risk.module.js';
 import { DashboardModule } from './modules/control/dashboard/dashboard.module.js';
 import { AccountingReportingModule } from './modules/control/accounting-reporting/accounting-reporting.module.js';
@@ -50,6 +51,7 @@ import { StaffApiModule } from './modules/platform/staff-api/staff-api.module.js
     DeskModule,
     RealtimeModule,
     InventoryModule,
+    DeliveryModule,
     CounterpartiesModule,
     HedgingModule,
     CompanyRiskModule,

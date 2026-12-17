@@ -359,7 +359,101 @@ function wallet() {
     w.wallet[key].available = (BigInt(w.wallet[key].available) + sign * BigInt(o.quantity)).toString();
     w.wallet.irr.available = (BigInt(w.wallet.irr.available) - sign * BigInt(o.totalIrr)).toString();
   }
+  for (const d of customerDeliveries) {
+    if (d.status !== 'REQUESTED' && d.status !== 'READY') continue;
+    const key = d.instrument === 'GOLD_750' ? 'goldMg' : 'coins';
+    w.wallet[key].available = (BigInt(w.wallet[key].available) - BigInt(d.quantity)).toString();
+    w.wallet[key].reserved = (BigInt(w.wallet[key].reserved) + BigInt(d.quantity)).toString();
+    w.wallet.irr.available = (BigInt(w.wallet.irr.available) - BigInt(d.feeToman) * 10n).toString();
+  }
   return w;
+}
+
+/* ───────── Delivery.dc.html / DeliveryDone.dc.html (Phase 6b) ───────── */
+const DELIVERY_FEES = { 1000: '450000', 2500: '650000', 5000: '900000', 10000: '1400000', 20000: '2200000' };
+const DELIVERY_COIN_FEE = '300000';
+const DELIVERY_GALLERY = { name: 'گالری شرقی گلد، اصفهان', address: 'اصفهان، خیابان چهارباغ عباسی، پاساژ شرقی، طبقه همکف', hours: 'شنبه تا پنجشنبه ۱۰ تا ۱۸' };
+let deliveriesOpen = true;
+let deliverySeq = 4471;
+/** Booked fixture deliveries (newest first); the board's three slots, the middle one full. */
+let customerDeliveries = [];
+function tehranDay(offset) {
+  const d = new Date(Date.now() + 3.5 * 3600_000 + offset * 86400_000);
+  return d.toISOString().slice(0, 10);
+}
+function slotIso(date, hm) {
+  const [h, m] = hm.split(':').map(Number);
+  const [y, mo, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, mo - 1, d, h, m) - 3.5 * 3600_000).toISOString();
+}
+function deliveryDays() {
+  const days = [];
+  for (let i = 1; days.length < 3 && i < 10; i++) {
+    const date = tehranDay(i);
+    if (new Date(`${date}T12:00:00Z`).getUTCDay() === 5) continue; // Friday: gallery closed
+    days.push({
+      date,
+      slots: [['10:00', '12:00'], ['12:00', '14:00'], ['16:00', '18:00']].map(([a, b], k) => ({
+        start: slotIso(date, a),
+        end: slotIso(date, b),
+        full: k === 1,
+      })),
+    });
+  }
+  return days;
+}
+function deliveryOptions() {
+  const w = wallet().wallet;
+  return {
+    options: {
+      open: deliveriesOpen,
+      gold: {
+        availableMg: w.goldMg.available,
+        sizes: Object.keys(DELIVERY_FEES).map((s) => ({ sizeMg: s, feeToman: deliveriesOpen ? DELIVERY_FEES[s] : null })),
+      },
+      coin: { available: w.coins.available, feeToman: deliveriesOpen ? DELIVERY_COIN_FEE : null },
+      cashAvailableToman: (BigInt(w.irr.available) / 10n).toString(),
+      maxItems: 100,
+      gallery: DELIVERY_GALLERY,
+      days: deliveryDays(),
+    },
+  };
+}
+function bookDelivery(b) {
+  if (!deliveriesOpen) return [409, { code: 'DELIVERY_UNAVAILABLE', message: 'fees unset' }];
+  const opts = deliveryOptions().options;
+  const slot = opts.days.flatMap((d) => d.slots).find((x) => x.start === b?.slotStart);
+  if (!slot) return [422, { code: 'DELIVERY_SLOT_INVALID', message: 'slot not offered' }];
+  if (slot.full) return [409, { code: 'DELIVERY_SLOT_FULL', message: 'slot full' }];
+  const count = Number(b.count);
+  const gold = b.instrument === 'GOLD_750';
+  const quantity = gold ? BigInt(b.barSizeMg ?? '0') * BigInt(count) : BigInt(count);
+  const fee = BigInt(gold ? (DELIVERY_FEES[b.barSizeMg] ?? '0') : DELIVERY_COIN_FEE) * BigInt(count);
+  const have = BigInt(gold ? opts.gold.availableMg : opts.coin.available);
+  if (quantity <= 0n || quantity > have || fee > BigInt(opts.cashAvailableToman)) {
+    return [422, { code: 'INSUFFICIENT_FUNDS', message: 'not enough' }];
+  }
+  const n = deliverySeq++;
+  const delivery = {
+    id: `0190d1e2-f3a4-7b00-8000-${String(n).padStart(12, '0')}`,
+    number: n,
+    code: `SG-D-${n}`,
+    instrument: b.instrument,
+    barSizeMg: gold ? b.barSizeMg : null,
+    count,
+    quantity: quantity.toString(),
+    feeToman: fee.toString(),
+    status: 'REQUESTED',
+    slotStart: slot.start,
+    slotEnd: slot.end,
+    createdAt: new Date().toISOString(),
+    readyAt: null,
+    deliveredAt: null,
+    cancelledAt: null,
+    cancelledBy: null,
+  };
+  customerDeliveries = [delivery, ...customerDeliveries];
+  return [201, { delivery, gallery: DELIVERY_GALLERY }];
 }
 
 function readJson(req) {
@@ -487,7 +581,7 @@ const staffApprovals = [
 const staffShell = {
   shell: {
     staff: { id: staffMe, displayName: staffNames.elham, roleNameFa: 'مدیر کل' },
-    counts: { desk: 3, deposits: 7, withdrawals: 4, kyc: 5, approvals: 3 },
+    counts: { desk: 3, deposits: 7, withdrawals: 4, kyc: 5, approvals: 3, delivery: 2 },
     market: { open: true, closesAt: '2026-11-15T18:30:00.000Z', nextOpenAt: null },
     prices: [
       { instrument: 'GOLD_750', customerBuyToman: '24841000', customerSellToman: '24593000', stale: false },
@@ -528,6 +622,7 @@ const staffDashboard = {
       deskOpen: 4, manualReview: 0, nearestDeadline: staffAt('20:00'),
       depositsPending: 7, depositsPendingIrr: '12840000000', withdrawalsPending: 4, withdrawalsPendingIrr: '3150000000',
       kycPending: 5, kycOldestAt: staffAt('16:59'), approvalsPending: 3, approvalsOldestAt: staffAt('19:14'),
+      deliveriesNew: 2,
     },
     market: staffMarket.market.status,
     kills: [],
@@ -1552,6 +1647,7 @@ const staffFinance = {
       spreadIrr: '19200000000',
       commissionIrr: '17040000000',
       counterpartyImprovementIrr: '520000000',
+      deliveryFeesIrr: '162000000',
       ordersCounted: 412,
       hedgesCounted: 31,
       hedgesWithoutMid: 0,
@@ -1690,6 +1786,9 @@ const staffSettings = {
       singleApproverCapToman: '300000000',
       noTradeRule: 'manual_review',
       supervisoryEnabled: false,
+      deliveryFees: { bars: { '1000': null, '2500': null, '5000': null, '10000': null, '20000': null }, coin: null },
+      deliveryGallery: { name: 'گالری شرقی گلد، اصفهان', address: null, hours: null },
+      deliveryLeadHours: 24,
     },
     noTradeHoldHours: 24,
     feePpm: { GOLD_750: '5000', EMAMI_COIN: '5000' },
@@ -1700,6 +1799,7 @@ const staffSettings = {
       L3: { maxOrderMg: '200000', dailyBuyToman: '10000000000', dailyWithdrawalToman: '2000000000' },
     },
     receivingAccount: { ibanLast4: '7720', holderName: '[نام صاحب حساب شرکت]' },
+    deliverySizesMg: ['1000', '2500', '5000', '10000', '20000'],
     pending: [],
   },
 };
@@ -1763,8 +1863,96 @@ const staffCounterpartyDetail = (cpKey) => {
   };
 };
 
+/* AdminDelivery.dc.html: the board's five requests (7712 ready, 7714 and 7715 new, two delivered). */
+const STAFF_DELIVERY_SESSION = id(88);
+const dlvCustomer = (n, name, mobile) => ({ id: id(700 + n), name, mobileMasked: mobile });
+function staffDeliveryRow(n, cust, instrument, barSizeMg, count, status, slot, extra = {}) {
+  const quantity = instrument === 'GOLD_750' ? String(Number(barSizeMg) * count) : String(count);
+  return {
+    id: `0190d1e2-f3a4-7b00-8000-${String(n).padStart(12, '0')}`,
+    number: n,
+    code: `SG-D-${n}`,
+    instrument,
+    barSizeMg,
+    count,
+    quantity,
+    feeToman: instrument === 'GOLD_750' ? String(Number(DELIVERY_FEES[barSizeMg]) * count) : String(Number(DELIVERY_COIN_FEE) * count),
+    status,
+    slotStart: slot,
+    slotEnd: new Date(Date.parse(slot) + 2 * 3600_000).toISOString(),
+    createdAt: staffAt('09:10'),
+    readyAt: status === 'READY' || status === 'DELIVERED' ? staffAt('12:40') : null,
+    deliveredAt: status === 'DELIVERED' ? slot : null,
+    cancelledAt: null,
+    cancelledBy: null,
+    customer: cust,
+    stockShort: false,
+    ...extra,
+  };
+}
+const staffDeliveries = [
+  staffDeliveryRow(7712, dlvCustomer(1, 'سارا محمدی', '+98912***4510'), 'GOLD_750', '2500', 2, 'READY', '2026-11-17T07:30:00.000Z'),
+  staffDeliveryRow(7714, dlvCustomer(2, 'محمد کاظمی', '+98912***6632'), 'GOLD_750', '5000', 1, 'REQUESTED', '2026-11-18T06:30:00.000Z'),
+  staffDeliveryRow(7715, dlvCustomer(3, 'نرگس جعفری', '+98910***3096'), 'GOLD_750', '10000', 1, 'REQUESTED', '2026-11-18T12:30:00.000Z', { stockShort: true }),
+  staffDeliveryRow(7716, dlvCustomer(4, 'رضا صالحی', '+98913***2207'), 'EMAMI_COIN', null, 3, 'REQUESTED', '2026-11-19T06:30:00.000Z'),
+  staffDeliveryRow(7708, dlvCustomer(5, 'حسین احمدی', '+98919***1875'), 'GOLD_750', '1000', 3, 'DELIVERED', '2026-11-14T13:00:00.000Z'),
+  staffDeliveryRow(7701, dlvCustomer(6, 'فاطمه نوری', '+98935***9041'), 'EMAMI_COIN', null, 2, 'DELIVERED', '2026-11-10T08:30:00.000Z'),
+];
+const dlvPiece = (n, kind, extra) => ({ id: id(800 + n), status: 'FREE', eq750Mg: null, coinCount: null, sealNumber: null, location: 'گاوصندوق ۱، قفسه ۲', kind, ...extra });
+function staffDeliveryList(q) {
+  const status = q.get('status') ?? 'ALL';
+  const rows = status === 'ALL' ? staffDeliveries : staffDeliveries.filter((r) => r.status === status);
+  const count = (s) => staffDeliveries.filter((r) => r.status === s).length;
+  return {
+    deliveries: rows,
+    total: rows.length,
+    offset: 0,
+    limit: 100,
+    counts: { ALL: staffDeliveries.length, REQUESTED: count('REQUESTED'), READY: count('READY'), DELIVERED: count('DELIVERED'), CANCELLED: count('CANCELLED') },
+    kpis: { requested: count('REQUESTED'), requestedShort: 1, ready: count('READY'), nextReadySlot: '2026-11-17T07:30:00.000Z', monthCount: 18, monthGoldMg: '61500', monthCoins: '7' },
+  };
+}
+function staffDeliveryDetail(rowId) {
+  const r = staffDeliveries.find((x) => x.id === rowId);
+  if (!r) return undefined;
+  const pieces =
+    r.status === 'READY'
+      ? [dlvPiece(30, 'DELIVERY_BAR', { code: 'B-0030', status: 'RESERVED_DELIVERY', eq750Mg: '2500' }), dlvPiece(31, 'DELIVERY_BAR', { code: 'B-0031', status: 'RESERVED_DELIVERY', eq750Mg: '2500' })]
+      : [];
+  const candidates =
+    r.status !== 'REQUESTED'
+      ? []
+      : r.instrument === 'EMAMI_COIN'
+        ? [dlvPiece(41, 'COIN_BATCH', { code: 'C-0041', coinCount: '2', sealNumber: 'S-5120' }), dlvPiece(42, 'COIN_BATCH', { code: 'C-0042', coinCount: '10', sealNumber: 'S-5121' })]
+        : r.stockShort
+          ? []
+          : [dlvPiece(33, 'DELIVERY_BAR', { code: 'B-0033', eq750Mg: r.barSizeMg }), dlvPiece(34, 'DELIVERY_BAR', { code: 'B-0034', eq750Mg: r.barSizeMg })];
+  const open = r.status === 'REQUESTED' || r.status === 'READY';
+  return {
+    delivery: {
+      ...r,
+      customerAvailable: r.instrument === 'GOLD_750' ? '1200' : '1',
+      pieces,
+      codeSentAt: r.status === 'READY' ? staffAt('12:40') : null,
+      codeAttempts: 0,
+      codeMaxAttempts: 5,
+      preparedByName: r.status === 'READY' || r.status === 'DELIVERED' ? staffNames.elham : null,
+      deliveredByName: r.status === 'DELIVERED' ? staffNames.elham : null,
+      cancelReason: null,
+      hasReceipt: r.status === 'DELIVERED',
+    },
+    candidates,
+    gallery: DELIVERY_GALLERY,
+    days: open ? deliveryDays() : [],
+    safeSessions: open ? [{ id: STAFF_DELIVERY_SESSION, note: 'خروج تحویل‌های امروز', openerName: staffNames.elham, confirmerName: staffNames.nima, openedAt: staffAt('10:02') }] : [],
+  };
+}
+
 function staffGet(path, q) {
   if (path === '/v1/staff/dashboard/shell') return staffShell;
+  if (path === '/v1/staff/deliveries') return staffDeliveryList(q);
+  const staffDelivery = /^\/v1\/staff\/deliveries\/([^/]+)$/.exec(path);
+  if (staffDelivery) return staffDeliveryDetail(staffDelivery[1]);
   if (path === '/v1/staff/dashboard') return staffDashboard;
   if (path === '/v1/staff/desk') return staffDesk;
   if (path === '/v1/staff/audit') return staffAudit;
@@ -1894,6 +2082,7 @@ createServer((req, res) => {
     else if (m === 'pending' || m === 'failed' || m === 'completed') mode.order = m;
     else if (m === 'fresh' || m === 'expired') mode.quote = m;
     else if (m === 'reset') lastOrder = null;
+    else if (m === 'nodelivery' || m === 'delivery') deliveriesOpen = m === 'delivery';
     repriced = false;
     withdrawalCancelled = false;
     return send(200, { mode });
@@ -1996,6 +2185,19 @@ createServer((req, res) => {
       send(200, { alert: found });
     });
   }
+  if (req.method === 'POST' && path === '/v1/deliveries') {
+    return void readJson(req).then((b) => send(...bookDelivery(b)));
+  }
+  const deliveryCancel = /^\/v1\/deliveries\/([^/]+)\/cancel$/.exec(path);
+  if (req.method === 'POST' && deliveryCancel) {
+    return void readJson(req).then(() => {
+      const found = customerDeliveries.find((d) => d.id === deliveryCancel[1]);
+      if (!found) return send(404, { code: 'NOT_FOUND', message: 'no delivery' });
+      if (found.status !== 'REQUESTED' && found.status !== 'READY') return send(409, { code: 'ILLEGAL_STATE', message: found.status });
+      Object.assign(found, { status: 'CANCELLED', cancelledAt: new Date().toISOString(), cancelledBy: 'customer' });
+      send(200, { delivery: found });
+    });
+  }
   if (req.method === 'POST' && path === '/v1/orders') {
     return void readJson(req).then(() => send(201, placeOrder()));
   }
@@ -2007,6 +2209,13 @@ createServer((req, res) => {
     if (path === '/v1/quotes/terms') return send(200, terms(q.get('instrument'), q.get('side')));
     if (path === '/v1/market/status') return send(200, market());
     if (path === '/v1/price-alerts') return send(200, { alerts: priceAlerts, maxActive: 10 });
+    if (path === '/v1/deliveries/options') return send(200, deliveryOptions());
+    if (path === '/v1/deliveries') return send(200, { deliveries: customerDeliveries });
+    const oneDelivery = /^\/v1\/deliveries\/([^/]+)$/.exec(path);
+    if (oneDelivery) {
+      const found = customerDeliveries.find((d) => d.id === oneDelivery[1]);
+      return found ? send(200, { delivery: found, gallery: DELIVERY_GALLERY }) : send(404, { code: 'NOT_FOUND', message: 'no delivery' });
+    }
     const hist = /^\/v1\/prices\/(GOLD_750|EMAMI_COIN)\/history$/.exec(path);
     if (hist) return send(200, priceHistory(hist[1], q.get('range') ?? 'day'));
     if (path === '/v1/wallet') return send(200, wallet());

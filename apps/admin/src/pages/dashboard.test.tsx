@@ -25,6 +25,7 @@ function dashboard(overrides: Partial<StaffDashboard> = {}): StaffDashboard {
       kycOldestAt: before(3 * 3600 + 120),
       approvalsPending: 3,
       approvalsOldestAt: before(45 * 60),
+      deliveriesNew: 2,
     },
     market: { open: true, closedReason: null, closesAt: null, nextOpenAt: null, messageFa: null, extraSpreadPpm: null, orderCapMg: null, disabledSides: [], now: NOW },
     kills: [],
@@ -131,12 +132,12 @@ describe('AdminDashboard', () => {
     stubApi(dashboard());
     renderDashboard();
     // queues: 4 + 7 + 4 + 5 + 3; delivery and support wait for Phase 6
-    expect(await screen.findByText('۲۳ مورد باز در کل صف‌ها')).toBeTruthy();
+    expect(await screen.findByText('۲۵ مورد باز در کل صف‌ها')).toBeTruthy();
     expect(screen.getByText('۱٬۲۸۴٬۰۰۰٬۰۰۰ تومان در انتظار')).toBeTruthy();
     expect(screen.getByText('قدیمی‌ترین ۳ ساعت پیش')).toBeTruthy();
     expect(screen.getByText('قدیمی‌ترین ۴۵ دقیقه پیش')).toBeTruthy();
     expect(within(screen.getByRole('main')).getByText('تحویل فیزیکی')).toBeTruthy();
-    expect(screen.getAllByText('از فاز ۶')).toHaveLength(2);
+    expect(screen.getAllByText('از فاز ۶')).toHaveLength(1);
 
     // positions
     expect(screen.getByText('۱۱۴٫۹۰٪')).toBeTruthy();

@@ -378,12 +378,14 @@ export function PriceDetailPage() {
     ? [
         { q: t('prices.faq.karatQ'), a: t('prices.faq.karatA') },
         { q: t('prices.faq.minQ'), a: fillMessage(t('prices.faq.minA'), { min: tm ? formatToman(BigInt(tm.minNotionalToman)) : '…' }) },
+        { q: t('prices.faq.deliveryGoldQ'), a: t('prices.faq.deliveryA') },
         { q: t('prices.faq.sellQ'), a: t('prices.faq.sellA') },
         { q: t('prices.faq.waitQ'), a: fillMessage(t('prices.faq.waitA'), { minutes }) },
       ]
     : [
         { q: t('prices.faq.coinQ'), a: t('prices.faq.coinA') },
         { q: t('prices.faq.sealQ'), a: t('prices.faq.sealA') },
+        { q: t('prices.faq.deliveryCoinQ'), a: t('prices.faq.deliveryA') },
         { q: t('prices.faq.sellQ'), a: t('prices.faq.sellA') },
         { q: t('prices.faq.waitQ'), a: fillMessage(t('prices.faq.waitA'), { minutes }) },
       ];

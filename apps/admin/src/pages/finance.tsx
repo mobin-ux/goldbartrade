@@ -238,6 +238,7 @@ function Kpis({ f, period }: { f: FinanceView; period: Period }) {
   const income =
     BigInt(f.income.spreadIrr) +
     BigInt(f.income.commissionIrr) +
+    BigInt(f.income.deliveryFeesIrr) +
     BigInt(f.income.counterpartyImprovementIrr);
   const kpi = (irr: string) => millions(irr);
   const grams = (mg: string): string => `${sign(BigInt(mg))}${formatGramsGrouped(abs(BigInt(mg)))}`;
@@ -319,6 +320,7 @@ function Sources({ f }: { f: FinanceView }) {
   const income =
     BigInt(f.income.spreadIrr) +
     BigInt(f.income.commissionIrr) +
+    BigInt(f.income.deliveryFeesIrr) +
     BigInt(f.income.counterpartyImprovementIrr);
   const row = (irr: string) => {
     const ppm = sharePpm(irr, income);
@@ -337,11 +339,7 @@ function Sources({ f }: { f: FinanceView }) {
           label={t('admin.finance.source.improvement')}
           {...row(f.income.counterpartyImprovementIrr)}
         />
-        <SourceRow
-          label={t('admin.finance.source.delivery')}
-          value={t('admin.finance.source.deliveryAwaiting')}
-          ppm={null}
-        />
+        <SourceRow label={t('admin.finance.source.delivery')} {...row(f.income.deliveryFeesIrr)} />
         {f.counterpartyFeesIrr !== '0' ? (
           <dl className="adm-glance">
             <Glance label={t('admin.finance.source.counterpartyFees')}>

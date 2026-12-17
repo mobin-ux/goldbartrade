@@ -35,6 +35,7 @@ import {
   Button,
   ClockIcon,
   CoinIcon,
+  DeliveryIcon,
   CountdownCard,
   DepositIcon,
   FactCard,
@@ -186,6 +187,14 @@ export function TradeSheetPage() {
             note={t('trade.sheet.sellNote')}
             chevron
             onPress={() => go('/sell/$instrument', 'gold')}
+          />
+          <ItemRow
+            icon={<DeliveryIcon size={22} />}
+            iconTone="neutral"
+            title={t('trade.sheet.delivery')}
+            note={t('trade.sheet.deliveryNote')}
+            chevron
+            onPress={() => void navigate({ to: '/delivery' })}
           />
         </ItemList>
       </ActionSheet>

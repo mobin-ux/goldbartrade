@@ -1,4 +1,4 @@
-import type { ColumnType, Generated } from 'kysely';
+import type { ColumnType, Generated, GeneratedAlways } from 'kysely';
 
 /** jsonb read as parsed JSON; always write `JSON.stringify(value)` (arrays would otherwise become PG arrays). */
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
@@ -504,6 +504,44 @@ export interface PriceAlertsTable {
 }
 
 // ---------------------------------------------------------------------------
+// Phase 6 slice b — physical delivery (031_deliveries.sql)
+// ---------------------------------------------------------------------------
+export type DeliveryStatusDb = 'REQUESTED' | 'READY' | 'DELIVERED' | 'CANCELLED';
+
+export interface DeliveriesTable {
+  id: Generated<string>;
+  number: GeneratedAlways<bigint>;
+  customer_id: string;
+  instrument_code: 'GOLD_750' | 'EMAMI_COIN';
+  bar_size_mg: bigint | null;
+  item_count: number;
+  quantity: bigint;
+  fee_irr: bigint;
+  status: Generated<DeliveryStatusDb>;
+  slot_start: Date;
+  slot_end: Date;
+  book_journal_id: string;
+  cancel_journal_id: string | null;
+  deliver_journal_id: string | null;
+  code_hash: string | null;
+  code_sent_at: NullableTimestamp;
+  code_attempts: Generated<number>;
+  prepared_by: string | null;
+  prepared_at: NullableTimestamp;
+  safe_session_id: string | null;
+  receipt_object_key: string | null;
+  delivered_by: string | null;
+  delivered_at: NullableTimestamp;
+  cancelled_by_type: 'customer' | 'staff' | null;
+  cancelled_by: string | null;
+  cancelled_at: NullableTimestamp;
+  cancel_reason: string | null;
+  version: Generated<number>;
+  created_at: Generated<Date>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+// ---------------------------------------------------------------------------
 // Phase 3 — trading (005_trading.sql)
 // ---------------------------------------------------------------------------
 export type InstrumentCode = InstrumentsTable['code'];
@@ -679,6 +717,8 @@ export interface InventoryPiecesTable {
   source_hedge_leg_id: string | null;
   intake_journal_id: string | null;
   created_by: string | null;
+  /** 031: the coin batch this one was split from (P6-12). */
+  split_from_id: Generated<string | null>;
   version: Generated<number>;
   created_at: Generated<Date>;
   updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
@@ -1193,6 +1233,7 @@ export interface Database {
   customer_trade_watch: CustomerTradeWatchTable;
   customer_notes: CustomerNotesTable;
   price_alerts: PriceAlertsTable;
+  deliveries: DeliveriesTable;
   safe_access_log: SafeAccessLogTable;
   inventory_code_counters: InventoryCodeCountersTable;
   inventory_pieces: InventoryPiecesTable;
