@@ -56,7 +56,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { id: 'customers', to: '/customers', label: 'admin.nav.customers', icon: <I.CustomersIcon /> },
       { id: 'kyc', to: '/kyc', label: 'admin.nav.kyc', icon: <I.KycIcon />, count: 'kyc' },
-      { id: 'support', to: '/support', label: 'admin.nav.support', icon: <I.SupportIcon /> },
+      { id: 'support', to: '/support', label: 'admin.nav.support', icon: <I.SupportIcon />, count: 'support' },
     ],
   },
   {

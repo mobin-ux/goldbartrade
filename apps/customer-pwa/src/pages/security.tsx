@@ -572,6 +572,7 @@ export function SettingsPage() {
       </Group>
       {failed ? <Alert tone="danger" title={t('settings.saveFailed')} /> : null}
       <Group title={t('settings.about')}>
+        <Row title={t('settings.support')} onPress={() => void navigate({ to: '/support' })} />
         <Row title={t('settings.version')} end={<span className="menu-row__value">{toPersianDigits(__APP_VERSION__).replace(/\./g, '٫')}</span>} />
       </Group>
     </Screen>

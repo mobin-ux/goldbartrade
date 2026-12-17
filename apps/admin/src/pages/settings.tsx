@@ -70,7 +70,25 @@ type FormState = Record<TextField, string> & {
   gname: string;
   gaddr: string;
   ghours: string;
+  /** Support.dc.html facts (P6-35); empty = hidden from customers. */
+  scontent: SupportForm;
 };
+
+type SupportForm = Record<keyof AdminSettingsView['values']['supportContent'], string>;
+
+/** The phone as stored: ASCII digits, an optional leading +; spaces and dashes dropped. Undefined when invalid. */
+export function parsePhone(raw: string): string | null | undefined {
+  const v = raw.replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[\s-]/g, '');
+  if (v === '') return null;
+  return /^\+?[0-9]{4,15}$/.test(v) ? v : undefined;
+}
+
+function supportContent(f: SupportForm): AdminSettingsView['values']['supportContent'] | null {
+  const phone = parsePhone(f.phone);
+  if (phone === undefined) return null;
+  const text = (v: string) => (v.trim() === '' ? null : v.trim());
+  return { phone, hours: text(f.hours), goldStorage: text(f.goldStorage), tradingHours: text(f.tradingHours), terms: text(f.terms), privacy: text(f.privacy) };
+}
 
 /** A delivery fee input: empty is "not set" (null); otherwise whole Toman, or undefined when invalid. */
 function parseFee(raw: string): string | null | undefined {
@@ -143,6 +161,14 @@ function initialState(view: AdminSettingsView, p: TreasuryPoliciesView): FormSta
     gname: v.deliveryGallery.name,
     gaddr: v.deliveryGallery.address ?? '',
     ghours: v.deliveryGallery.hours ?? '',
+    scontent: {
+      phone: v.supportContent.phone ?? '',
+      hours: v.supportContent.hours ?? '',
+      goldStorage: v.supportContent.goldStorage ?? '',
+      tradingHours: v.supportContent.tradingHours ?? '',
+      terms: v.supportContent.terms ?? '',
+      privacy: v.supportContent.privacy ?? '',
+    },
   };
 }
 
@@ -174,6 +200,7 @@ function settingsChange(view: AdminSettingsView, f: FormState, p: Parsed): Admin
     deliveryFees: deliveryFees(view, f),
     deliveryGallery: f.gname.trim() === '' ? null : { name: f.gname.trim(), address: f.gaddr.trim() || null, hours: f.ghours.trim() || null },
     deliveryLeadHours: p.lead === null ? null : Number(p.lead),
+    supportContent: supportContent(f.scontent),
   } satisfies Record<AdminSettingField, unknown>;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(next)) {
@@ -198,6 +225,7 @@ const SECTIONS = [
   { id: 's-desk', label: 'admin.set.nav.desk', icon: I.DeskIcon },
   { id: 's-lim', label: 'admin.set.nav.limits', icon: I.PercentIcon },
   { id: 's-dlv', label: 'admin.set.nav.delivery', icon: I.DeliveryIcon },
+  { id: 's-sup', label: 'admin.set.nav.support', icon: I.MessageIcon },
   { id: 's-pay', label: 'admin.set.nav.payments', icon: I.BankIcon },
   { id: 's-tre', label: 'admin.set.nav.treasury', icon: I.TreasuryIcon },
   { id: 's-int', label: 'admin.set.nav.connections', icon: I.PlugIcon },
@@ -292,6 +320,7 @@ function SettingsForm({
     onFlash(approvals > 0 ? t('admin.set.sent') : t('admin.set.saved'));
   }
 
+  const supText = (k: keyof SupportForm, v: string) => setForm((st) => ({ ...st, scontent: { ...st.scontent, [k]: v } }));
   const text = (k: TextField) => ({
     value: form[k],
     invalid: parsed[k] === null,
@@ -462,6 +491,47 @@ function SettingsForm({
               <Rule id="lead" title="admin.set.dlv.lead" hint="admin.set.dlv.lead.hint" pending={pendingFields.has('deliveryLeadHours')}>
                 <NumberInput id="lead" width={110} unit={t('admin.set.hours')} label={t('admin.set.dlv.lead')} disabled={locked('deliveryLeadHours')} {...text('lead')} />
               </Rule>
+            </div>
+          </AdmCard>
+
+          <AdmCard titleId="s-sup" title={t('admin.set.nav.support')} caption={t('admin.set.sup.caption')}>
+            <div className="adm-card__body adm-card__body--flush">
+              <Rule id="sphone" title="admin.set.sup.phone" hint="admin.set.sup.phone.hint" pending={pendingFields.has('supportContent')}>
+                <span className="adm-set__fees">
+                  <span className="adm-inp adm-set__text" style={{ inlineSize: 200 }} data-invalid={parsePhone(form.scontent.phone) === undefined ? 'true' : undefined}>
+                    <input
+                      id="sphone"
+                      dir="ltr"
+                      inputMode="tel"
+                      aria-label={t('admin.set.sup.phone')}
+                      placeholder="021…"
+                      maxLength={20}
+                      aria-invalid={parsePhone(form.scontent.phone) === undefined || undefined}
+                      value={form.scontent.phone}
+                      disabled={locked('supportContent')}
+                      onChange={(e) => supText('phone', e.target.value)}
+                    />
+                  </span>
+                  <TextInput id="shours" width={260} label={t('admin.set.sup.hours')} value={form.scontent.hours} invalid={false} disabled={locked('supportContent')} onChange={(v) => supText('hours', v)} />
+                </span>
+              </Rule>
+              <Rule id="strade" title="admin.set.sup.tradingHours" hint="admin.set.sup.tradingHours.hint" pending={pendingFields.has('supportContent')}>
+                <TextInput id="strade" width={320} label={t('admin.set.sup.tradingHours')} value={form.scontent.tradingHours} invalid={false} disabled={locked('supportContent')} onChange={(v) => supText('tradingHours', v)} />
+              </Rule>
+              {(['goldStorage', 'terms', 'privacy'] as const).map((k) => (
+                <Rule key={k} id={`s-${k}`} title={`admin.set.sup.${k}`} hint={`admin.set.sup.${k}.hint`} pending={pendingFields.has('supportContent')}>
+                  <textarea
+                    id={`s-${k}`}
+                    className="adm-textarea adm-set__area"
+                    aria-label={t(`admin.set.sup.${k}`)}
+                    rows={k === 'goldStorage' ? 3 : 6}
+                    maxLength={k === 'goldStorage' ? 1000 : 20000}
+                    value={form.scontent[k]}
+                    disabled={locked('supportContent')}
+                    onChange={(e) => supText(k, e.target.value)}
+                  />
+                </Rule>
+              ))}
             </div>
           </AdmCard>
 

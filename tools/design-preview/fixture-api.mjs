@@ -23,6 +23,8 @@ const origins = new Set([
   process.env.APP_ORIGIN ?? 'http://localhost:5173',
   'http://localhost:5180',
   process.env.ADMIN_ORIGIN ?? 'http://localhost:5174',
+  // the customer app on a spare port when 5173 is taken (launch config "customer-alt")
+  'http://localhost:5175',
 ]);
 // Layout probes posted from either page land here for diffing (POST /__probe/<name>).
 const probeDir = process.env.PROBE_DIR ?? join(tmpdir(), 'sg-design-probe');
@@ -392,6 +394,15 @@ function wallet() {
 const DELIVERY_FEES = { 1000: '450000', 2500: '650000', 5000: '900000', 10000: '1400000', 20000: '2200000' };
 const DELIVERY_COIN_FEE = '300000';
 const DELIVERY_GALLERY = { name: 'گالری شرقی گلد، اصفهان', address: 'اصفهان، خیابان چهارباغ عباسی، پاساژ شرقی، طبقه همکف', hours: 'شنبه تا پنجشنبه ۱۰ تا ۱۸' };
+// The company's facts are placeholders, as on the board (P6-35).
+const SUPPORT_CONTENT = {
+  phone: '02100000000',
+  hours: '[ساعت پاسخ‌گویی]',
+  goldStorage: '[پاسخ رسمی شرکت درباره محل نگهداری و پشتوانه طلای مشتریان]',
+  tradingHours: '[ساعات رسمی معامله]',
+  terms: '[متن قوانین و مقررات شرکت]',
+  privacy: '[متن حریم خصوصی شرکت]',
+};
 let deliveriesOpen = true;
 let deliverySeq = 4471;
 /** Booked fixture deliveries (newest first); the board's three slots, the middle one full. */
@@ -600,7 +611,7 @@ const staffApprovals = [
 const staffShell = {
   shell: {
     staff: { id: staffMe, displayName: staffNames.elham, roleNameFa: 'مدیر کل' },
-    counts: { desk: 3, deposits: 7, withdrawals: 4, kyc: 5, approvals: 3, delivery: 2 },
+    counts: { desk: 3, deposits: 7, withdrawals: 4, kyc: 5, approvals: 3, delivery: 2, support: 4 },
     market: { open: true, closesAt: '2026-11-15T18:30:00.000Z', nextOpenAt: null },
     prices: [
       { instrument: 'GOLD_750', customerBuyToman: '24841000', customerSellToman: '24593000', stale: false },
@@ -642,6 +653,8 @@ const staffDashboard = {
       depositsPending: 7, depositsPendingIrr: '12840000000', withdrawalsPending: 4, withdrawalsPendingIrr: '3150000000',
       kycPending: 5, kycOldestAt: staffAt('16:59'), approvalsPending: 3, approvalsOldestAt: staffAt('19:14'),
       deliveriesNew: 2,
+      ticketsOpen: 4,
+      ticketsOverdue: 2,
     },
     market: staffMarket.market.status,
     kills: [],
@@ -1808,6 +1821,7 @@ const staffSettings = {
       deliveryFees: { bars: { '1000': null, '2500': null, '5000': null, '10000': null, '20000': null }, coin: null },
       deliveryGallery: { name: 'گالری شرقی گلد، اصفهان', address: null, hours: null },
       deliveryLeadHours: 24,
+      supportContent: SUPPORT_CONTENT,
     },
     noTradeHoldHours: 24,
     feePpm: { GOLD_750: '5000', EMAMI_COIN: '5000' },
@@ -1967,7 +1981,71 @@ function staffDeliveryDetail(rowId) {
   };
 }
 
+/* ───────── Support.dc.html / AdminSupport.dc.html (slice 6d) ───────── */
+const minutesAgo = (m) => new Date(Date.now() - m * 60_000).toISOString();
+const SUPPORT_AGENTS = [
+  { id: staffMe, name: staffNames.elham },
+  { id: id(98), name: 'پریسا حیدری' },
+  { id: id(97), name: staffNames.nima },
+];
+const supportTickets = [
+  { n: 1, name: 'رضا حسینی', subject: 'سفارش ۶۵ گرمی هنوز در انتظار است', topic: 'TRADE', state: 'OPEN', ago: 3, body: 'سلام، سفارش خرید ۶۵ گرم ثبت کردم ولی هنوز «در انتظار تأیید» است. پولم کجا رفته؟', link: { type: 'order', id: id(1), code: 'SG-48222', state: 'PENDING_REVIEW', amountIrr: null } },
+  { n: 2, name: 'زهرا موسوی', subject: 'رسید واریز من رد شد', topic: 'DEPOSIT', state: 'OPEN', ago: 120, body: 'رسید واریز ۵۰ میلیون را فرستادم ولی رد شد.', link: null },
+  { n: 3, name: 'کامران یوسفی', subject: 'حساب بانکی تأیید نمی‌شود', topic: 'KYC', state: 'OVERDUE', ago: 250, body: 'شماره شبای من تأیید نمی‌شود.', link: null },
+  { n: 4, name: 'حسین احمدی', subject: 'زمان واریز برداشت', topic: 'WITHDRAWAL', state: 'OVERDUE', ago: 300, body: 'برداشت دیروز من کی واریز می‌شود؟', link: null },
+  { n: 5, name: 'فاطمه نوری', subject: 'نوبت تحویل سکه', topic: 'DELIVERY', state: 'WAITING_CUSTOMER', ago: 26 * 60, body: 'می‌خواهم نوبت تحویل را عوض کنم.', link: null },
+  { n: 6, name: 'مریم کریمی', subject: 'تغییر شماره موبایل', topic: 'ACCOUNT', state: 'WAITING_CUSTOMER', ago: 27 * 60, body: 'شماره موبایلم عوض شده است.', link: null },
+].map((x) => ({
+  ...x,
+  id: id(4000 + x.n),
+  number: String(1000 + x.n),
+  customer: { id: id(4100 + x.n), name: x.name, level: 'L3' },
+  assignee: x.n === 1 ? { id: id(98), name: 'پریسا حیدری' } : null,
+  lastMessageAt: minutesAgo(x.ago),
+  createdAt: minutesAgo(x.ago),
+  messages: [{ id: id(4200 + x.n), author: 'customer', staffName: null, internal: false, body: x.body, createdAt: minutesAgo(x.ago) }],
+}));
+const supportReplies = [
+  { id: id(4301), title: 'سفارش در حال بررسی است', body: 'سفارش شما در میز در حال بررسی است. تا تصمیم، مبلغ فقط رزرو شده و از حساب کسر نشده است.', active: true },
+  { id: id(4302), title: 'وجه رزرو شده و برمی‌گردد', body: 'اگر سفارش انجام نشود، مبلغ رزرو شده کامل به کیف پول شما برمی‌گردد.', active: true },
+  { id: id(4303), title: 'رسید را دوباره بفرستید', body: 'لطفاً تصویر واضح رسید واریز را دوباره از بخش واریز بفرستید.', active: true },
+  { id: id(4304), title: 'زمان واریز برداشت', body: 'برداشت‌ها با پایا در چرخه بعدی به حساب شما واریز می‌شوند.', active: true },
+];
+const customerStatus = (state) => (state === 'WAITING_CUSTOMER' ? 'WAITING_CUSTOMER' : state === 'CLOSED' ? 'CLOSED' : 'OPEN');
+const supportRow = (x) => ({ id: x.id, number: x.number, topic: x.topic, subject: x.subject, state: x.state, customer: { id: x.customer.id, name: x.customer.name }, assignee: x.assignee, lastMessageAt: x.lastMessageAt });
+const customerTicket = (x) => ({ id: x.id, number: x.number, topic: x.topic, subject: x.subject, status: customerStatus(x.state), lastMessageAt: x.lastMessageAt, createdAt: x.createdAt });
+// The signed-in customer owns tickets 1 and 5.
+const mySupport = () => supportTickets.filter((x) => x.n === 1 || x.n === 5 || x.n > 6);
+function staffSupportList(q) {
+  const tab = q.get('tab') ?? 'open';
+  const needle = (q.get('q') ?? '').trim();
+  const customer = q.get('customerId');
+  const inTab = (x, t) => (t === 'closed' ? x.state === 'CLOSED' : x.state !== 'CLOSED' && (t === 'open' || x.assignee?.id === staffMe));
+  const rows = supportTickets
+    .filter((x) => inTab(x, tab))
+    .filter((x) => !customer || x.customer.id === customer)
+    .filter((x) => !needle || x.subject.includes(needle) || x.customer.name.includes(needle) || x.number === needle);
+  return {
+    kpis: { open: supportTickets.filter((x) => x.state !== 'CLOSED').length, overdue: supportTickets.filter((x) => x.state === 'OVERDUE').length, avgFirstResponseMinutes: 22, targetMinutes: 30, closedToday: 19 },
+    counts: { open: supportTickets.filter((x) => inTab(x, 'open')).length, mine: supportTickets.filter((x) => inTab(x, 'mine')).length, closed: supportTickets.filter((x) => inTab(x, 'closed')).length },
+    tickets: rows.map(supportRow),
+  };
+}
+function staffSupportDetail(ticketId) {
+  const x = supportTickets.find((t) => t.id === ticketId);
+  if (!x) return null;
+  return {
+    ticket: { ...supportRow(x), customer: x.customer, replyDueAt: x.state === 'OPEN' || x.state === 'OVERDUE' ? minutesAgo(x.ago - 120) : null, replyHours: 2, link: x.link, createdAt: x.createdAt },
+    messages: x.messages,
+    agents: SUPPORT_AGENTS,
+  };
+}
+
 function staffGet(path, q) {
+  if (path === '/v1/staff/support/tickets') return staffSupportList(q);
+  const staffTicket = /^\/v1\/staff\/support\/tickets\/([^/]+)$/.exec(path);
+  if (staffTicket) return staffSupportDetail(staffTicket[1]);
+  if (path === '/v1/staff/support/replies') return { replies: supportReplies };
   if (path === '/v1/staff/dashboard/shell') return staffShell;
   if (path === '/v1/staff/deliveries') return staffDeliveryList(q);
   const staffDelivery = /^\/v1\/staff\/deliveries\/([^/]+)$/.exec(path);
@@ -1984,7 +2062,7 @@ function staffGet(path, q) {
         username: 'elham',
         displayName: staffNames.elham,
         role: 'GENERAL_MANAGER',
-        permissions: ['decide_orders', 'settings_staff'],
+        permissions: ['decide_orders', 'settings_staff', 'answer_tickets'],
       },
     };
   if (path === '/v1/staff/reports/customer-growth')
@@ -2172,10 +2250,12 @@ createServer((req, res) => {
   // AdminLogin.dc.html: code 000000 is refused, any other 6 digits signs in
   if (req.method === 'POST' && path === '/v1/staff/settings/admin') {
     return void readJson(req).then((b) => {
-      const money = Object.keys(b ?? {}).filter((k) => k !== 'reviewWindowSeconds');
+      const now = ['reviewWindowSeconds', 'supportContent'];
+      const money = Object.keys(b ?? {}).filter((k) => !now.includes(k));
+      if (b && b.supportContent) Object.assign(SUPPORT_CONTENT, b.supportContent);
       send(money.length > 0 ? 202 : 200, {
         approvals: money.map((field) => ({ id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f0f01', type: 'UPDATE_SETTING_MONEY', field, state: 'PENDING' })),
-        applied: 'reviewWindowSeconds' in (b ?? {}) ? ['reviewWindowSeconds'] : [],
+        applied: now.filter((k) => k in (b ?? {})),
       });
     });
   }
@@ -2276,6 +2356,94 @@ createServer((req, res) => {
   }
   if (req.method === 'POST' && path === '/v1/orders') {
     return void readJson(req).then(() => send(201, placeOrder()));
+  }
+  // Support (slice 6d): the customer's tickets and the staff queue share one in-memory list.
+  if (req.method === 'GET' && path === '/v1/support/info') return void send(200, { content: SUPPORT_CONTENT });
+  if (req.method === 'GET' && path === '/v1/support/tickets') return void send(200, { tickets: mySupport().map(customerTicket), maxOpen: 5 });
+  const myTicket = /^\/v1\/support\/tickets\/([^/]+)(\/messages|\/close)?$/.exec(path);
+  if (myTicket) {
+    const x = mySupport().find((t) => t.id === myTicket[1]);
+    if (!x) return void send(404, { code: 'NOT_FOUND', message: 'no ticket' });
+    if (req.method === 'GET' && !myTicket[2]) {
+      return void send(200, {
+        ticket: { ...customerTicket(x), link: x.link },
+        messages: x.messages.filter((m) => !m.internal).map((m) => ({ id: m.id, author: m.author, body: m.body, createdAt: m.createdAt })),
+      });
+    }
+    if (req.method === 'POST') {
+      return void readJson(req).then((b) => {
+        if (x.state === 'CLOSED') return send(422, { code: 'TICKET_CLOSED', message: 'closed' });
+        if (myTicket[2] === '/close') x.state = 'CLOSED';
+        else {
+          x.messages.push({ id: id(4400 + x.messages.length + x.n * 50), author: 'customer', staffName: null, internal: false, body: b?.body ?? '', createdAt: new Date().toISOString() });
+          x.state = 'OPEN';
+          x.ago = 0;
+        }
+        x.lastMessageAt = new Date().toISOString();
+        send(200, { ticket: customerTicket(x) });
+      });
+    }
+  }
+  if (req.method === 'POST' && path === '/v1/support/tickets') {
+    return void readJson(req).then((b) => {
+      const n = supportTickets.length + 1;
+      const now = new Date().toISOString();
+      const x = {
+        n: n + 6,
+        id: id(4000 + n + 6),
+        number: String(1000 + n + 6),
+        name: 'علی محمدی',
+        subject: b?.subject ?? '',
+        topic: b?.topic ?? 'OTHER',
+        state: 'OPEN',
+        ago: 0,
+        link: b?.link ? { type: b.link.type, id: b.link.id, code: b.link.type === 'order' ? 'SG-48222' : null, state: 'PENDING_REVIEW', amountIrr: null } : null,
+        customer: { id: id(4199), name: 'علی محمدی', level: 'L2' },
+        assignee: null,
+        lastMessageAt: now,
+        createdAt: now,
+        messages: [{ id: id(4290 + n), author: 'customer', staffName: null, internal: false, body: b?.body ?? '', createdAt: now }],
+      };
+      supportTickets.unshift(x);
+      send(201, { ticket: customerTicket(x) });
+    });
+  }
+  const staffTicketAction = /^\/v1\/staff\/support\/tickets\/([^/]+)\/(reply|note|assign|close)$/.exec(path);
+  if (req.method === 'POST' && staffTicketAction) {
+    return void readJson(req).then((b) => {
+      const x = supportTickets.find((t) => t.id === staffTicketAction[1]);
+      if (!x) return send(404, { code: 'NOT_FOUND', message: 'no ticket' });
+      if (x.state === 'CLOSED') return send(422, { code: 'TICKET_CLOSED', message: 'closed' });
+      const act = staffTicketAction[2];
+      const now = new Date().toISOString();
+      if (act === 'reply' || act === 'note') {
+        x.messages.push({ id: id(4500 + x.messages.length + x.n * 50), author: 'staff', staffName: staffNames.elham, internal: act === 'note', body: b?.body ?? '', createdAt: now });
+        if (act === 'reply') {
+          x.state = 'WAITING_CUSTOMER';
+          x.assignee = x.assignee ?? { id: staffMe, name: staffNames.elham };
+          x.lastMessageAt = now;
+        }
+      } else if (act === 'assign') {
+        x.assignee = SUPPORT_AGENTS.find((a) => a.id === b?.staffId) ?? null;
+      } else x.state = 'CLOSED';
+      send(200, { ok: true });
+    });
+  }
+  if (req.method === 'POST' && path === '/v1/staff/support/replies') {
+    return void readJson(req).then((b) => {
+      const reply = { id: id(4310 + supportReplies.length), title: b?.title ?? '', body: b?.body ?? '', active: true };
+      supportReplies.push(reply);
+      send(201, { reply });
+    });
+  }
+  const cannedEdit = /^\/v1\/staff\/support\/replies\/([^/]+)$/.exec(path);
+  if (req.method === 'POST' && cannedEdit) {
+    return void readJson(req).then((b) => {
+      const found = supportReplies.find((r) => r.id === cannedEdit[1]);
+      if (!found) return send(404, { code: 'NOT_FOUND', message: 'no reply' });
+      Object.assign(found, b ?? {});
+      send(200, { reply: found });
+    });
   }
   if (req.method === 'POST' && path === '/v1/staff/hedging/proposal') {
     return void readJson(req).then(() => send(200, staffProposal));

@@ -73,7 +73,7 @@ function deliveryErrorText(err: unknown): string {
 }
 
 /** The board's choice chip: a real radio inside a label (struck through when disabled). */
-function ChipGroup<V extends string>({
+export function ChipGroup<V extends string>({
   name,
   label,
   options,

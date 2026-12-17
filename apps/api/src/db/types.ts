@@ -501,6 +501,50 @@ export interface CustomerPreferencesTable {
   updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
 }
 
+export type SupportTopic = 'TRADE' | 'DEPOSIT' | 'WITHDRAWAL' | 'KYC' | 'DELIVERY' | 'ACCOUNT' | 'OTHER';
+export type SupportLinkType = 'order' | 'deposit' | 'withdrawal' | 'delivery';
+export type SupportTicketStatus = 'OPEN' | 'WAITING_CUSTOMER' | 'CLOSED';
+
+export interface SupportTicketsTable {
+  id: Generated<string>;
+  number: GeneratedAlways<bigint>;
+  customer_id: string;
+  topic: SupportTopic;
+  subject: string;
+  link_type: SupportLinkType | null;
+  link_id: string | null;
+  status: ColumnType<SupportTicketStatus, SupportTicketStatus | undefined, SupportTicketStatus>;
+  assignee_id: string | null;
+  reply_due_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  first_response_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  last_message_at: Timestamp;
+  closed_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  closed_by_type: 'customer' | 'staff' | null;
+  version: Generated<number>;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+export interface SupportMessagesTable {
+  id: Generated<string>;
+  ticket_id: string;
+  author_type: 'customer' | 'staff';
+  staff_id: string | null;
+  internal: Generated<boolean>;
+  body: string;
+  created_at: Timestamp;
+}
+
+export interface SupportCannedRepliesTable {
+  id: Generated<string>;
+  title: string;
+  body: string;
+  active: Generated<boolean>;
+  created_by: string;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
 export interface CustomerNotificationsTable {
   id: Generated<string>;
   customer_id: string;
@@ -1258,6 +1302,9 @@ export interface Database {
   deliveries: DeliveriesTable;
   customer_passcodes: CustomerPasscodesTable;
   customer_preferences: CustomerPreferencesTable;
+  support_tickets: SupportTicketsTable;
+  support_messages: SupportMessagesTable;
+  support_canned_replies: SupportCannedRepliesTable;
   safe_access_log: SafeAccessLogTable;
   inventory_code_counters: InventoryCodeCountersTable;
   inventory_pieces: InventoryPiecesTable;

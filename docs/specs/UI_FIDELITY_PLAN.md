@@ -42,13 +42,14 @@ states. `design/` stays read-only.
 | 6a ✅ | PriceDetail, PriceCoin, PriceAlert | `/prices/$instrument`, `/price-alerts` | Price history and alerts API (P6-5…P6-10). |
 | 6b ✅ | Delivery, DeliveryDone | `/delivery`, `/delivery/$id` | Delivery booking and fee (P6-2, P6-11…P6-19). |
 | 6c ✅ | Security, Passcode, Settings | `/security`, `/passcode`, `/settings` + lock screen | Optional passcode, devices, preferences (P6-4, P6-20…P6-31). |
+| 6d | Support (+ ticket screens without boards) | `/support`, `/support/new`, `/support/tickets`, `/support/tickets/$id`, `/support/terms`, `/support/privacy` | Tickets, FAQ, company facts from settings (P6-32…P6-45). |
 | 6d (Phase 6) | Support | new route | Support tickets; in-app only (P6-3). |
 | A ✅ | (admin shell), AdminPricing, AdminApprovals | admin `/pricing`, `/approvals` + shell | Shell on every admin page. Manual price, per-instrument spreads, rules, history. Probe diffs empty apart from UI-20…UI-26. |
 | B ✅ | AdminDashboard, AdminDesk, AdminDeskReject, AdminOrders, AdminOrderDetail, AdminMarket | admin `/`, `/desk`, `/orders`, `/orders/$id`, `/market` | Desk queue and detail, reject dialog, orders cards and filters, order detail with notes, market switches. Probe diffs empty apart from UI-27…UI-40. |
 | C ✅ | AdminDeposits, AdminWithdrawals, AdminCustomers, AdminCustomer, AdminKyc | admin money and customer pages | Receipt review, payouts, customer file with notes, KYC queue. Probe diffs empty apart from UI-41…UI-53. |
 | D ✅ | AdminTreasury, AdminHedge, AdminCounterparties, AdminReconcile, AdminFinance, AdminReports | admin back-office pages | Vault, hedging, partners, day close, finance and reports. Probe diffs empty apart from UI-54…UI-73. |
 | E ✅ | AdminLogin, AdminSettings, AdminStaff, AdminAudit | sign-in and system pages | Settings, staff and audit need their own APIs. |
-| F (Phase 6) | AdminDelivery ✅, AdminSupport, AdminBroadcast | `/delivery` built in 6b; the rest new admin routes | Built with the Phase 6 backend. |
+| F (Phase 6) | AdminDelivery ✅, AdminSupport ✅, AdminBroadcast | `/delivery` built in 6b, `/support` in 6d; `/broadcast` next | Built with the Phase 6 backend. |
 
 Each slice: typecheck, lint, tests, an empty probe diff per board, then a PR.
 
@@ -197,6 +198,25 @@ Each slice: typecheck, lint, tests, an empty probe diff per board, then a PR.
 - Checking: the fixture API serves security and preferences and has a locked mode
   (`POST /__mode/locked`). At 390×844 Settings, Security and Passcode match their boards apart from
   the rows left out above.
+
+## Slice 6d built (support tickets)
+
+- Support at `/support` (Profile and Settings rows): FAQ search, the call card only once the phone is
+  set, the ticket card, the board's eight questions (gold storage and trading hours only once set)
+  and the terms and privacy links when they are filled in (P6-35, P6-44).
+- Tickets (no boards, P6-32): "تیکت‌های من" with status words and the open limit (P6-38), the new
+  ticket form (topic chips, optional linked item, subject, message with a counter, P6-43) and the
+  conversation, with reply and close (P6-41). A staff reply notifies the customer and opens the
+  ticket from Notifications.
+- AdminSupport at `/support`: KPIs (P6-39), باز / من / بسته tabs with counts and search, the
+  thread with the linked item under the first message, assignment (P6-40), ready-reply chips
+  (P6-45), internal notes, close and send. "پاسخ‌های آماده" edits the ready replies. The customer
+  file's message button opens the customer's tickets (`?customerId=`). The dashboard's support card
+  and the menu badge count tickets waiting for staff.
+- AdminSettings: "پشتیبانی و محتوا" for the phone, hours, trading hours, gold storage answer, terms
+  and privacy (applied at once).
+- Checking: the fixture API serves the tickets of both sides from one list. At 390×844 Support
+  matches its board; the admin thread was checked at desktop width.
 
 ## Admin slice A built
 

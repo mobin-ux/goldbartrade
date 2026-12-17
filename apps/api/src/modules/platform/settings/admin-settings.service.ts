@@ -20,6 +20,7 @@ import { ApprovalsService } from '../approvals/application/approvals.service.js'
 import type { StaffActor } from '../approvals/domain/approval.types.js';
 import type { HandlerResult } from '../idempotency/idempotency.service.js';
 import { SettingsService } from './settings.service.js';
+import { supportContentOf } from './support-content.js';
 
 const KEY_TO_FIELD = new Map<string, AdminSettingField>(
   ADMIN_SETTING_FIELD_NAMES.map((f) => [ADMIN_SETTING_FIELDS[f], f]),
@@ -67,6 +68,12 @@ function toStored(field: AdminSettingField, value: AdminSettingValues[AdminSetti
         coin: fees.coin === null ? null : Number(fees.coin),
       };
     }
+    case 'supportContent': {
+      const c = value as AdminSettingValues['supportContent'];
+      return {
+        phone: c.phone, hours: c.hours, goldStorage: c.goldStorage, tradingHours: c.tradingHours, terms: c.terms, privacy: c.privacy,
+      };
+    }
     case 'deliveryGallery': {
       const g = value as AdminSettingValues['deliveryGallery'];
       return { name: g.name.trim(), address: textOrNull(g.address ?? undefined), hours: textOrNull(g.hours ?? undefined) };
@@ -91,7 +98,7 @@ export class AdminSettingsService {
 
   private async values(db: Db): Promise<AdminSettingValues> {
     const v = async (f: AdminSettingField) => (await this.settings.require(ADMIN_SETTING_FIELDS[f], db)).value;
-    const [rw, capMg, capCoins, tol, expiry, single, rule, sup, fees, gallery, lead, sizes] = await Promise.all([
+    const [rw, capMg, capCoins, tol, expiry, single, rule, sup, fees, gallery, lead, sizes, content] = await Promise.all([
       v('reviewWindowSeconds'),
       v('autoApprovalCapMg'),
       v('autoApprovalCapCoins'),
@@ -104,6 +111,7 @@ export class AdminSettingsService {
       v('deliveryGallery'),
       v('deliveryLeadHours'),
       this.deliverySizes(db),
+      v('supportContent'),
     ]);
     const feeObj = asObject(fees);
     const barsObj = asObject(feeObj['bars']);
@@ -121,6 +129,7 @@ export class AdminSettingsService {
       deliveryFees: { bars: Object.fromEntries(sizes.map((size) => [size, wholeOrNull(barsObj[size])])), coin: wholeOrNull(feeObj['coin']) },
       deliveryGallery: { name: textOrNull(galleryObj['name']) ?? '', address: textOrNull(galleryObj['address']), hours: textOrNull(galleryObj['hours']) },
       deliveryLeadHours: typeof lead === 'number' && Number.isSafeInteger(lead) && lead >= 0 ? lead : 0,
+      supportContent: supportContentOf(content),
     };
   }
 

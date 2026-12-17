@@ -2,7 +2,7 @@
 export const SHELL = {
   shell: {
     staff: { id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f9999', displayName: 'الهام رستمی', roleNameFa: 'مدیر کل' },
-    counts: { desk: 3, deposits: 2, withdrawals: 0, kyc: 5, approvals: 3, delivery: 0 },
+    counts: { desk: 3, deposits: 2, withdrawals: 0, kyc: 5, approvals: 3, delivery: 0, support: 0 },
     market: { open: true, closesAt: '2026-11-23T18:30:00.000Z', nextOpenAt: null },
     prices: [
       { instrument: 'GOLD_750', customerBuyToman: '24841000', customerSellToman: '24593000', stale: false },

@@ -21,6 +21,7 @@ import { AuditPage } from './pages/audit.js';
 import { PasswordChangePage } from './pages/password.js';
 import { SettingsPage } from './pages/settings.js';
 import { StaffPage } from './pages/staff.js';
+import { SupportPage } from './pages/support.js';
 import { SoonPage } from './pages/common.js';
 import { DeliveryPage } from './pages/delivery.js';
 import { PricingPage } from './pages/pricing.js';
@@ -37,14 +38,19 @@ const rootRoute = createRootRoute({ component: Shell });
 const page = <P extends string>(path: P, component: () => ReactNode) =>
   createRoute({ getParentRoute: () => rootRoute, path, component });
 
-/** `?q=` carries the top-bar search into the customers and orders lists. */
+/**
+ * `?q=` carries the top-bar search into the customers and orders lists; `?customerId=` comes from the
+ * customer file into support (only that customer's tickets).
+ */
 const withQuery = <P extends string>(path: P, component: () => ReactNode) =>
   createRoute({
     getParentRoute: () => rootRoute,
     path,
     component,
-    validateSearch: (search: Record<string, unknown>): { q?: string } =>
-      typeof search.q === 'string' && search.q.trim() ? { q: search.q.trim() } : {},
+    validateSearch: (search: Record<string, unknown>): { q?: string; customerId?: string } => ({
+      ...(typeof search.q === 'string' && search.q.trim() ? { q: search.q.trim() } : {}),
+      ...(typeof search.customerId === 'string' && /^[0-9a-f-]{36}$/i.test(search.customerId) ? { customerId: search.customerId } : {}),
+    }),
   });
 
 const routeTree = rootRoute.addChildren([
@@ -64,7 +70,7 @@ const routeTree = rootRoute.addChildren([
   page('/audit', AuditPage),
   // boards of later admin slices: the menu links them, the page says they are coming
   page('/delivery', DeliveryPage),
-  page('/support', () => <SoonPage titleKey="admin.nav.support" />),
+  withQuery('/support', SupportPage),
   page('/broadcast', () => <SoonPage titleKey="admin.nav.broadcast" />),
   page('/settings', SettingsPage),
   page('/staff', StaffPage),

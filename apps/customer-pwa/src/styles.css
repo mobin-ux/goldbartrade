@@ -489,3 +489,29 @@ body {
 .pin__key--back svg { transform: scaleX(-1); }
 .pin__done { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 16px 4px 4px; }
 .pin__done-title { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; line-height: 22px; font-weight: 700; color: var(--success-fg); }
+
+/* ───────── Support.dc.html (slice 6d) and the ticket screens ───────── */
+.sup-search { background: var(--bg-surface); }
+.sup-search__icon { flex-shrink: 0; color: var(--icon-secondary); }
+.sup-search__input { flex: 1; min-inline-size: 0; block-size: 100%; margin: 0; border: 0; outline: none; background: transparent; font: inherit; font-size: 16px; line-height: 26px; color: var(--text-primary); }
+.sup-search__input::placeholder { color: var(--text-tertiary); }
+.sup-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.sup-cards--one { grid-template-columns: minmax(0, 1fr); }
+.sup-card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px; border: 0; border-radius: 20px; background: var(--bg-surface); color: inherit; font: inherit; text-align: start; text-decoration: none; cursor: pointer; }
+.sup-card__icon { display: flex; align-items: center; justify-content: center; inline-size: 40px; block-size: 40px; border-radius: 12px; background: var(--bg-page); color: var(--icon-primary); }
+.sup-card__title { font-size: 15px; line-height: 24px; font-weight: 600; color: var(--text-primary); }
+.sup-card__sub { display: flex; flex-direction: column; font-size: 12px; line-height: 18px; color: var(--text-tertiary); }
+.sup-doc { padding: 16px; border-radius: 20px; background: var(--bg-surface); font-size: 14px; line-height: 26px; color: var(--text-secondary); white-space: pre-line; overflow-wrap: anywhere; }
+.sup-textarea { box-sizing: border-box; inline-size: 100%; min-block-size: 132px; padding: 14px 16px; border: 1px solid var(--border-control); border-radius: 14px; background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: 16px; line-height: 26px; resize: vertical; }
+.sup-textarea:focus { outline: none; border-color: var(--border-active); box-shadow: 0 0 0 1px var(--border-active), 0 0 0 5px var(--focus-halo); }
+.sup-select { flex: 1; min-inline-size: 0; block-size: 100%; border: 0; outline: none; background: transparent; color: var(--text-primary); font: inherit; font-size: 16px; }
+.sup-head { display: flex; flex-direction: column; gap: 8px; }
+.sup-head__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.sup-head__subject { margin: 0; font-size: 18px; line-height: 28px; font-weight: 700; color: var(--text-primary); overflow-wrap: anywhere; }
+.sup-thread { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.sup-msg { display: flex; flex-direction: column; gap: 4px; max-inline-size: 85%; padding: 12px 14px; border-radius: 16px; background: var(--bg-surface); }
+.sup-msg--customer { align-self: flex-start; border-start-start-radius: 4px; }
+.sup-msg--staff { align-self: flex-end; border-start-end-radius: 4px; background: var(--bg-sunken); }
+.sup-msg__who { font-size: 12px; line-height: 18px; font-weight: 600; color: var(--text-tertiary); }
+.sup-msg__body { margin: 0; font-size: 15px; line-height: 26px; color: var(--text-primary); white-space: pre-line; overflow-wrap: anywhere; }
+.sup-msg__time { font-size: 12px; line-height: 18px; color: var(--text-tertiary); }

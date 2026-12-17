@@ -96,6 +96,8 @@ export const ErrorCode = {
   PASSCODE_REQUIRED: 'PASSCODE_REQUIRED',
   /** Wrong passcode; `details.attemptsLeft` says how many tries remain before sign-out. */
   PASSCODE_WRONG: 'PASSCODE_WRONG',
+  SUPPORT_TICKET_LIMIT: 'SUPPORT_TICKET_LIMIT',
+  TICKET_CLOSED: 'TICKET_CLOSED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -1067,6 +1069,153 @@ export const customerPreferencesUpdateSchema = customerPreferencesSchema
   .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to change' });
 export type CustomerPreferencesUpdate = z.infer<typeof customerPreferencesUpdateSchema>;
 
+// ───────── Support tickets (Phase 6 slice d: Support.dc.html, AdminSupport.dc.html) ─────────
+
+export const SUPPORT_TOPICS = ['TRADE', 'DEPOSIT', 'WITHDRAWAL', 'KYC', 'DELIVERY', 'ACCOUNT', 'OTHER'] as const;
+export type SupportTopic = (typeof SUPPORT_TOPICS)[number];
+export const SUPPORT_LINK_TYPES = ['order', 'deposit', 'withdrawal', 'delivery'] as const;
+export type SupportLinkType = (typeof SUPPORT_LINK_TYPES)[number];
+export const SUPPORT_TICKET_STATUSES = ['OPEN', 'WAITING_CUSTOMER', 'CLOSED'] as const;
+export type SupportTicketStatus = (typeof SUPPORT_TICKET_STATUSES)[number];
+export const SUPPORT_BODY_MAX = 2000;
+
+const supportTextSchema = z.string().trim().min(1).max(SUPPORT_BODY_MAX);
+
+/** Support.dc.html facts the company fills in AdminSettings; null = not shown (P6-35). */
+export const supportContentSchema = z
+  .object({
+    phone: z.string().trim().regex(/^\+?[0-9]{4,15}$/).nullable(),
+    hours: z.string().trim().min(1).max(120).nullable(),
+    goldStorage: z.string().trim().min(1).max(1000).nullable(),
+    tradingHours: z.string().trim().min(1).max(300).nullable(),
+    terms: z.string().trim().min(1).max(20000).nullable(),
+    privacy: z.string().trim().min(1).max(20000).nullable(),
+  })
+  .strict();
+export type SupportContent = z.infer<typeof supportContentSchema>;
+export const supportInfoResponseSchema = z.object({ content: supportContentSchema });
+
+export const supportLinkSchema = z.object({ type: z.enum(SUPPORT_LINK_TYPES), id: uuidSchema }).strict();
+
+export const supportTicketCreateSchema = z
+  .object({
+    topic: z.enum(SUPPORT_TOPICS),
+    subject: z.string().trim().min(1).max(120),
+    body: supportTextSchema,
+    link: supportLinkSchema.nullable().optional(),
+  })
+  .strict();
+export type SupportTicketCreate = z.infer<typeof supportTicketCreateSchema>;
+export const supportMessageCreateSchema = z.object({ body: supportTextSchema }).strict();
+export const supportCloseSchema = z.object({}).strict();
+
+/** What a ticket's link points at, as both sides show it ("سفارش #48222 · در میز"). */
+export const supportLinkViewSchema = z.object({
+  type: z.enum(SUPPORT_LINK_TYPES),
+  id: uuidSchema,
+  /** Order code, delivery number; null for deposits and withdrawals. */
+  code: z.string().nullable(),
+  state: z.string(),
+  /** IRR amount for deposits and withdrawals; null otherwise. */
+  amountIrr: integerStringSchema.nullable(),
+});
+export type SupportLinkView = z.infer<typeof supportLinkViewSchema>;
+
+export const supportTicketSummarySchema = z.object({
+  id: uuidSchema,
+  number: z.string(),
+  topic: z.enum(SUPPORT_TOPICS),
+  subject: z.string(),
+  status: z.enum(SUPPORT_TICKET_STATUSES),
+  lastMessageAt: z.string(),
+  createdAt: z.string(),
+});
+export type SupportTicketSummary = z.infer<typeof supportTicketSummarySchema>;
+export const supportTicketListResponseSchema = z.object({ tickets: z.array(supportTicketSummarySchema), maxOpen: z.number().int() });
+/** Answer to opening, replying to or closing a ticket. */
+export const supportTicketSummaryResponseSchema = z.object({ ticket: supportTicketSummarySchema });
+
+/** A message as the customer sees it (internal notes never reach the customer). */
+export const supportMessageViewSchema = z.object({
+  id: uuidSchema,
+  author: z.enum(['customer', 'staff']),
+  body: z.string(),
+  createdAt: z.string(),
+});
+export const supportTicketResponseSchema = z.object({
+  ticket: supportTicketSummarySchema.extend({ link: supportLinkViewSchema.nullable() }),
+  messages: z.array(supportMessageViewSchema),
+});
+export type SupportTicketResponse = z.infer<typeof supportTicketResponseSchema>;
+
+// Staff (AdminSupport)
+export const STAFF_SUPPORT_TABS = ['open', 'mine', 'closed'] as const;
+export const staffSupportListQuerySchema = z.object({
+  tab: z.enum(STAFF_SUPPORT_TABS).default('open'),
+  customerId: uuidSchema.optional(),
+  q: z.string().trim().max(60).optional(),
+});
+/** OVERDUE: open and past its reply deadline (computed on the database clock). */
+export const STAFF_SUPPORT_STATES = ['OPEN', 'OVERDUE', 'WAITING_CUSTOMER', 'CLOSED'] as const;
+export const staffSupportRowSchema = z.object({
+  id: uuidSchema,
+  number: z.string(),
+  topic: z.enum(SUPPORT_TOPICS),
+  subject: z.string(),
+  state: z.enum(STAFF_SUPPORT_STATES),
+  customer: z.object({ id: uuidSchema, name: z.string().nullable() }),
+  assignee: z.object({ id: uuidSchema, name: z.string() }).nullable(),
+  lastMessageAt: z.string(),
+});
+export type StaffSupportRow = z.infer<typeof staffSupportRowSchema>;
+export const staffSupportListResponseSchema = z.object({
+  kpis: z.object({
+    open: z.number().int(),
+    overdue: z.number().int(),
+    /** Average minutes to the first staff reply over the last 7 days; null with no replies. */
+    avgFirstResponseMinutes: z.number().int().nullable(),
+    targetMinutes: z.number().int(),
+    closedToday: z.number().int(),
+  }),
+  counts: z.object({ open: z.number().int(), mine: z.number().int(), closed: z.number().int() }),
+  tickets: z.array(staffSupportRowSchema),
+});
+export type StaffSupportList = z.infer<typeof staffSupportListResponseSchema>;
+export const staffSupportMessageSchema = z.object({
+  id: uuidSchema,
+  author: z.enum(['customer', 'staff']),
+  staffName: z.string().nullable(),
+  internal: z.boolean(),
+  body: z.string(),
+  createdAt: z.string(),
+});
+export const staffSupportDetailSchema = z.object({
+  ticket: staffSupportRowSchema.extend({
+    customer: z.object({ id: uuidSchema, name: z.string().nullable(), level: z.enum(KYC_LEVELS) }),
+    replyDueAt: z.string().nullable(),
+    replyHours: z.number().int(),
+    link: supportLinkViewSchema.nullable(),
+    createdAt: z.string(),
+  }),
+  messages: z.array(staffSupportMessageSchema),
+  /** Staff who may answer tickets (the assign menu). */
+  agents: z.array(z.object({ id: uuidSchema, name: z.string() })),
+});
+export type StaffSupportDetail = z.infer<typeof staffSupportDetailSchema>;
+export const staffSupportReplySchema = z.object({ body: supportTextSchema }).strict();
+export const staffSupportAssignSchema = z.object({ staffId: uuidSchema.nullable() }).strict();
+export const cannedReplySchema = z.object({ id: uuidSchema, title: z.string(), body: z.string(), active: z.boolean() });
+export type CannedReply = z.infer<typeof cannedReplySchema>;
+export const cannedReplyListResponseSchema = z.object({ replies: z.array(cannedReplySchema) });
+export const cannedReplyCreateSchema = z
+  .object({ title: z.string().trim().min(1).max(60), body: supportTextSchema })
+  .strict();
+export const cannedReplyUpdateSchema = z
+  .object({ title: z.string().trim().min(1).max(60), body: supportTextSchema, active: z.boolean() })
+  .partial()
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to change' });
+
 // Staff (AdminDelivery)
 export const STAFF_DELIVERY_FILTERS = ['ALL', ...DELIVERY_STATUSES] as const;
 export const staffDeliveryListQuerySchema = z.object({
@@ -1282,6 +1431,8 @@ export const staffShellSchema = z.object({
     approvals: z.number().int(),
     /** New delivery requests (REQUESTED). */
     delivery: z.number().int(),
+    /** Support tickets waiting for a staff answer (OPEN). */
+    support: z.number().int(),
   }),
   market: z.object({ open: z.boolean(), closesAt: z.string().nullable(), nextOpenAt: z.string().nullable() }),
   prices: z.array(
@@ -1934,6 +2085,9 @@ export const staffDashboardSchema = z.object({
     approvalsOldestAt: z.string().nullable(),
     /** Delivery requests waiting to be set aside (REQUESTED). */
     deliveriesNew: z.number().int(),
+    /** Support tickets waiting for a staff answer (OPEN), and those past their reply deadline. */
+    ticketsOpen: z.number().int(),
+    ticketsOverdue: z.number().int(),
   }),
   market: marketStatusSchema,
   kills: z.array(killSwitchViewSchema),
@@ -3183,6 +3337,7 @@ export const ADMIN_SETTING_FIELDS = {
   deliveryFees: 'delivery.fees_toman',
   deliveryGallery: 'delivery.gallery',
   deliveryLeadHours: 'delivery.min_lead_hours',
+  supportContent: 'content.support',
 } as const;
 export type AdminSettingField = keyof typeof ADMIN_SETTING_FIELDS;
 export const ADMIN_SETTING_FIELD_NAMES = Object.keys(ADMIN_SETTING_FIELDS) as AdminSettingField[];
@@ -3215,6 +3370,7 @@ export const adminSettingValuesSchema = z.object({
     })
     .strict(),
   deliveryLeadHours: z.number().int().min(0).max(336),
+  supportContent: supportContentSchema,
 });
 export type AdminSettingValues = z.infer<typeof adminSettingValuesSchema>;
 
