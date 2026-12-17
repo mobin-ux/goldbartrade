@@ -20,10 +20,26 @@ export const NOTIFICATION_KINDS: Readonly<Record<string, string>> = {
   'order.completed': 'ORDER_COMPLETED',
   'order.rejected': 'ORDER_REJECTED',
   'order.expired': 'ORDER_EXPIRED',
+  'customer.new_device': 'NEW_DEVICE_LOGIN',
 };
 
 /** Payload keys copied onto the notification (never PII: ids, amounts, states, reason codes). */
-const SAFE_KEYS = ['depositId', 'withdrawalId', 'orderId', 'instrument', 'side', 'quantity', 'amountIrr', 'reason', 'level', 'state'] as const;
+const SAFE_KEYS = ['depositId', 'withdrawalId', 'orderId', 'instrument', 'side', 'quantity', 'amountIrr', 'reason', 'level', 'state', 'browser', 'system'] as const;
+
+/**
+ * Settings.dc.html's switches: which notification kinds each one silences. Kinds not listed here
+ * (verification decisions, sign-ins from a new device) are always delivered.
+ */
+const KIND_PREFERENCE: ReadonlyArray<[RegExp, 'notify_transactions' | 'notify_price_alerts' | 'notify_news']> = [
+  [/^(DEPOSIT|WITHDRAWAL|ORDER|DELIVERY)_/, 'notify_transactions'],
+  [/^PRICE_ALERT$/, 'notify_price_alerts'],
+  [/^BROADCAST/, 'notify_news'],
+];
+
+/** The preference that silences this kind, or null when it always goes out. */
+export function preferenceFor(kind: string): 'notify_transactions' | 'notify_price_alerts' | 'notify_news' | null {
+  return KIND_PREFERENCE.find(([re]) => re.test(kind))?.[1] ?? null;
+}
 
 @Injectable()
 export class NotificationService {
@@ -58,7 +74,13 @@ export class NotificationService {
     };
   }
 
+  /** Writes the notification unless the customer turned that kind off in Settings (then null). */
   async create(trx: Db, input: { customerId: string; kind: string; data: JsonValue; sourceEventId?: string | undefined }): Promise<string | null> {
+    const pref = preferenceFor(input.kind);
+    if (pref !== null) {
+      const prefs = await trx.selectFrom('customer_preferences').select(pref).where('customer_id', '=', input.customerId).executeTakeFirst();
+      if (prefs !== undefined && !prefs[pref]) return null;
+    }
     const row = await trx
       .insertInto('customer_notifications')
       .values({

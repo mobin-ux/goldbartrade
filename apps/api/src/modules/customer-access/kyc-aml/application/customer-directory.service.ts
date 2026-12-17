@@ -113,7 +113,7 @@ export class CustomerDirectoryService {
   }
 
   private async security(customerId: string): Promise<JsonValue> {
-    const [last, active] = await Promise.all([
+    const [last, active, passcode] = await Promise.all([
       this.db
         .selectFrom('sessions')
         .select(['created_at', 'user_agent'])
@@ -131,8 +131,15 @@ export class CustomerDirectoryService {
         .where('revoked_at', 'is', null)
         .where('expires_at', '>', sql<Date>`now()`)
         .executeTakeFirstOrThrow(),
+      this.db.selectFrom('customer_passcodes').select('customer_id').where('customer_id', '=', customerId).executeTakeFirst(),
     ]);
-    return { lastLoginAt: iso(last?.created_at ?? null), lastLoginDevice: deviceOf(last?.user_agent ?? null), activeSessions: Number(active.n) };
+    return {
+      lastLoginAt: iso(last?.created_at ?? null),
+      lastLoginDevice: deviceOf(last?.user_agent ?? null),
+      activeSessions: Number(active.n),
+      /** AdminCustomer's "رمز ورود اپ" (UI-49). */
+      passcodeEnabled: passcode !== undefined,
+    };
   }
 
   /** The newest few things the customer did: orders, deposits, withdrawals, sign-ins and KYC requests. */

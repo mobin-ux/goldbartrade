@@ -1,4 +1,5 @@
 import {
+  customerPreferencesResponseSchema,
   marketStatusResponseSchema,
   orderResponseSchema,
   publishedPriceListResponseSchema,
@@ -251,7 +252,10 @@ function TradeFlow({ side, instrument }: { side: TradeSide; instrument: Instrume
   const terms = useTerms(instrument, side);
   useCustomerStream({ price: [['trade-terms', instrument, side]] });
 
-  const [unit, setUnit] = useState<AmountUnit>(side === 'BUY' ? 'toman' : 'gram');
+  // Settings "واحد پیش‌فرض ورود مبلغ خرید" sets where a purchase starts; the first edit fixes it.
+  const prefs = useApiQuery(['preferences'], '/v1/preferences', customerPreferencesResponseSchema);
+  const [picked, setUnit] = useState<AmountUnit | null>(null);
+  const unit: AmountUnit = picked ?? (side === 'BUY' && prefs.data?.preferences.buyUnit !== 'GRAM' ? 'toman' : 'gram');
   const [raw, setRaw] = useState('');
   const [coins, setCoins] = useState(0n);
   const [preset, setPreset] = useState<string | null>(null);

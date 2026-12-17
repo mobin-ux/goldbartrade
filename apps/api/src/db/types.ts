@@ -76,6 +76,9 @@ export interface SessionsTable {
   expires_at: Timestamp;
   rotated_from: string | null;
   revoked_at: NullableTimestamp;
+  /** Customer sessions with the passcode on: locked until the passcode is entered (032). */
+  locked_at: NullableTimestamp;
+  unlock_failures: Generated<number>;
 }
 
 export interface CustomerOtpChallengesTable {
@@ -470,13 +473,32 @@ export interface WithdrawalsTable {
 export interface CustomerStepUpChallengesTable {
   id: Generated<string>;
   customer_id: string;
-  purpose: 'WITHDRAWAL';
+  purpose: 'WITHDRAWAL' | 'PASSCODE';
   context_hash: string;
   code_hash: string;
   expires_at: Timestamp;
   attempts: Generated<number>;
   consumed_at: NullableTimestamp;
   created_at: Generated<Date>;
+}
+
+/** One row while the customer's app passcode is on (032). */
+export interface CustomerPasscodesTable {
+  customer_id: string;
+  passcode_hash: string;
+  changed_at: ColumnType<Date, Date | string | undefined, Date | string>;
+  created_at: Generated<Date>;
+}
+
+/** Settings.dc.html choices (032); defaults apply when there is no row. */
+export interface CustomerPreferencesTable {
+  customer_id: string;
+  notify_transactions: Generated<boolean>;
+  notify_price_alerts: Generated<boolean>;
+  notify_news: Generated<boolean>;
+  hide_balances: Generated<boolean>;
+  buy_unit: ColumnType<'TOMAN' | 'GRAM', 'TOMAN' | 'GRAM' | undefined, 'TOMAN' | 'GRAM'>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
 }
 
 export interface CustomerNotificationsTable {
@@ -1234,6 +1256,8 @@ export interface Database {
   customer_notes: CustomerNotesTable;
   price_alerts: PriceAlertsTable;
   deliveries: DeliveriesTable;
+  customer_passcodes: CustomerPasscodesTable;
+  customer_preferences: CustomerPreferencesTable;
   safe_access_log: SafeAccessLogTable;
   inventory_code_counters: InventoryCodeCountersTable;
   inventory_pieces: InventoryPiecesTable;

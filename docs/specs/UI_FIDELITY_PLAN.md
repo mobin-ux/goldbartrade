@@ -41,7 +41,7 @@ states. `design/` stays read-only.
 | 5 ✅ | Login, Otp, Kyc, Verification, Profile, PersonalInfo, Notifications, Logout, HomeNew, QuickActions | auth, profile, `/notifications`, first-run home | HomeNew is the home state with nothing held yet. |
 | 6a ✅ | PriceDetail, PriceCoin, PriceAlert | `/prices/$instrument`, `/price-alerts` | Price history and alerts API (P6-5…P6-10). |
 | 6b ✅ | Delivery, DeliveryDone | `/delivery`, `/delivery/$id` | Delivery booking and fee (P6-2, P6-11…P6-19). |
-| 6c (Phase 6) | Security, Passcode, Settings | new routes | Optional passcode (P6-4). |
+| 6c ✅ | Security, Passcode, Settings | `/security`, `/passcode`, `/settings` + lock screen | Optional passcode, devices, preferences (P6-4, P6-20…P6-31). |
 | 6d (Phase 6) | Support | new route | Support tickets; in-app only (P6-3). |
 | A ✅ | (admin shell), AdminPricing, AdminApprovals | admin `/pricing`, `/approvals` + shell | Shell on every admin page. Manual price, per-instrument spreads, rules, history. Probe diffs empty apart from UI-20…UI-26. |
 | B ✅ | AdminDashboard, AdminDesk, AdminDeskReject, AdminOrders, AdminOrderDetail, AdminMarket | admin `/`, `/desk`, `/orders`, `/orders/$id`, `/market` | Desk queue and detail, reject dialog, orders cards and filters, order detail with notes, market switches. Probe diffs empty apart from UI-27…UI-40. |
@@ -178,6 +178,25 @@ Each slice: typecheck, lint, tests, an empty probe diff per board, then a PR.
   (second approval), the gallery and the lead time (P6-17).
 - Checking: the fixture API serves deliveries for both apps. At 390×844 Delivery and DeliveryDone
   match their boards apart from P6-15 and P6-19; AdminDelivery matches apart from P6-18.
+
+## Slice 6c built
+
+- Settings at `/settings` (from the profile): the security row, three notification switches, hide
+  balances, the default buy unit and the app version. Each change is saved on the server first
+  (`POST /v1/preferences`); the home balances start hidden and purchases start in grams when asked
+  (P6-27, P6-28). The transaction SMS and support rows are left out (P6-23, P6-30).
+- Security at `/security`: the passcode row (last change or "خاموش"), the withdrawal SMS switch
+  locked on (P6-23), the live devices with "این دستگاه" and a sign-out for each other one, and
+  "خروج از دستگاه‌های دیگر" (P6-24).
+- Passcode at `/passcode`: new, repeat (a mismatch starts over), then an SMS code, then the done
+  screen; "خاموش کردن رمز ورود" while it is on (P6-21, P6-26). The passcode is checked only on the
+  server (Argon2id); a locked session gets `PASSCODE_REQUIRED` on every call, and the shell then
+  shows the lock screen (P6-20, P6-25). The live stream waits for the unlock.
+- New device sign-ins notify the customer (P6-29). AdminCustomer's security card shows
+  "رمز ورود اپ" (UI-49).
+- Checking: the fixture API serves security and preferences and has a locked mode
+  (`POST /__mode/locked`). At 390×844 Settings, Security and Passcode match their boards apart from
+  the rows left out above.
 
 ## Admin slice A built
 

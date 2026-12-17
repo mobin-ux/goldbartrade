@@ -45,7 +45,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { api, ApiError, useApiQuery, useCustomerStream } from '../api.js';
-import { ErrorState, Screen } from './common.js';
+import { BoardSwitch, ErrorState, Screen, Segments } from './common.js';
 
 /* PriceDetail.dc.html (gold), PriceCoin.dc.html (coin) and PriceAlert.dc.html. */
 
@@ -478,57 +478,6 @@ export function PriceDetailPage() {
 }
 
 /* ───────── /price-alerts (PriceAlert.dc.html) ───────── */
-
-/** The board's segmented choice: real radio inputs inside labels. */
-function Segments<V extends string>({
-  name,
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  name: string;
-  label: string;
-  options: ReadonlyArray<{ value: V; label: string }>;
-  value: V;
-  onChange: (v: V) => void;
-}) {
-  return (
-    <div role="radiogroup" aria-label={label} className="board-seg">
-      {options.map((o) => (
-        <label key={o.value} className="board-seg__item">
-          <input
-            type="radio"
-            name={name}
-            className="sg-sr-only"
-            checked={o.value === value}
-            onChange={() => onChange(o.value)}
-          />
-          <span>{o.label}</span>
-        </label>
-      ))}
-    </div>
-  );
-}
-
-function BoardSwitch({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <label className="board-switch">
-      <input
-        type="checkbox"
-        role="switch"
-        aria-label={label}
-        className="sg-sr-only"
-        checked={checked}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-      <span className="board-switch__track" aria-hidden="true">
-        <span className="board-switch__knob" />
-      </span>
-    </label>
-  );
-}
 
 /** Digits typed in the target box (Persian or Latin, separators ignored) → ASCII digits. */
 function targetDigits(raw: string): string {

@@ -7,6 +7,9 @@
  * (pending | failed | completed) and the confirm-sheet quote (fresh | expired).
  * Money boards: /deposit/<id 4> (DepositResult), /deposit/<id 5> (DepositRejected) and
  * /withdrawals/<id 33> (WithdrawStatus); cancelling 33 sticks until the next /__mode call.
+ * Security boards (slice 6c): POST /__mode/locked makes every call answer PASSCODE_REQUIRED until
+ * /v1/security/unlock gets 1234 (0000 counts as the fifth wrong try and signs out); /__mode/unlocked
+ * lifts it. Step-up codes: 000000 is refused, any other 6 digits passes.
  * Never used by tests, CI or any deployment.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -179,6 +182,7 @@ const fixtures = {
     notifications: [
       { id: id(11), kind: 'DEPOSIT_SUBMITTED', data: {}, readAt: null, createdAt: PUBLISHED },
       { id: id(12), kind: 'ORDER_COMPLETED', data: {}, readAt: null, createdAt: PUBLISHED },
+      { id: id(13), kind: 'NEW_DEVICE_LOGIN', data: { browser: 'SAFARI', system: 'IOS' }, readAt: PUBLISHED, createdAt: PUBLISHED },
     ],
   },
 };
@@ -195,6 +199,21 @@ const BOARD_CODE = {
   'SELL:EMAMI_COIN': 'SG-58124915',
 };
 const mode = { market: 'open', order: 'completed', quote: 'fresh' };
+
+// Security.dc.html: a passcode set in Mehr, this phone and two others; Settings.dc.html: the board's switches.
+const security = {
+  passcode: { enabled: true, changedAt: '2026-10-07T08:30:00.000Z' },
+  relockMinutes: 5,
+  maxAttempts: 5,
+  devices: [
+    { id: id(81), browser: 'CHROME', system: 'ANDROID', signedInAt: PUBLISHED, lastSeenAt: NOW, current: true },
+    { id: id(82), browser: 'SAFARI', system: 'IOS', signedInAt: '2026-11-10T06:00:00.000Z', lastSeenAt: '2026-11-14T15:40:00.000Z', current: false },
+    { id: id(83), browser: 'CHROME', system: 'WINDOWS', signedInAt: '2026-11-01T06:00:00.000Z', lastSeenAt: '2026-11-12T09:12:00.000Z', current: false },
+  ],
+};
+const preferences = { notifyTransactions: true, notifyPriceAlerts: true, notifyNews: false, hideBalances: false, buyUnit: 'TOMAN' };
+let passcodeLocked = false;
+let unlockLeft = 5;
 let lastOrder = null;
 // BuyPriceChanged: once an expired quote has been shown, the price moves up by the board's 18,000.
 let repriced = false;
@@ -973,7 +992,7 @@ const staffCustomerDetail = {
   watched: false,
   transactions: [],
   limitsUsedToday: { buyIrr: '3120650630', sellIrr: '0', withdrawalIrr: '0' },
-  security: { lastLoginAt: staffAt('19:38'), lastLoginDevice: 'android', activeSessions: 2 },
+  security: { lastLoginAt: staffAt('19:38'), lastLoginDevice: 'android', activeSessions: 2, passcodeEnabled: true },
   activity: [
     { kind: 'order', at: staffAt('19:59'), id: id(1201), humanCode: '۴۸۲۲۱', side: 'BUY', instrument: 'GOLD_750', quantity: '12500', state: 'AWAITING_DESK', autoApproved: false },
     { kind: 'deposit', at: staffAt('19:41'), id: id(1202), amountIrr: '1500000000', state: 'AWAITING_STATEMENT' },
@@ -2083,9 +2102,66 @@ createServer((req, res) => {
     else if (m === 'fresh' || m === 'expired') mode.quote = m;
     else if (m === 'reset') lastOrder = null;
     else if (m === 'nodelivery' || m === 'delivery') deliveriesOpen = m === 'delivery';
+    else if (m === 'locked' || m === 'unlocked') {
+      passcodeLocked = m === 'locked';
+      unlockLeft = security.maxAttempts;
+    }
     repriced = false;
     withdrawalCancelled = false;
     return send(200, { mode });
+  }
+  // Passcode lock: only sign-in, sign-out and the unlock itself stay open.
+  const openWhileLocked = ['/v1/security/unlock', '/v1/auth/logout', '/v1/auth/otp/request', '/v1/auth/otp/verify'];
+  if (passcodeLocked && path.startsWith('/v1/') && !path.startsWith('/v1/staff/') && !openWhileLocked.includes(path)) {
+    return void send(403, { code: 'PASSCODE_REQUIRED', message: 'passcode required' });
+  }
+  if (req.method === 'POST' && path === '/v1/security/unlock') {
+    return void readJson(req).then((b) => {
+      if (b && b.passcode === '1234') {
+        passcodeLocked = false;
+        unlockLeft = security.maxAttempts;
+        return send(200, { unlocked: true });
+      }
+      unlockLeft = b && b.passcode === '0000' ? 0 : unlockLeft - 1;
+      if (unlockLeft <= 0) {
+        passcodeLocked = false;
+        unlockLeft = security.maxAttempts;
+        return send(401, { code: 'UNAUTHORIZED', message: 'signed out' });
+      }
+      send(422, { code: 'PASSCODE_WRONG', message: 'wrong passcode', details: { attemptsLeft: unlockLeft } });
+    });
+  }
+  if (req.method === 'GET' && path === '/v1/security') return void send(200, security);
+  if (req.method === 'POST' && path === '/v1/security/passcode/otp') {
+    return void readJson(req).then(() => send(200, { challengeId: id(84), expiresInSeconds: 120, resendAfterSeconds: 60 }));
+  }
+  if (req.method === 'POST' && (path === '/v1/security/passcode' || path === '/v1/security/passcode/off')) {
+    return void readJson(req).then((b) => {
+      if (!b || b.code === '000000') return send(401, { code: 'OTP_INVALID', message: 'wrong code' });
+      security.passcode = path.endsWith('/off') ? { enabled: false, changedAt: null } : { enabled: true, changedAt: new Date().toISOString() };
+      send(200, { passcode: security.passcode });
+    });
+  }
+  if (req.method === 'POST' && path === '/v1/security/devices/sign-out-others') {
+    return void readJson(req).then(() => {
+      const revoked = security.devices.filter((d) => !d.current).length;
+      security.devices = security.devices.filter((d) => d.current);
+      send(200, { revoked });
+    });
+  }
+  const deviceOut = /^\/v1\/security\/devices\/([^/]+)\/sign-out$/.exec(path);
+  if (req.method === 'POST' && deviceOut) {
+    return void readJson(req).then(() => {
+      security.devices = security.devices.filter((d) => d.id !== deviceOut[1] || d.current);
+      send(200, { ok: true });
+    });
+  }
+  if (path === '/v1/preferences') {
+    if (req.method === 'GET') return void send(200, { preferences });
+    return void readJson(req).then((b) => {
+      Object.assign(preferences, b ?? {});
+      send(200, { preferences });
+    });
   }
   if (req.method === 'POST' && path === '/v1/quotes') {
     return void readJson(req).then((body) => {

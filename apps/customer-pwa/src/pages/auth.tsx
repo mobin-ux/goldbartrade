@@ -21,7 +21,7 @@ import {
 } from '@sharghi/ui';
 import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useState, type KeyboardEvent } from 'react';
-import { api, ApiError, deviceId, errorText, toE164, type Parser } from '../api.js';
+import { api, ApiError, deviceId, errorText, passcodeLock, toE164, type Parser } from '../api.js';
 import { BackHeader, Screen, useFlash } from './common.js';
 
 /** Mobile number between the two sign-in steps, kept in memory only (never in the URL or storage). */
@@ -204,6 +204,8 @@ export function OtpPage() {
     try {
       await api('/v1/auth/otp/verify', { method: 'POST', body: { mobile, code: value, deviceId: deviceId() }, idempotencyKey: newIdempotencyKey() });
       pendingMobile = null;
+      // A fresh session starts unlocked (a lock left from the old one must not cover the new one).
+      passcodeLock.set(false);
       const kyc = await api('/v1/kyc', {}, kycStatusSchema);
       void navigate({ to: kyc.level === 'L0' ? '/kyc' : '/' });
     } catch (err) {

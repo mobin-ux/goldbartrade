@@ -12,6 +12,7 @@ import { DepositPage, DepositResultPage } from './pages/deposit.js';
 import { Home } from './pages/home.js';
 import { PriceAlertPage, PriceDetailPage } from './pages/prices.js';
 import { KycPage, PersonalInfoPage, ProfilePage, VerificationPage } from './pages/kyc.js';
+import { PasscodePage, SecurityPage, SettingsPage } from './pages/security.js';
 import { BuyPage, SellPage, TradeSheetPage } from './pages/trade.js';
 import { OrderDetailPage } from './pages/activity.js';
 import { TransactionsPage, WalletPage } from './pages/wallet.js';
@@ -48,6 +49,9 @@ const routeTree = rootRoute.addChildren([
   page('/profile', ProfilePage),
   page('/profile/personal', PersonalInfoPage),
   page('/verification', VerificationPage),
+  page('/settings', SettingsPage),
+  page('/security', SecurityPage),
+  page('/passcode', PasscodePage),
   page('/prices/$instrument', PriceDetailPage),
   createRoute({
     getParentRoute: () => rootRoute,

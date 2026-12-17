@@ -12,6 +12,7 @@ import { parseCookies } from '../../../../common/cookies.js';
 import { adminOrigins, assertCsrfSafe, customerOrigins } from '../../../../common/csrf.js';
 import { ApiException } from '../../../../common/http.js';
 import { CustomerAuthService } from '../application/customer-auth.service.js';
+import { CustomerSecurityService } from '../application/customer-security.service.js';
 import { SessionService } from '../application/session.service.js';
 import { StaffAuthService, userAgentBinding } from '../application/staff-auth.service.js';
 import {
@@ -29,6 +30,7 @@ const STAFF_AUTHENTICATED = 'staff:authenticated';
 const STAFF_PERMISSION = 'staff:permission';
 const CUSTOMER_PUBLIC = 'customer:public';
 const STAFF_OPEN_DURING_PASSWORD_CHANGE = 'staff:password-change-open';
+const CUSTOMER_OPEN_WHILE_LOCKED = 'customer:open-while-locked';
 
 /** Staff endpoint needing no session (login only). */
 export const StaffPublic = (): MethodDecorator => SetMetadata(STAFF_PUBLIC, true);
@@ -39,6 +41,8 @@ export const RequirePermission = (permission: string): MethodDecorator => SetMet
 /** Open to a member who signed in with a temporary password (me, logout, the change itself). */
 export const OpenDuringPasswordChange = (): MethodDecorator => SetMetadata(STAFF_OPEN_DURING_PASSWORD_CHANGE, true);
 export const CustomerPublic = (): MethodDecorator => SetMetadata(CUSTOMER_PUBLIC, true);
+/** Open to a session that waits for the passcode (the unlock itself and sign-out). */
+export const OpenWhileLocked = (): MethodDecorator => SetMetadata(CUSTOMER_OPEN_WHILE_LOCKED, true);
 
 export const CurrentStaff = createParamDecorator((_data: unknown, ctx: ExecutionContext): StaffPrincipal => {
   const req = ctx.switchToHttp().getRequest<AuthedRequest>();
@@ -119,13 +123,18 @@ export class StaffGuard implements CanActivate {
   }
 }
 
-/** Customer endpoints require a session unless marked `@CustomerPublic`. */
+/**
+ * Customer endpoints require a session unless marked `@CustomerPublic`. With the app passcode on,
+ * a session idle for `security.passcode_relock_minutes` is locked and only `@OpenWhileLocked`
+ * handlers answer until the passcode is entered (P6-4).
+ */
 @Injectable()
 export class CustomerGuard implements CanActivate {
   constructor(
     @Inject(Reflector) private readonly reflector: Reflector,
     @Inject(SessionService) private readonly sessions: SessionService,
     @Inject(CustomerAuthService) private readonly customers: CustomerAuthService,
+    @Inject(CustomerSecurityService) private readonly security: CustomerSecurityService,
     @Inject(KYSELY) private readonly db: Db,
   ) {}
 
@@ -156,6 +165,12 @@ export class CustomerGuard implements CanActivate {
     const customer = await this.customers.findCustomer(session.actorId, this.db);
     if (!customer) {
       throw new ApiException(401, ErrorCode.UNAUTHORIZED, 'Account is not active');
+    }
+    if (
+      (await this.security.needsUnlock(customer.id, session)) &&
+      !this.reflector.getAllAndOverride<boolean | undefined>(CUSTOMER_OPEN_WHILE_LOCKED, [context.getHandler(), context.getClass()])
+    ) {
+      throw new ApiException(403, ErrorCode.PASSCODE_REQUIRED, 'Enter the app passcode');
     }
     req.customer = { id: customer.id, mobileE164: customer.mobileE164, sessionId: session.sessionId };
     return true;

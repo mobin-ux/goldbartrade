@@ -27,6 +27,8 @@ function stubApi(routes: Record<string, unknown>) {
       if (path === '/health') return Response.json({ status: 'ok', service: 'api', version: '0', time: new Date().toISOString() });
       const hit = routes[`${method} ${path}`];
       if (hit !== undefined) return Response.json(hit);
+      // Slice 6c: home and the buy screen read the customer's settings (defaults here).
+      if (path === '/v1/preferences') return Response.json({ preferences: { notifyTransactions: true, notifyPriceAlerts: true, notifyNews: true, hideBalances: false, buyUnit: 'TOMAN' } });
       return Response.json({ code: 'UNAUTHORIZED', message: 'x' }, { status: 401 });
     }),
   );

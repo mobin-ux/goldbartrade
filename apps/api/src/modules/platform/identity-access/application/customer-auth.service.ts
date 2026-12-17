@@ -6,8 +6,10 @@ import { errorBody, type RequestMeta } from '../../../../common/http.js';
 import type { Db } from '../../../../db/kysely.js';
 import { LOGIN_SMS_PORT, type SmsPort } from '../../adapters/ports.js';
 import { AuditService } from '../../audit/audit.service.js';
+import { OutboxService } from '../../outbox/outbox.service.js';
 import type { HandlerResult } from '../../idempotency/idempotency.service.js';
 import { SettingsService } from '../../settings/settings.service.js';
+import { browserOf, systemOf } from '../domain/device.js';
 import { generateOtpCode, hashOtp, otpMatches } from '../domain/otp.js';
 import { IDENTITY_SECRETS, type IdentitySecrets } from '../infra/secrets.js';
 import { SessionService, type CreatedSession } from './session.service.js';
@@ -34,6 +36,7 @@ export class CustomerAuthService {
     @Inject(SessionService) private readonly sessions: SessionService,
     @Inject(LOGIN_SMS_PORT) private readonly sms: SmsPort,
     @Inject(IDENTITY_SECRETS) private readonly secrets: IdentitySecrets,
+    @Inject(OutboxService) private readonly outbox: OutboxService,
   ) {}
 
   async requestOtp(
@@ -188,6 +191,7 @@ export class CustomerAuthService {
       return refuse(403, ErrorCode.FORBIDDEN, 'customer_blocked');
     }
 
+    const newDevice = await this.isNewDevice(trx, customer.id, input.deviceId ?? null, meta.userAgent);
     const session = await this.sessions.create(trx, {
       actorType: 'customer',
       actorId: customer.id,
@@ -208,6 +212,18 @@ export class CustomerAuthService {
       },
       trx,
     );
+    if (newDevice) {
+      // Notifications.dc.html "ورود از دستگاه جدید": browser and system words only, never the IP.
+      await this.outbox.enqueue(
+        {
+          type: 'customer.new_device',
+          aggregateType: 'session',
+          aggregateId: session.id,
+          payload: { customerId: customer.id, browser: browserOf(meta.userAgent), system: systemOf(meta.userAgent) },
+        },
+        trx,
+      );
+    }
     return {
       status: 200,
       body: { customer: { id: customer.id } },
@@ -310,6 +326,24 @@ export class CustomerAuthService {
       trx,
     );
     return true;
+  }
+
+  /**
+   * A sign-in from a device this customer has not used before: there was an earlier sign-in, and
+   * none from this device id (or, without one, from this browser string). The first sign-in ever
+   * is not "new".
+   */
+  private async isNewDevice(trx: Db, customerId: string, deviceId: string | null, userAgent: string | null): Promise<boolean> {
+    const earlier = await trx
+      .selectFrom('sessions')
+      // No earlier sign-in gives NULL (not new); otherwise true when one came from this device.
+      .select(
+        sql<boolean | null>`bool_or(${deviceId !== null ? sql`device_binding = ${deviceId}` : sql`user_agent IS NOT DISTINCT FROM ${userAgent}`})`.as('same'),
+      )
+      .where('actor_type', '=', 'customer')
+      .where('actor_id', '=', customerId)
+      .executeTakeFirst();
+    return earlier?.same === false;
   }
 
   /** Serialise OTP operations per mobile number so counters and cooldowns are exact. */

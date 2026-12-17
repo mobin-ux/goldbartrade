@@ -15,6 +15,10 @@ export interface CreatedSession {
 export interface SessionInfo {
   sessionId: string;
   actorId: string;
+  /** Set while a customer session waits for the passcode (032). */
+  lockedAt: Date | null;
+  /** Whole seconds since the previous request on this session (database clock). */
+  idleSeconds: number;
 }
 
 export function hashToken(token: string): string {
@@ -70,7 +74,13 @@ export class SessionService {
   ): Promise<SessionInfo | undefined> {
     const row = await this.db
       .selectFrom('sessions')
-      .select(['id', 'actor_id', 'device_binding'])
+      .select([
+        'id',
+        'actor_id',
+        'device_binding',
+        'locked_at',
+        sql<number>`floor(extract(epoch from now() - last_seen_at))::int`.as('idle_seconds'),
+      ])
       .where('token_hash', '=', hashToken(token))
       .where('actor_type', '=', actorType)
       .where('revoked_at', 'is', null)
@@ -95,7 +105,17 @@ export class SessionService {
       }
     }
     await this.db.updateTable('sessions').set({ last_seen_at: sql<Date>`now()` }).where('id', '=', row.id).execute();
-    return { sessionId: row.id, actorId: row.actor_id };
+    return { sessionId: row.id, actorId: row.actor_id, lockedAt: row.locked_at, idleSeconds: row.idle_seconds };
+  }
+
+  /** Lock a customer session until the passcode is entered (no-op when it is already locked). */
+  async lock(sessionId: string): Promise<void> {
+    await this.db
+      .updateTable('sessions')
+      .set({ locked_at: sql<Date>`now()` })
+      .where('id', '=', sessionId)
+      .where('locked_at', 'is', null)
+      .execute();
   }
 
   async revoke(sessionId: string, trx?: Db): Promise<void> {

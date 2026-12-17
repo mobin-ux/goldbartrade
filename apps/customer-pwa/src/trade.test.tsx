@@ -117,6 +117,8 @@ function stubApi(opts: { open: boolean; orderResult?: unknown; quote?: () => unk
       if (path === '/v1/quotes' && method === 'POST') return Response.json({ quote: (opts.quote ?? freshQuote)() }, { status: 201 });
       if (path === '/v1/orders' && method === 'POST') return Response.json(opts.orderResult, { status: 201 });
       if (path === `/v1/orders/${ORDER_ID}`) return Response.json(opts.orderResult);
+      // Slice 6c: home and the buy screen read the customer's settings (defaults here).
+      if (path === '/v1/preferences') return Response.json({ preferences: { notifyTransactions: true, notifyPriceAlerts: true, notifyNews: true, hideBalances: false, buyUnit: 'TOMAN' } });
       return Response.json({ code: 'UNAUTHORIZED', message: 'x' }, { status: 401 });
     }),
   );
@@ -241,6 +243,8 @@ describe('trade shell', () => {
         }
         if (path === '/v1/deposits') return Response.json({ deposits: [] });
         if (path === '/v1/notifications') return Response.json({ notifications: [], unread: 0 });
+        // Slice 6c: home and the buy screen read the customer's settings (defaults here).
+        if (path === '/v1/preferences') return Response.json({ preferences: { notifyTransactions: true, notifyPriceAlerts: true, notifyNews: true, hideBalances: false, buyUnit: 'TOMAN' } });
         return Response.json({ code: 'UNAUTHORIZED', message: 'x' }, { status: 401 });
       }),
     );

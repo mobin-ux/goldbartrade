@@ -38,11 +38,46 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    readonly details?: unknown,
   ) {
     super(message);
     this.name = 'ApiError';
   }
 }
+
+/**
+ * The app passcode lock (P6-4): the server answers `PASSCODE_REQUIRED` while this session waits
+ * for the passcode, and the shell then shows the lock screen until it is entered. The lock itself
+ * lives on the server; this only mirrors it so the screen can react.
+ */
+export const passcodeLock = (() => {
+  let locked = false;
+  const listeners = new Set<() => void>();
+  return {
+    isLocked: (): boolean => locked,
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    set(next: boolean): void {
+      if (locked === next) return;
+      locked = next;
+      for (const l of listeners) l();
+    },
+    /** Resolves once the lock is lifted (the realtime stream waits here). */
+    whenOpen(): Promise<void> {
+      if (!locked) return Promise.resolve();
+      return new Promise((resolve) => {
+        const off = this.subscribe(() => {
+          if (!locked) {
+            off();
+            resolve();
+          }
+        });
+      });
+    },
+  };
+})();
 
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'DELETE';
@@ -69,7 +104,13 @@ export async function api<T = unknown>(path: string, options: RequestOptions = {
   const json: unknown = await res.json().catch(() => null);
   if (!res.ok) {
     const parsed = apiErrorSchema.safeParse(json);
-    throw new ApiError(res.status, parsed.success ? parsed.data.code : 'INTERNAL', parsed.success ? parsed.data.message : res.statusText);
+    if (parsed.success && res.status === 403 && parsed.data.code === 'PASSCODE_REQUIRED') passcodeLock.set(true);
+    throw new ApiError(
+      res.status,
+      parsed.success ? parsed.data.code : 'INTERNAL',
+      parsed.success ? parsed.data.message : res.statusText,
+      parsed.success ? parsed.data.details : undefined,
+    );
   }
   return schema ? schema.parse(json) : (json as T);
 }
@@ -135,7 +176,15 @@ export function useCustomerStream(invalidate: Partial<Record<'price' | 'order' |
           const headers: Record<string, string> = { 'X-Requested-With': 'sharghi', 'X-Device-Id': deviceId(), Accept: 'text/event-stream' };
           if (lastId) headers['Last-Event-ID'] = lastId;
           const res = await fetch(`${API_URL}/v1/stream`, { credentials: 'include', cache: 'no-store', headers, signal: controller.signal });
-          if (res.status === 401 || res.status === 403) return;
+          if (res.status === 403) {
+            const err = apiErrorSchema.safeParse(await res.json().catch(() => null));
+            if (!err.success || err.data.code !== 'PASSCODE_REQUIRED') return;
+            // Locked by the passcode: wait for the unlock, then reconnect.
+            passcodeLock.set(true);
+            await passcodeLock.whenOpen();
+            continue;
+          }
+          if (res.status === 401) return;
           if (!res.ok || !res.body) throw new Error('stream unavailable');
           const reader = res.body.getReader();
           const decoder = new TextDecoder();

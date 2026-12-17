@@ -81,6 +81,8 @@ function stubApi(routes: Record<string, Reply>) {
         return Response.json(body, { status });
       }
       if (route !== undefined) return Response.json(route);
+      // Slice 6c: home and the buy screen read the customer's settings (defaults here).
+      if (call.path === '/v1/preferences') return Response.json({ preferences: { notifyTransactions: true, notifyPriceAlerts: true, notifyNews: true, hideBalances: false, buyUnit: 'TOMAN' } });
       return Response.json({ code: 'UNAUTHORIZED', message: 'x' }, { status: 401 });
     }),
   );
