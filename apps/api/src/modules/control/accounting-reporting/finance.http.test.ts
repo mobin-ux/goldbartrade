@@ -19,7 +19,7 @@ const TERMS = { mode: 'PREPAY', settlementDays: 1, feePpm: 1000 };
 
 type Finance = {
   period: { from: string; to: string };
-  income: { spreadIrr: string; commissionIrr: string; counterpartyImprovementIrr: string; ordersCounted: number; hedgesCounted: number; hedgesWithoutMid: number };
+  income: { spreadIrr: string; commissionIrr: string; deliveryFeesIrr: string; counterpartyImprovementIrr: string; ordersCounted: number; hedgesCounted: number; hedgesWithoutMid: number };
   counterpartyFeesIrr: string;
   expenses: { totalIrr: string; byGroup: Array<{ group: string; amountIrr: string }> };
   netBeforeTaxIrr: string;
@@ -118,6 +118,7 @@ describe.skipIf(ctx === null)('finance read model (P5-11, P5-28)', () => {
     expect(v.income).toEqual({
       spreadIrr: spread.toString(),
       commissionIrr: fees.toString(),
+      deliveryFeesIrr: '0',
       counterpartyImprovementIrr: '250000',
       ordersCounted: 2,
       hedgesCounted: 1,
