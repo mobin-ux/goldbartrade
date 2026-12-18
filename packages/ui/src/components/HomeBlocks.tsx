@@ -106,15 +106,18 @@ SectionHeader.displayName = 'SectionHeader';
 export interface PriceTileProps {
   icon: ReactNode;
   name: ReactNode;
-  /** Pre-formatted price. */
-  price: string;
+  /** Pre-formatted price; null when there is none ("—"). */
+  price: string | null;
   /** e.g. "تومان، هر گرم". */
   unit: ReactNode;
   /** Pre-formatted change, e.g. "+۰٫۸۲٪"; omitted when there is no 24h reference. */
   change?: { direction: 'up' | 'down'; value: string } | null;
-  /** Extra marker (e.g. a stale-price badge) after the change. */
-  extra?: ReactNode;
-  onPress?: () => void;
+  /**
+   * Says why the price is not live ("در حال به‌روزرسانی"). Takes the line of the unit and the
+   * change, so the tile keeps its size.
+   */
+  status?: string | undefined;
+  onPress?: (() => void) | undefined;
   className?: string;
 }
 
@@ -124,37 +127,38 @@ export function PriceTile({
   price,
   unit,
   change,
-  extra,
+  status,
   onPress,
   className,
 }: PriceTileProps) {
   return (
     <AriaButton
       className={cx('sg-price-tile', 'sg-focusable', className)}
-      {...(onPress ? { onPress } : {})}
+      {...(onPress ? { onPress } : { isDisabled: true })}
     >
       <span className="sg-price-tile__name">
         {icon}
         <span className="sg-price-tile__name-text">{name}</span>
       </span>
       <span className="sg-price-tile__body">
-        <span className="sg-price-tile__price">{price}</span>
+        <span className="sg-price-tile__price">{price ?? '—'}</span>
         <span className="sg-price-tile__meta">
-          <span className="sg-price-tile__unit">{unit}</span>
-          {change || extra ? (
+          {status ? (
+            <span className="sg-price-tile__status">{status}</span>
+          ) : (
+            <span className="sg-price-tile__unit">{unit}</span>
+          )}
+          {change && !status ? (
             <span className="sg-price-tile__changes">
-              {change ? (
-                <span
-                  className={cx(
-                    'sg-price-tile__change',
-                    `sg-price-tile__change--${change.direction}`,
-                  )}
-                >
-                  <TriangleIcon direction={change.direction} />
-                  <span dir="ltr">{change.value}</span>
-                </span>
-              ) : null}
-              {extra}
+              <span
+                className={cx(
+                  'sg-price-tile__change',
+                  `sg-price-tile__change--${change.direction}`,
+                )}
+              >
+                <TriangleIcon direction={change.direction} />
+                <span dir="ltr">{change.value}</span>
+              </span>
             </span>
           ) : null}
         </span>

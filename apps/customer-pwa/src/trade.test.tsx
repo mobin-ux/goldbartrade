@@ -257,7 +257,7 @@ describe('trade shell', () => {
     // 124,000 on the earlier 24,717,000 → 0.50%; a missing 24h reference shows no change
     expect(screen.getByText('+۰٫۵۰٪')).toBeTruthy();
     expect(screen.getAllByText(/٪$/)).toHaveLength(1);
-    expect(screen.getByText('در حال به‌روزرسانی قیمت')).toBeTruthy();
+    expect(screen.getByText('در حال به‌روزرسانی')).toBeTruthy();
     // ≈ total at the buy prices: 286,405,800 + 6.2 g × 24,841,000 + 1 × 254,600,000
     expect(await screen.findByText('۶۹۵٬۰۲۰٬۰۰۰')).toBeTruthy();
   });

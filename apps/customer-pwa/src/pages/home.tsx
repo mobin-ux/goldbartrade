@@ -1,4 +1,5 @@
 import {
+  INSTRUMENT_CODES,
   bankInstrumentListResponseSchema,
   customerPreferencesResponseSchema,
   depositListResponseSchema,
@@ -38,7 +39,6 @@ import {
   SectionHeader,
   SellGoldIcon,
   Skeleton,
-  StatusBadge,
   TapButton,
   WalletIcon,
   WithdrawIcon,
@@ -348,34 +348,42 @@ export function PriceStrip() {
   });
   useCustomerStream({ price: [['prices', 'BUY']] });
   if (prices.isPending) return <Skeleton height={150} />;
-  if (prices.isError || prices.data.prices.length === 0) return null;
-  const latest = prices.data.prices.reduce(
-    (a, p) => (p.publishedAt > a ? p.publishedAt : a),
-    prices.data.prices[0]!.publishedAt,
-  );
+  const list = prices.data?.prices ?? [];
+  const latest = list.reduce((a, p) => (p.publishedAt > a ? p.publishedAt : a), '');
   return (
     <section aria-label={t('trade.buyPrice')} className="home__prices">
       <SectionHeader
         title={t('trade.buyPrice')}
-        live={`${t('home.updated')} ${formatTehranJalali(new Date(latest), 'HH:mm')}`}
+        live={latest ? `${t('home.updated')} ${formatTehranJalali(new Date(latest), 'HH:mm')}` : null}
       />
       <div className="home__grid">
-        {prices.data.prices.map((p) => (
-          <PriceTile
-            key={p.instrument}
-            icon={p.instrument === 'GOLD_750' ? <GoldIcon size={18} /> : <CoinIcon size={18} />}
-            name={t(`instrument.${p.instrument}`)}
-            price={formatToman(BigInt(p.priceToman))}
-            unit={p.instrument === 'GOLD_750' ? t('home.perGram') : t('home.perCoin')}
-            change={change(p)}
-            extra={
-              p.stale ? <StatusBadge tone="warning">{t('trade.priceStale')}</StatusBadge> : null
-            }
-            onPress={() =>
-              void navigate({ to: '/prices/$instrument', params: { instrument: SLUG[p.instrument] } })
-            }
-          />
-        ))}
+        {/* One tile per instrument, always: a missing or outdated price must not move the layout. */}
+        {INSTRUMENT_CODES.map((instrument) => {
+          const p = list.find((x) => x.instrument === instrument);
+          // a failed refresh leaves the last prices on screen, but they are no longer live
+          const status =
+            prices.isError || p?.stale ? t('home.priceUpdating') : p ? undefined : t('home.noPrice');
+          return (
+            <PriceTile
+              key={instrument}
+              icon={instrument === 'GOLD_750' ? <GoldIcon size={18} /> : <CoinIcon size={18} />}
+              name={t(`instrument.${instrument}`)}
+              price={p ? formatToman(BigInt(p.priceToman)) : null}
+              unit={instrument === 'GOLD_750' ? t('home.perGram') : t('home.perCoin')}
+              change={p ? change(p) : null}
+              status={status}
+              onPress={
+                p
+                  ? () =>
+                      void navigate({
+                        to: '/prices/$instrument',
+                        params: { instrument: SLUG[instrument] },
+                      })
+                  : undefined
+              }
+            />
+          );
+        })}
       </div>
     </section>
   );
