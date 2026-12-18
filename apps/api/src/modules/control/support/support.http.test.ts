@@ -182,7 +182,7 @@ describe.skipIf(ctx === null)('Phase 6 slice d: support tickets on real PostgreS
     expect(list.tickets.find((r) => r.id === ticket.id)!.state).toBe('OVERDUE');
     expect(list.kpis.overdue).toBeGreaterThanOrEqual(1);
     const dash = await get(manager.cookie, '/v1/staff/dashboard');
-    expect((dash.json['queues'] as { ticketsOverdue: number }).ticketsOverdue).toBeGreaterThanOrEqual(1);
+    expect((dash.json['dashboard'] as { queues: { ticketsOverdue: number } }).queues.ticketsOverdue).toBeGreaterThanOrEqual(1);
     const shell = await get(manager.cookie, '/v1/staff/dashboard/shell');
     expect((shell.json['shell'] as { counts: { support: number } }).counts.support).toBeGreaterThanOrEqual(1);
 
