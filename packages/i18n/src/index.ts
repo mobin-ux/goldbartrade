@@ -21,6 +21,9 @@ export const messages = {
   'home.buyGold': 'خرید طلا',
   'home.sellGold': 'فروش طلا',
   'home.updated': 'به‌روز',
+  // The price tile keeps its size without a live price (P3-54).
+  'home.priceUpdating': 'در حال به‌روزرسانی',
+  'home.noPrice': 'قیمت اعلام نشده',
   'home.perGram': 'تومان، هر گرم',
   'home.perCoin': 'تومان، هر عدد',
   'home.firstDepositNote': 'پس از اولین واریز، دارایی شما اینجا نمایش داده می‌شود.',

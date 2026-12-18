@@ -156,3 +156,37 @@ describe('home before the first deposit (HomeNew board)', () => {
     expect(screen.queryByRole('region', { name: 'شروع کنید' })).toBeNull();
   });
 });
+
+describe('home prices that are not live', () => {
+  const [gold, coin] = PRICES.prices as [(typeof PRICES.prices)[number], (typeof PRICES.prices)[number]];
+  const tiles = async () => {
+    const strip = await screen.findByRole('region', { name: 'قیمت خرید' });
+    return within(strip).getAllByRole('button') as HTMLButtonElement[];
+  };
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps the tile of an instrument without a price, and does not open it', async () => {
+    openHome({ '/v1/wallet': wallet('0'), '/v1/prices': { prices: [gold] } });
+    const [first, second] = await tiles();
+    expect(first!.textContent).toContain('۲۴٬۸۴۱٬۰۰۰');
+    expect(second!.textContent).toBe('سکه امامی—قیمت اعلام نشده');
+    expect(second!.disabled).toBe(true);
+  });
+
+  it('keeps both tiles when there is no price at all', async () => {
+    openHome({ '/v1/wallet': wallet('0'), '/v1/prices': { prices: [] } });
+    expect((await tiles()).map((b) => b.textContent)).toEqual(['طلای ۱۸ عیار—قیمت اعلام نشده', 'سکه امامی—قیمت اعلام نشده']);
+    expect(screen.queryByText(/به‌روز /)).toBeNull();
+  });
+
+  it('puts the outdated note in place of the unit and the change', async () => {
+    openHome({ '/v1/wallet': wallet('0'), '/v1/prices': { prices: [{ ...gold, change24hToman: '202000', stale: true }, coin] } });
+    const [first, second] = await tiles();
+    expect(first!.textContent).toBe('طلای ۱۸ عیار۲۴٬۸۴۱٬۰۰۰در حال به‌روزرسانی');
+    expect(second!.textContent).toContain('تومان، هر عدد');
+  });
+});

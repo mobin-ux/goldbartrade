@@ -732,6 +732,7 @@
     cursor: pointer;
     transition: transform 120ms var(--ease-standard), background-color 120ms var(--ease-standard);
   }
+  .sg-price-tile[data-disabled] { cursor: default; }
   .sg-price-tile[data-pressed] { transform: scale(0.95); background: var(--bg-sunken); }
   @media (hover: hover) { .sg-price-tile[data-hovered] { background: var(--bg-hover); } }
   .sg-price-tile__name { display: flex; align-items: center; gap: 8px; color: var(--brand-gold-text); }
@@ -742,6 +743,7 @@
   .sg-price-tile__price { margin: 0; font-size: 17px; line-height: 26px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-primary); }
   .sg-price-tile__meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
   .sg-price-tile__unit { margin: 0; font-size: 12px; line-height: 18px; font-weight: 400; color: var(--text-tertiary); }
+  .sg-price-tile__status { min-inline-size: 0; overflow: hidden; font-size: 12px; line-height: 18px; font-weight: 500; color: var(--warning-fg); text-overflow: ellipsis; white-space: nowrap; }
   .sg-price-tile__changes { display: inline-flex; align-items: center; gap: 6px; }
   .sg-price-tile__change { display: inline-flex; align-items: center; gap: 3px; margin: 0; font-size: 12px; line-height: 18px; font-weight: 600; }
   .sg-price-tile__change > .sg-icon { display: block; flex-shrink: 0; }
