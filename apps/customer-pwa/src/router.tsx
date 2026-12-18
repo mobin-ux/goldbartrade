@@ -10,6 +10,7 @@ import { BankAccountsPage, BankAddPage, NotificationsPage } from './pages/bank.j
 import { DeliveryDonePage, DeliveryPage } from './pages/delivery.js';
 import { DepositPage, DepositResultPage } from './pages/deposit.js';
 import { Home } from './pages/home.js';
+import { NewsPage } from './pages/news.js';
 import { PriceAlertPage, PriceDetailPage } from './pages/prices.js';
 import { KycPage, PersonalInfoPage, ProfilePage, VerificationPage } from './pages/kyc.js';
 import { PasscodePage, SecurityPage, SettingsPage } from './pages/security.js';
@@ -47,6 +48,7 @@ const routeTree = rootRoute.addChildren([
   page('/bank-accounts', BankAccountsPage),
   page('/bank-accounts/add', BankAddPage),
   page('/notifications', NotificationsPage),
+  page('/news/$id', NewsPage),
   page('/profile', ProfilePage),
   page('/profile/personal', PersonalInfoPage),
   page('/verification', VerificationPage),

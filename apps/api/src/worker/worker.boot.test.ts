@@ -25,6 +25,7 @@ describe('bootstrapWorker', () => {
     process.env['ORDER_EXPIRY_SWEEP_MS'] = '50';
     const worker = await bootstrapWorker();
     expect(worker.loops).toContain('order-expiry');
+    expect(worker.loops).toContain('broadcast-schedule');
     await new Promise((r) => setTimeout(r, 120)); // a few failing ticks against the closed port
     await worker.close();
     await worker.close(); // idempotent

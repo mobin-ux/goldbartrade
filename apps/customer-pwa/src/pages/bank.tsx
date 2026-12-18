@@ -367,6 +367,7 @@ function noticeLook(kind: string): { tone: NoticeTone; icon: ReactNode } {
   if (kind === 'DELIVERY_RESCHEDULED') return { tone: 'neutral', icon: <ClockIcon size={22} /> };
   if (kind === 'NEW_DEVICE_LOGIN') return { tone: 'warning', icon: <LockIcon size={22} /> };
   if (kind === 'SUPPORT_REPLY') return { tone: 'success', icon: <ChatIcon size={22} /> };
+  if (kind === 'BROADCAST') return { tone: 'neutral', icon: <BellIcon size={22} /> };
   if (kind.endsWith('_REJECTED') || kind.endsWith('_EXPIRED') || kind.endsWith('_RETURNED') || kind.endsWith('_CANCELLED')) {
     return { tone: 'neutral', icon: <CloseIcon size={22} /> };
   }
@@ -377,7 +378,7 @@ type NoticeTarget =
   | { kind: 'order' | 'deposit' | 'withdrawal' | 'delivery'; id: string }
   | { kind: 'verification' }
   | { kind: 'security' }
-  | { kind: 'ticket'; id: string }
+  | { kind: 'ticket' | 'news'; id: string }
   | { kind: 'price'; instrument: 'gold' | 'coin' };
 
 /** Where a notification leads: its order, deposit or withdrawal, or the verification levels. */
@@ -395,6 +396,8 @@ function noticeTarget(n: NotificationView): NoticeTarget | null {
   if (n.kind === 'NEW_DEVICE_LOGIN') return { kind: 'security' };
   const ticket = id('ticketId');
   if (n.kind === 'SUPPORT_REPLY' && ticket) return { kind: 'ticket', id: ticket };
+  const news = id('broadcastId');
+  if (n.kind === 'BROADCAST' && news) return { kind: 'news', id: news };
   if (n.kind === 'PRICE_ALERT') return { kind: 'price', instrument: n.data.instrument === 'EMAMI_COIN' ? 'coin' : 'gold' };
   return null;
 }
@@ -412,12 +415,17 @@ function noticeTitle(n: NotificationView): string {
     const number = typeof n.data.number === 'number' || typeof n.data.number === 'string' ? String(n.data.number) : '';
     return fillMessage(t('notification.SUPPORT_REPLY'), { number: toPersianDigits(number) });
   }
+  if (n.kind === 'BROADCAST' && typeof n.data.title === 'string') return n.data.title;
   return tDynamic(`notification.${n.kind}`);
 }
+
+/** A staff message also shows its text, as the AdminBroadcast preview does; the page has all of it. */
+const noticeBody = (n: NotificationView): string | null => (n.kind === 'BROADCAST' && typeof n.data.body === 'string' ? n.data.body : null);
 
 function NoticeItem({ n, onOpen }: { n: NotificationView; onOpen: (() => void) | null }) {
   const look = noticeLook(n.kind);
   const unread = n.readAt === null;
+  const text = noticeBody(n);
   const body = (
     <>
       <span className={`notice-item__tile notice-item__tile--${look.tone}`}>{look.icon}</span>
@@ -425,6 +433,7 @@ function NoticeItem({ n, onOpen }: { n: NotificationView; onOpen: (() => void) |
         <span className="notice-item__title" {...(unread ? { 'data-unread': '' } : {})}>
           {noticeTitle(n)}
         </span>
+        {text ? <span className="notice-item__body">{text}</span> : null}
         <span className="notice-item__time">{formatTehranJalali(new Date(n.createdAt), 'HH:mm')}</span>
       </span>
       {unread ? <span role="img" aria-label={t('notifications.unread')} className="notice-item__dot" /> : null}
@@ -452,6 +461,7 @@ export function NotificationsPage() {
     else if (to.kind === 'delivery') void navigate({ to: '/delivery/$id', params: { id: to.id } });
     else if (to.kind === 'price') void navigate({ to: '/prices/$instrument', params: { instrument: to.instrument } });
     else if (to.kind === 'security') void navigate({ to: '/security' });
+    else if (to.kind === 'news') void navigate({ to: '/news/$id', params: { id: to.id } });
     else if (to.kind === 'ticket') void navigate({ to: '/support/tickets/$id', params: { id: to.id } });
     else void navigate({ to: '/verification' });
   };

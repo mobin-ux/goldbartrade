@@ -40,6 +40,8 @@ function stubApi(routes: Record<string, Reply>) {
         return Response.json(body, { status });
       }
       if (route !== undefined) return Response.json(route);
+      // Slice 6d: no staff message is on the home screen unless a test puts one there.
+      if (call.path === '/v1/broadcasts/banner') return Response.json({ banner: null });
       return Response.json({ code: 'UNAUTHORIZED', message: 'x' }, { status: 401 });
     }),
   );

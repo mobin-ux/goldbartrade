@@ -545,6 +545,38 @@ export interface SupportCannedRepliesTable {
   updated_at: Timestamp;
 }
 
+export type BroadcastChannel = 'IN_APP' | 'HOME_BANNER';
+export type BroadcastAudience = 'ALL' | 'GOLD_HOLDERS' | 'LEVEL_3' | 'NO_RECENT_TRADE';
+export type BroadcastStatus = 'SCHEDULED' | 'SENT' | 'CANCELLED';
+
+/** 034: one staff message to a group of customers (AdminBroadcast.dc.html). */
+export interface BroadcastsTable {
+  id: Generated<string>;
+  channel: BroadcastChannel;
+  audience: BroadcastAudience;
+  title: string;
+  body: string;
+  status: ColumnType<BroadcastStatus, BroadcastStatus | undefined, BroadcastStatus>;
+  scheduled_at: Timestamp;
+  sent_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  recipients: ColumnType<number | null, number | null | undefined, number | null>;
+  banner_until: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  created_by: string;
+  cancelled_by: ColumnType<string | null, string | null | undefined, string | null>;
+  cancelled_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+/** 034: who a sent message reached, and whether they opened or closed it. */
+export interface BroadcastRecipientsTable {
+  broadcast_id: string;
+  customer_id: string;
+  notification_id: string | null;
+  opened_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  dismissed_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+}
+
 export interface CustomerNotificationsTable {
   id: Generated<string>;
   customer_id: string;
@@ -1305,6 +1337,8 @@ export interface Database {
   support_tickets: SupportTicketsTable;
   support_messages: SupportMessagesTable;
   support_canned_replies: SupportCannedRepliesTable;
+  broadcasts: BroadcastsTable;
+  broadcast_recipients: BroadcastRecipientsTable;
   safe_access_log: SafeAccessLogTable;
   inventory_code_counters: InventoryCodeCountersTable;
   inventory_pieces: InventoryPiecesTable;

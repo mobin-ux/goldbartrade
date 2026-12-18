@@ -1216,6 +1216,61 @@ export const cannedReplyUpdateSchema = z
   .strict()
   .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to change' });
 
+// ───────── Broadcasts (Phase 6 slice d, part 2: AdminBroadcast.dc.html) ─────────
+
+/** In-app only for now; the board's SMS options are shown disabled (P6-34). */
+export const BROADCAST_CHANNELS = ['IN_APP', 'HOME_BANNER'] as const;
+export type BroadcastChannel = (typeof BROADCAST_CHANNELS)[number];
+export const BROADCAST_AUDIENCES = ['ALL', 'GOLD_HOLDERS', 'LEVEL_3', 'NO_RECENT_TRADE'] as const;
+export type BroadcastAudience = (typeof BROADCAST_AUDIENCES)[number];
+export const BROADCAST_STATUSES = ['SCHEDULED', 'SENT', 'CANCELLED'] as const;
+export const BROADCAST_TITLE_MAX = 80;
+export const BROADCAST_BODY_MAX = 500;
+
+export const broadcastCreateSchema = z
+  .object({
+    channel: z.enum(BROADCAST_CHANNELS),
+    audience: z.enum(BROADCAST_AUDIENCES),
+    title: z.string().trim().min(1).max(BROADCAST_TITLE_MAX),
+    body: z.string().trim().min(1).max(BROADCAST_BODY_MAX),
+    /** null sends it at once. */
+    scheduledAt: z.string().datetime({ offset: true }).nullable(),
+  })
+  .strict();
+export type BroadcastCreate = z.infer<typeof broadcastCreateSchema>;
+export const broadcastActionSchema = z.object({}).strict();
+
+export const staffBroadcastRowSchema = z.object({
+  id: uuidSchema,
+  channel: z.enum(BROADCAST_CHANNELS),
+  audience: z.enum(BROADCAST_AUDIENCES),
+  title: z.string(),
+  body: z.string(),
+  status: z.enum(BROADCAST_STATUSES),
+  /** When it is (or was) due; the moment it was written for a message sent at once. */
+  scheduledAt: z.string(),
+  sentAt: z.string().nullable(),
+  /** Customers it reached; null until it is sent. */
+  recipients: z.number().int().nullable(),
+  opened: z.number().int(),
+  createdBy: z.string(),
+});
+export type StaffBroadcastRow = z.infer<typeof staffBroadcastRowSchema>;
+export const staffBroadcastListSchema = z.object({
+  /** Customers each group reaches now (blocked ones and those with news off are left out). */
+  audiences: z.record(z.enum(BROADCAST_AUDIENCES), z.number().int()),
+  noTradeDays: z.number().int(),
+  bannerDays: z.number().int(),
+  broadcasts: z.array(staffBroadcastRowSchema),
+});
+export type StaffBroadcastList = z.infer<typeof staffBroadcastListSchema>;
+
+/** A message as the customer reads it. */
+export const customerBroadcastSchema = z.object({ id: uuidSchema, title: z.string(), body: z.string(), sentAt: z.string() });
+export type CustomerBroadcast = z.infer<typeof customerBroadcastSchema>;
+export const customerBroadcastResponseSchema = z.object({ broadcast: customerBroadcastSchema });
+export const homeBannerResponseSchema = z.object({ banner: customerBroadcastSchema.nullable() });
+
 // Staff (AdminDelivery)
 export const STAFF_DELIVERY_FILTERS = ['ALL', ...DELIVERY_STATUSES] as const;
 export const staffDeliveryListQuerySchema = z.object({

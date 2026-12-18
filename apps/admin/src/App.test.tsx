@@ -14,6 +14,9 @@ describe('admin shell', () => {
         const path = new URL(url).pathname;
         if (path === '/v1/staff/dashboard/shell') return Response.json(SHELL);
         if (path === '/v1/staff/customers') return Response.json({ customers: [] });
+        if (path === '/v1/staff/broadcasts') {
+          return Response.json({ audiences: { ALL: 12, GOLD_HOLDERS: 3, LEVEL_3: 1, NO_RECENT_TRADE: 4 }, noTradeDays: 30, bannerDays: 7, broadcasts: [] });
+        }
         return Response.json({ status: 'ok', service: 'api', version: '0.0.0', time: new Date().toISOString() });
       }),
     );
@@ -40,7 +43,7 @@ describe('admin shell', () => {
     expect(screen.getByRole('link', { name: 'تأیید دوم' }).textContent).toContain('۳');
     expect(screen.getByRole('link', { name: 'میز معاملات' }).querySelector('.adm-nav__count--danger')?.textContent).toBe('۳');
     expect(screen.getByRole('link', { name: 'اطلاع‌رسانی' }).getAttribute('aria-current')).toBe('page');
-    expect(screen.getByText('این بخش در مرحله‌های بعدی ساخته می‌شود.')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'اطلاع‌رسانی' })).toBeTruthy();
   });
 
   it('sends a mobile number from the top search to customers', async () => {

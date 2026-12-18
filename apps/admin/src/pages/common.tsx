@@ -1,4 +1,4 @@
-import { formatTehranJalali, formatTomanFromRial, t, toPersianDigits, type MessageKey } from '@sharghi/i18n';
+import { formatTehranJalali, formatTomanFromRial, t, toPersianDigits } from '@sharghi/i18n';
 import { Alert, Button, Dialog, Skeleton, StatusBadge, type StatusTone } from '@sharghi/ui';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 
@@ -174,16 +174,6 @@ export function Flash({ message }: { message: string | null }) {
     <div className="adm-flash-region" role="status" aria-live="polite">
       {message ? <div className="adm-flash">{message}</div> : null}
     </div>
-  );
-}
-
-/** Menu entries whose boards come in later admin slices. */
-export function SoonPage({ titleKey }: { titleKey: MessageKey }) {
-  return (
-    <>
-      <AdmPageHead title={t(titleKey)} />
-      <p className="adm-empty adm-card adm-card__body">{t('admin.soon')}</p>
-    </>
   );
 }
 

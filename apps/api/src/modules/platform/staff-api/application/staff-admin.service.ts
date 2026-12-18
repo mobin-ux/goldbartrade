@@ -66,6 +66,7 @@ const PERMISSION_ORDER = [
   'manage_block_customers',
   'kyc_review',
   'answer_tickets',
+  'send_broadcasts',
   'settings_staff',
 ];
 
