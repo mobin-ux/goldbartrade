@@ -443,3 +443,24 @@ export const CameraIcon = createIcon(
     <circle cx="12" cy="12.5" r="3.5" />
   </>,
 );
+
+/** Magnifier (Support.dc.html FAQ search). */
+export const SearchIcon = createIcon(
+  'SearchIcon',
+  <>
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="m20 20-4.4-4.4" />
+  </>,
+);
+
+/** Telephone receiver (Support.dc.html "تماس تلفنی"). */
+export const CallIcon = createIcon('CallIcon', <path d="M5 4h3.5l1.5 4-2 1.5a11 11 0 0 0 6.5 6.5l1.5-2 4 1.5V19a1.5 1.5 0 0 1-1.5 1.5A16 16 0 0 1 3.5 5.5 1.5 1.5 0 0 1 5 4z" />);
+
+/** Speech bubble (Support.dc.html "ارسال تیکت"). */
+export const ChatIcon = createIcon(
+  'ChatIcon',
+  <>
+    <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v10a1.5 1.5 0 0 1-1.5 1.5H9l-5 4z" />
+    <path d="M8 9h8M8 12.5h5" />
+  </>,
+);

@@ -457,5 +457,29 @@ Record unanswered business or ops questions here. Until answered, implement the 
 | P6-27 | Settings defaults. | Transactions, price alerts and news notifications on; balances shown; purchases start in Toman. The board's sample has news off, which is a sample, not a default. | Settings |
 | P6-28 | What does turning a notification group off do? | New in-app notices of that group are not created (transactions: deposits, withdrawals, orders, deliveries; alerts: price alerts; news: broadcasts). Security and identity notices (new device sign-in, KYC decisions) always go out. | Settings |
 | P6-29 | A new device sign-in. | A notice "ورود از دستگاه جدید: Safari روی iPhone" when the customer signs in with a device id and a browser never seen on their earlier sessions (not on the very first sign-in). It opens Security. | Notifications |
-| P6-30 | Settings.dc.html's "پشتیبانی و سؤالات متداول" row. | Left out until slice 6d builds support. | Settings |
+| P6-30 | Settings.dc.html's "پشتیبانی و سؤالات متداول" row. | Left out in slice 6c; shown since slice 6d, where it opens Support (as on Profile). | Settings |
 | P6-31 | The version on Settings. | The customer app's package version (now 1.0.0), fixed at build time. | Settings |
+
+## Phase 6 — decided with the owner for slice 6d (2026-12-18)
+
+| # | Topic | Decision | Where |
+|---|---|---|---|
+| P6-32 | How much support to build (Support.dc.html shows only a "ارسال تیکت" card). | Full tickets inside the app: a new-ticket form, "تیکت‌های من" and a conversation screen, built without boards; every staff reply also arrives as an in-app notification (`SUPPORT_REPLY`, always sent like security notices). | Slice 6d |
+| P6-33 | Who sends broadcasts (AdminBroadcast)? | General manager and support (`send_broadcasts`); send now or at a set time; no second approval; every send is audited. | Slice 6d, PR 2 |
+| P6-34 | Broadcast channels. | In-app notification and a dismissible home banner; the SMS options are shown disabled, marked "later". | Slice 6d, PR 2 |
+| P6-35 | Company facts on Support.dc.html (phone and hours, where customers' gold is kept, trading hours, terms, privacy). | The general manager fills them in AdminSettings ("پشتیبانی و محتوا", `content.support`, non-money, applied at once and audited). Each one stays hidden from customers while empty: no call card, no gold-storage or trading-hours question, no terms or privacy link. | Slice 6d |
+
+## Phase 6 — assumptions made while building slice 6d (support tickets; please confirm)
+
+| # | Assumption / question | Interim default | Where |
+|---|---|---|---|
+| P6-36 | Ticket topics. | The board's chips: معامله, واریز, برداشت, احراز هویت, تحویل, حساب, plus سایر. | Tickets |
+| P6-37 | Reply deadline and target. | A new ticket, or a customer message after a reply, gets a reply deadline of 2 hours (`support.reply_hours`, from "مهلت پاسخ ۲ ساعت"); open past it shows "بیش از مهلت". The first-reply target is 30 minutes (`support.first_response_target_minutes`). Both on the database clock, non-money settings. | AdminSupport |
+| P6-38 | Limits. | At most 5 open tickets per customer (`support.max_open_tickets`); subject up to 120 characters, messages up to 2000. | Tickets |
+| P6-39 | AdminSupport's KPIs. | "میانگین اولین پاسخ" averages the tickets opened in the last 7 days that got a reply; "بسته‌شده امروز" counts the Tehran day. The satisfaction rating ("رضایت ۴٫۶ از ۵") is left out: customers are not asked to rate yet. | AdminSupport |
+| P6-40 | Assignment. | A ticket is assigned to whoever replies first, unless already assigned; anyone with `answer_tickets` can reassign it to any active staff member whose role has that permission. "من" lists tickets assigned to the viewer. | AdminSupport |
+| P6-41 | Closing. | Staff and the customer can close a ticket; a closed ticket is read-only and is not reopened (the customer opens a new one). | Tickets |
+| P6-42 | What the customer sees of staff. | Replies are signed "پشتیبانی", without staff names; internal notes never reach the customer. | Tickets |
+| P6-43 | The linked item ("هر تیکت به سفارش، واریز یا برداشت مربوط وصل است"). | Optional; the customer picks one of their latest 20 orders, deposits, withdrawals or deliveries, by topic; the server checks it is theirs. Staff see its code, amount and state under the first message. | Tickets |
+| P6-44 | FAQ answers. | The board's copy; the review time comes from the gold review window setting. The search matches questions and answers (Arabic ي/ك folded). | Support |
+| P6-45 | Ready replies. | Anyone with `answer_tickets` adds and edits them (audited); they are switched off rather than deleted. Active ones appear as chips under the reply box. | AdminSupport |

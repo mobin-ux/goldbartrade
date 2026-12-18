@@ -1,5 +1,5 @@
 import type { DashboardAlert, ReportRunView, ReportVolumeView, StaffDashboard, StaffOrderList } from '@sharghi/contracts';
-import { formatGramsFromMg, formatPpmPercent, formatTehranJalali, formatToman, t, tDynamic, toPersianDigits } from '@sharghi/i18n';
+import { fillMessage, formatGramsFromMg, formatPpmPercent, formatTehranJalali, formatToman, t, tDynamic, toPersianDigits } from '@sharghi/i18n';
 import { Link } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { useStaffAction, useStaffQuery, useStaffStream } from '../api.js';
@@ -114,7 +114,7 @@ function Queues({ d, fetchedAt }: { d: StaffDashboard; fetchedAt: number }) {
   const qs = d.queues;
   const serverNow = useServerNow(d.now, fetchedAt);
   const desk = qs.deskOpen + qs.manualReview;
-  const total = desk + qs.depositsPending + qs.withdrawalsPending + qs.kycPending + qs.approvalsPending + qs.deliveriesNew;
+  const total = desk + qs.depositsPending + qs.withdrawalsPending + qs.kycPending + qs.approvalsPending + qs.deliveriesNew + qs.ticketsOpen;
   const oldest = (at: string | null) => (at ? `${t('admin.dashboardPage.oldest')} ${ago(at, d.now)}` : undefined);
   const waiting = (n: number, irr: string) => (n > 0 ? `${tomanText(irr)} ${t('admin.dashboardPage.waiting')}` : undefined);
   return (
@@ -141,8 +141,14 @@ function Queues({ d, fetchedAt }: { d: StaffDashboard; fetchedAt: number }) {
         <QueueCard to="/kyc" icon={<I.KycIcon size={18} />} count={qs.kycPending} label={t('admin.dashboardPage.kyc')} hint={oldest(qs.kycOldestAt)} />
         <QueueCard to="/approvals" icon={<I.ApprovalsIcon size={18} />} count={qs.approvalsPending} label={t('admin.dashboardPage.approvals')} hint={oldest(qs.approvalsOldestAt)} />
         <QueueCard to="/delivery" icon={<I.DeliveryIcon size={18} />} count={qs.deliveriesNew} label={t('admin.dashboardPage.delivery')} />
-        {/* Phase 6 slice d owns support; until then it stays at zero */}
-        <QueueCard to="/support" icon={<I.SupportIcon size={18} />} count={0} label={t('admin.dashboardPage.support')} hint={t('admin.reports.phase6')} />
+        <QueueCard
+          to="/support"
+          urgent={qs.ticketsOverdue > 0}
+          icon={<I.SupportIcon size={18} />}
+          count={qs.ticketsOpen}
+          label={t('admin.dashboardPage.support')}
+          hint={qs.ticketsOverdue > 0 ? fillMessage(t('admin.sup.kpi.overdue'), { n: toPersianDigits(qs.ticketsOverdue) }) : undefined}
+        />
       </div>
     </section>
   );

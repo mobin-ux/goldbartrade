@@ -127,6 +127,7 @@ describe('admin slice E', () => {
               deliveryFees: { bars: { '1000': null, '2500': null, '5000': null, '10000': null, '20000': null }, coin: null },
               deliveryGallery: { name: 'گالری شرقی گلد، اصفهان', address: null, hours: null },
               deliveryLeadHours: 24,
+              supportContent: { phone: null, hours: null, goldStorage: null, tradingHours: null, terms: null, privacy: null },
             },
             noTradeHoldHours: 24,
             feePpm: { GOLD_750: '5000', EMAMI_COIN: '5000' },
@@ -186,6 +187,7 @@ describe('admin slice E', () => {
               deliveryFees: { bars: { '1000': null, '2500': null }, coin: null },
               deliveryGallery: { name: 'گالری شرقی گلد، اصفهان', address: null, hours: null },
               deliveryLeadHours: 24,
+              supportContent: { phone: null, hours: null, goldStorage: null, tradingHours: null, terms: null, privacy: null },
             },
             noTradeHoldHours: 24,
             feePpm: { GOLD_750: '5000', EMAMI_COIN: '5000' },
@@ -214,6 +216,58 @@ describe('admin slice E', () => {
     expect(posts[0]?.body).toEqual({ deliveryFees: { bars: { '1000': '450000', '2500': '650000' }, coin: '300000' } });
   });
 
+  it('settings: the support page facts save at once, and a bad phone blocks the save', async () => {
+    const calls = stubApi(
+      {
+        '/v1/staff/auth/me': ME,
+        '/v1/staff/settings/admin': {
+          settings: {
+            values: {
+              reviewWindowSeconds: 120,
+              autoApprovalCapMg: '5000',
+              autoApprovalCapCoins: '1',
+              priceTolerancePpm: '5500',
+              expiryAction: 'auto_reject',
+              singleApproverCapToman: '300000000',
+              noTradeRule: 'manual_review',
+              supervisoryEnabled: false,
+              deliveryFees: { bars: { '1000': null }, coin: null },
+              deliveryGallery: { name: 'گالری شرقی گلد، اصفهان', address: null, hours: null },
+              deliveryLeadHours: 24,
+              supportContent: { phone: null, hours: null, goldStorage: null, tradingHours: null, terms: null, privacy: null },
+            },
+            noTradeHoldHours: 24,
+            feePpm: { GOLD_750: '5000', EMAMI_COIN: '5000' },
+            minOrder: { GOLD_750: '100', EMAMI_COIN: '1' },
+            tiers: {},
+            receivingAccount: null,
+            deliverySizesMg: ['1000'],
+            pending: [],
+          },
+        },
+        '/v1/staff/treasury/policies': {
+          policies: { minCompanyGoldMg: '100000', freeLiquidityToman: '1000000000', profitToGoldPpm: '500000', targetMg: '150000', bandMg: '20000', taxRatePpm: null, pending: [] },
+        },
+      },
+      { '/v1/staff/settings/admin': { status: 200, body: { approvals: [], applied: ['supportContent'] } } },
+    );
+    render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/settings'] }))} />);
+    const phone = await screen.findByLabelText('شماره تماس پشتیبانی', { selector: 'input' });
+    const save = screen.getByRole('button', { name: 'ذخیره برای تأیید دوم' }) as HTMLButtonElement;
+    fireEvent.change(phone, { target: { value: 'تلفن' } });
+    expect(await screen.findByText('یکی از مقدارها درست نیست؛ فقط عدد، بدون گرد کردن.')).toBeTruthy();
+    expect(save.disabled).toBe(true);
+    fireEvent.change(phone, { target: { value: '۰۲۱ ۱۲۳۴-۵۶۷۸' } });
+    fireEvent.change(screen.getByLabelText('ساعات رسمی معامله', { selector: 'input' }), { target: { value: ' شنبه تا چهارشنبه ۱۰ تا ۱۸ ' } });
+    fireEvent.change(screen.getByLabelText('قوانین و مقررات', { selector: 'textarea' }), { target: { value: 'متن قوانین' } });
+    fireEvent.click(save);
+    expect(await screen.findByText('تغییرها ذخیره شد')).toBeTruthy();
+    const posts = calls.filter((c) => c.method === 'POST');
+    expect(posts[0]?.body).toEqual({
+      supportContent: { phone: '02112345678', hours: null, goldStorage: null, tradingHours: 'شنبه تا چهارشنبه ۱۰ تا ۱۸', terms: 'متن قوانین', privacy: null },
+    });
+  });
+
   it('settings: a value that would need rounding blocks the save', async () => {
     stubApi({
       '/v1/staff/auth/me': ME,
@@ -231,6 +285,7 @@ describe('admin slice E', () => {
             deliveryFees: { bars: { '1000': null, '2500': null, '5000': null, '10000': null, '20000': null }, coin: null },
             deliveryGallery: { name: 'گالری شرقی گلد، اصفهان', address: null, hours: null },
             deliveryLeadHours: 24,
+            supportContent: { phone: null, hours: null, goldStorage: null, tradingHours: null, terms: null, privacy: null },
           },
           noTradeHoldHours: 24,
           feePpm: { GOLD_750: '5000', EMAMI_COIN: '6000' },

@@ -25,6 +25,7 @@ import {
   BellIcon,
   CheckCircleIcon,
   ClockIcon,
+  ChatIcon,
   LockIcon,
   CloseIcon,
   ShieldCheckIcon,
@@ -365,6 +366,7 @@ function noticeLook(kind: string): { tone: NoticeTone; icon: ReactNode } {
   if (kind === 'DELIVERY_READY' || kind === 'DELIVERY_DONE') return { tone: 'success', icon: <CheckCircleIcon size={22} /> };
   if (kind === 'DELIVERY_RESCHEDULED') return { tone: 'neutral', icon: <ClockIcon size={22} /> };
   if (kind === 'NEW_DEVICE_LOGIN') return { tone: 'warning', icon: <LockIcon size={22} /> };
+  if (kind === 'SUPPORT_REPLY') return { tone: 'success', icon: <ChatIcon size={22} /> };
   if (kind.endsWith('_REJECTED') || kind.endsWith('_EXPIRED') || kind.endsWith('_RETURNED') || kind.endsWith('_CANCELLED')) {
     return { tone: 'neutral', icon: <CloseIcon size={22} /> };
   }
@@ -375,6 +377,7 @@ type NoticeTarget =
   | { kind: 'order' | 'deposit' | 'withdrawal' | 'delivery'; id: string }
   | { kind: 'verification' }
   | { kind: 'security' }
+  | { kind: 'ticket'; id: string }
   | { kind: 'price'; instrument: 'gold' | 'coin' };
 
 /** Where a notification leads: its order, deposit or withdrawal, or the verification levels. */
@@ -390,6 +393,8 @@ function noticeTarget(n: NotificationView): NoticeTarget | null {
   if (delivery) return { kind: 'delivery', id: delivery };
   if (n.kind === 'KYC_DECIDED') return { kind: 'verification' };
   if (n.kind === 'NEW_DEVICE_LOGIN') return { kind: 'security' };
+  const ticket = id('ticketId');
+  if (n.kind === 'SUPPORT_REPLY' && ticket) return { kind: 'ticket', id: ticket };
   if (n.kind === 'PRICE_ALERT') return { kind: 'price', instrument: n.data.instrument === 'EMAMI_COIN' ? 'coin' : 'gold' };
   return null;
 }
@@ -402,6 +407,10 @@ function noticeTitle(n: NotificationView): string {
     return fillMessage(t('notification.NEW_DEVICE_LOGIN'), {
       device: fillMessage(t('security.deviceName'), { browser: tDynamic(`security.browser.${browser}`), system: tDynamic(`security.system.${system}`) }),
     });
+  }
+  if (n.kind === 'SUPPORT_REPLY') {
+    const number = typeof n.data.number === 'number' || typeof n.data.number === 'string' ? String(n.data.number) : '';
+    return fillMessage(t('notification.SUPPORT_REPLY'), { number: toPersianDigits(number) });
   }
   return tDynamic(`notification.${n.kind}`);
 }
@@ -443,6 +452,7 @@ export function NotificationsPage() {
     else if (to.kind === 'delivery') void navigate({ to: '/delivery/$id', params: { id: to.id } });
     else if (to.kind === 'price') void navigate({ to: '/prices/$instrument', params: { instrument: to.instrument } });
     else if (to.kind === 'security') void navigate({ to: '/security' });
+    else if (to.kind === 'ticket') void navigate({ to: '/support/tickets/$id', params: { id: to.id } });
     else void navigate({ to: '/verification' });
   };
 

@@ -26,6 +26,8 @@ function dashboard(overrides: Partial<StaffDashboard> = {}): StaffDashboard {
       approvalsPending: 3,
       approvalsOldestAt: before(45 * 60),
       deliveriesNew: 2,
+      ticketsOpen: 4,
+      ticketsOverdue: 2,
     },
     market: { open: true, closedReason: null, closesAt: null, nextOpenAt: null, messageFa: null, extraSpreadPpm: null, orderCapMg: null, disabledSides: [], now: NOW },
     kills: [],
@@ -131,13 +133,13 @@ describe('AdminDashboard', () => {
   it('shows the queues, positions, today, the gold price, alerts and the latest orders', async () => {
     stubApi(dashboard());
     renderDashboard();
-    // queues: 4 + 7 + 4 + 5 + 3; delivery and support wait for Phase 6
-    expect(await screen.findByText('۲۵ مورد باز در کل صف‌ها')).toBeTruthy();
+    // queues: 4 + 7 + 4 + 5 + 3, 2 deliveries and 4 open tickets
+    expect(await screen.findByText('۲۹ مورد باز در کل صف‌ها')).toBeTruthy();
     expect(screen.getByText('۱٬۲۸۴٬۰۰۰٬۰۰۰ تومان در انتظار')).toBeTruthy();
     expect(screen.getByText('قدیمی‌ترین ۳ ساعت پیش')).toBeTruthy();
     expect(screen.getByText('قدیمی‌ترین ۴۵ دقیقه پیش')).toBeTruthy();
     expect(within(screen.getByRole('main')).getByText('تحویل فیزیکی')).toBeTruthy();
-    expect(screen.getAllByText('از فاز ۶')).toHaveLength(1);
+    expect(screen.getByText('۲ مورد بیش از مهلت')).toBeTruthy();
 
     // positions
     expect(screen.getByText('۱۱۴٫۹۰٪')).toBeTruthy();

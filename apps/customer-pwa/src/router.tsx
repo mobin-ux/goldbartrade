@@ -13,6 +13,7 @@ import { Home } from './pages/home.js';
 import { PriceAlertPage, PriceDetailPage } from './pages/prices.js';
 import { KycPage, PersonalInfoPage, ProfilePage, VerificationPage } from './pages/kyc.js';
 import { PasscodePage, SecurityPage, SettingsPage } from './pages/security.js';
+import { NewTicketPage, PrivacyPage, SupportPage, TermsPage, TicketPage, TicketsPage } from './pages/support.js';
 import { BuyPage, SellPage, TradeSheetPage } from './pages/trade.js';
 import { OrderDetailPage } from './pages/activity.js';
 import { TransactionsPage, WalletPage } from './pages/wallet.js';
@@ -52,6 +53,12 @@ const routeTree = rootRoute.addChildren([
   page('/settings', SettingsPage),
   page('/security', SecurityPage),
   page('/passcode', PasscodePage),
+  page('/support', SupportPage),
+  page('/support/new', NewTicketPage),
+  page('/support/tickets', TicketsPage),
+  page('/support/tickets/$id', TicketPage),
+  page('/support/terms', TermsPage),
+  page('/support/privacy', PrivacyPage),
   page('/prices/$instrument', PriceDetailPage),
   createRoute({
     getParentRoute: () => rootRoute,

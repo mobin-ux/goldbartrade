@@ -102,7 +102,7 @@ export function CustomerDetailPage() {
           </p>
         </div>
         <div className="adm-actions">
-          <Link to="/support" className="adm-btn adm-btn--secondary">
+          <Link to="/support" search={{ customerId: id }} className="adm-btn adm-btn--secondary">
             <I.MessageIcon />
             <span>{t('admin.cd.message')}</span>
           </Link>
