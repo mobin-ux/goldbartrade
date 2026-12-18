@@ -22,7 +22,7 @@ import { PasswordChangePage } from './pages/password.js';
 import { SettingsPage } from './pages/settings.js';
 import { StaffPage } from './pages/staff.js';
 import { SupportPage } from './pages/support.js';
-import { SoonPage } from './pages/common.js';
+import { BroadcastPage } from './pages/broadcast.js';
 import { DeliveryPage } from './pages/delivery.js';
 import { PricingPage } from './pages/pricing.js';
 import { FinancePage } from './pages/finance.js';
@@ -71,7 +71,7 @@ const routeTree = rootRoute.addChildren([
   // boards of later admin slices: the menu links them, the page says they are coming
   page('/delivery', DeliveryPage),
   withQuery('/support', SupportPage),
-  page('/broadcast', () => <SoonPage titleKey="admin.nav.broadcast" />),
+  page('/broadcast', BroadcastPage),
   page('/settings', SettingsPage),
   page('/staff', StaffPage),
   page('/login', StaffLoginPage),

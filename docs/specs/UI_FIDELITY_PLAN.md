@@ -49,7 +49,7 @@ states. `design/` stays read-only.
 | C ✅ | AdminDeposits, AdminWithdrawals, AdminCustomers, AdminCustomer, AdminKyc | admin money and customer pages | Receipt review, payouts, customer file with notes, KYC queue. Probe diffs empty apart from UI-41…UI-53. |
 | D ✅ | AdminTreasury, AdminHedge, AdminCounterparties, AdminReconcile, AdminFinance, AdminReports | admin back-office pages | Vault, hedging, partners, day close, finance and reports. Probe diffs empty apart from UI-54…UI-73. |
 | E ✅ | AdminLogin, AdminSettings, AdminStaff, AdminAudit | sign-in and system pages | Settings, staff and audit need their own APIs. |
-| F (Phase 6) | AdminDelivery ✅, AdminSupport ✅, AdminBroadcast | `/delivery` built in 6b, `/support` in 6d; `/broadcast` next | Built with the Phase 6 backend. |
+| F (Phase 6) | AdminDelivery ✅, AdminSupport ✅, AdminBroadcast ✅ | `/delivery` built in 6b, `/support` and `/broadcast` in 6d | Built with the Phase 6 backend. |
 
 Each slice: typecheck, lint, tests, an empty probe diff per board, then a PR.
 
@@ -217,6 +217,17 @@ Each slice: typecheck, lint, tests, an empty probe diff per board, then a PR.
   and privacy (applied at once).
 - Checking: the fixture API serves the tickets of both sides from one list. At 390×844 Support
   matches its board; the admin thread was checked at desktop width.
+
+## Slice 6d, part 2 built (broadcasts)
+
+- AdminBroadcast at `/broadcast`: the message form (channel, group, title, text with a counter, now or
+  a Jalali date and time), the group's size before sending (P6-47), a confirmation naming it for "now",
+  the list of sent, waiting and cancelled messages with the opened share (P6-51), the preview and the
+  automatic messages for information (P6-48). SMS options are disabled (P6-34); no test send (P6-52).
+- Customer app: the home banner, the message in Notifications and `/news/$id` (no boards, P6-46).
+- The worker's `broadcast-schedule` loop sends waiting messages (`BROADCAST_SCHEDULE_MS`, 10 s).
+- With this every entry of the admin menu is built, so the "coming later" page is gone.
+- Checking: a message sent in the admin app on the fixture API reaches the fixture customer.
 
 ## Admin slice A built
 

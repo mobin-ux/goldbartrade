@@ -16,6 +16,8 @@ function stubApi(routes: Record<string, unknown>) {
       if (path in routes) return Response.json(routes[path]);
       // Slice 6c: home and the buy screen read the customer's settings (defaults here).
       if (path === '/v1/preferences') return Response.json({ preferences: { notifyTransactions: true, notifyPriceAlerts: true, notifyNews: true, hideBalances: false, buyUnit: 'TOMAN' } });
+      // Slice 6d: no staff message is on the home screen unless a test puts one there.
+      if (path === '/v1/broadcasts/banner') return Response.json({ banner: null });
       return Response.json({ code: 'UNAUTHORIZED', message: 'x' }, { status: 401 });
     }),
   );

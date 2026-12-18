@@ -274,6 +274,7 @@ body {
 .notice-item__text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-inline-size: 0; }
 .notice-item__title { font-size: 15px; line-height: 24px; font-weight: 600; color: var(--text-primary); }
 .notice-item__title[data-unread] { font-weight: 700; }
+.notice-item__body { display: -webkit-box; overflow: hidden; font-size: 13px; line-height: 20px; color: var(--text-secondary); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .notice-item__time { font-size: 12px; line-height: 18px; color: var(--text-tertiary); }
 .notice-item__dot { display: block; flex-shrink: 0; inline-size: 8px; block-size: 8px; margin-block-start: 8px; border-radius: 999px; background: var(--notification); }
 
@@ -515,3 +516,14 @@ body {
 .sup-msg__who { font-size: 12px; line-height: 18px; font-weight: 600; color: var(--text-tertiary); }
 .sup-msg__body { margin: 0; font-size: 15px; line-height: 26px; color: var(--text-primary); white-space: pre-line; overflow-wrap: anywhere; }
 .sup-msg__time { font-size: 12px; line-height: 18px; color: var(--text-tertiary); }
+
+/* ───────── Staff messages: home banner and /news/$id (slice 6d, no board: P6-46) ───────── */
+.news-banner { display: flex; align-items: flex-start; gap: 4px; padding-block: 6px; padding-inline: 6px 4px; border-radius: 16px; background: var(--bg-surface); }
+.news-banner__open { display: flex; flex-direction: column; gap: 2px; flex: 1; min-inline-size: 0; padding: 6px 8px; border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.news-banner__open[data-pressed] { background: var(--bg-pressed); }
+.news-banner__title { font-size: 14px; line-height: 24px; font-weight: 600; color: var(--text-primary); }
+.news-banner__body { display: -webkit-box; overflow: hidden; font-size: 13px; line-height: 20px; color: var(--text-secondary); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.news { display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: 16px; background: var(--bg-surface); }
+.news__title { margin: 0; font-size: 18px; line-height: 28px; font-weight: 700; color: var(--text-primary); overflow-wrap: anywhere; }
+.news__time { margin: 0; font-size: 12px; line-height: 18px; color: var(--text-tertiary); }
+.news__body { margin: 8px 0 0; font-size: 15px; line-height: 28px; color: var(--text-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }

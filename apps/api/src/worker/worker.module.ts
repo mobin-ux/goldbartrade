@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../db/database.module.js';
 import { CounterpartiesModule } from '../modules/company/counterparties/counterparties.module.js';
+import { BroadcastModule } from '../modules/control/broadcast/broadcast.module.js';
 import { AccountingReportingModule } from '../modules/control/accounting-reporting/accounting-reporting.module.js';
 import { ReconciliationModule } from '../modules/control/reconciliation/reconciliation.module.js';
 import { HedgingModule } from '../modules/company/hedging/hedging.module.js';
@@ -54,6 +55,7 @@ import { WorkerLoopsService } from './worker-loops.service.js';
     CompanyRiskModule,
     ReconciliationModule,
     AccountingReportingModule,
+    BroadcastModule,
   ],
   providers: [WorkerLoopsService, WorkerJobsService],
 })

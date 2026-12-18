@@ -47,6 +47,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { useApiQuery, useCustomerStream } from '../api.js';
 import { Screen } from './common.js';
+import { HomeBanner } from './news.js';
 
 const SLUG = { GOLD_750: 'gold', EMAMI_COIN: 'coin' } as const;
 const PENDING_DEPOSIT = new Set([
@@ -398,6 +399,7 @@ export function Home() {
       ) : (
         <Skeleton height={228} />
       )}
+      <HomeBanner />
       <PendingDeposit />
       <div className="home__actions">
         <div className="home__grid">

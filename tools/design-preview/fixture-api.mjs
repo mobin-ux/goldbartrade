@@ -1779,7 +1779,8 @@ const staffMember = (id, username, displayName, roleCode, roleName, over = {}) =
 });
 const ALL_PERMS = [
   'view_dashboard_reports', 'decide_orders', 'approve_out_of_tolerance', 'submit_price_fee_changes', 'second_approval_money_price',
-  'approve_deposits', 'pay_withdrawals', 'trade_counterparties', 'open_safe', 'manage_block_customers', 'kyc_review', 'answer_tickets', 'settings_staff',
+  'approve_deposits', 'pay_withdrawals', 'trade_counterparties', 'open_safe', 'manage_block_customers', 'kyc_review', 'answer_tickets',
+  'send_broadcasts', 'settings_staff',
 ];
 const staffManagement = {
   staff: {
@@ -1798,7 +1799,7 @@ const staffManagement = {
       { code: 'DESK', name: 'میز معاملات', permissions: ['view_dashboard_reports', 'decide_orders', 'submit_price_fee_changes', 'trade_counterparties'] },
       { code: 'FINANCE', name: 'مالی', permissions: ['view_dashboard_reports', 'second_approval_money_price', 'approve_deposits', 'pay_withdrawals'] },
       { code: 'TREASURY', name: 'خزانه‌داری', permissions: ['view_dashboard_reports', 'trade_counterparties', 'open_safe'] },
-      { code: 'SUPPORT', name: 'پشتیبانی', permissions: ['view_dashboard_reports', 'kyc_review', 'answer_tickets'] },
+      { code: 'SUPPORT', name: 'پشتیبانی', permissions: ['view_dashboard_reports', 'kyc_review', 'answer_tickets', 'send_broadcasts'] },
       { code: 'COMPLIANCE', name: 'انطباق', permissions: ['view_dashboard_reports', 'manage_block_customers', 'kyc_review'] },
     ],
     permissions: ALL_PERMS,
@@ -2041,7 +2042,29 @@ function staffSupportDetail(ticketId) {
   };
 }
 
+/*
+ * AdminBroadcast.dc.html (slice 6d, part 2). What staff send here reaches the fixture customer, so a
+ * message can be followed from the admin app to the customer app; the seeded rows do not.
+ */
+const BROADCAST_AUDIENCES = { ALL: 4812, GOLD_HOLDERS: 3140, LEVEL_3: 860, NO_RECENT_TRADE: 1204 };
+const broadcastRow = (n, title, body, channel, audience, recipients, percent, minutes, over = {}) => ({
+  id: id(4600 + n), title, body, channel, audience, status: 'SENT', scheduledAt: minutesAgo(minutes), sentAt: minutesAgo(minutes),
+  recipients, opened: Math.round((recipients * percent) / 100), createdBy: staffNames.elham, ...over,
+});
+const broadcasts = [
+  broadcastRow(1, 'ساعت معامله جمعه', 'بازار جمعه از ساعت ۱۰ تا ۱۴ باز است.', 'IN_APP', 'ALL', 4790, 0, -20 * 60, { status: 'SCHEDULED', sentAt: null, recipients: null, opened: 0 }),
+  broadcastRow(2, 'تحویل شمش در گالری', 'از این هفته شمش‌های ۵ گرمی هم در گالری تحویل می‌شوند.', 'HOME_BANNER', 'GOLD_HOLDERS', 3122, 41, 26 * 60),
+  broadcastRow(3, 'به‌روزرسانی سامانه', 'سامانه شنبه از ساعت ۲ تا ۴ بامداد در دسترس نیست.', 'IN_APP', 'ALL', 4760, 62, 4 * 24 * 60),
+  broadcastRow(4, 'یادآوری تکمیل احراز هویت', 'با سطح ۳، سقف برداشت روزانه شما بیشتر می‌شود.', 'IN_APP', 'NO_RECENT_TRADE', 1188, 27, 9 * 24 * 60),
+];
+const myBroadcasts = []; // { ...row, readAt, dismissed }
+const customerBroadcast = (b) => ({ id: b.id, title: b.title, body: b.body, sentAt: b.sentAt });
+const broadcastNotices = () =>
+  myBroadcasts
+    .filter((b) => b.channel === 'IN_APP')
+    .map((b) => ({ id: `${b.id.slice(0, 24)}ff${b.id.slice(26)}`, kind: 'BROADCAST', data: { broadcastId: b.id, title: b.title, body: b.body }, readAt: b.readAt, createdAt: b.sentAt }));
 function staffGet(path, q) {
+  if (path === '/v1/staff/broadcasts') return { audiences: BROADCAST_AUDIENCES, noTradeDays: 30, bannerDays: 7, broadcasts };
   if (path === '/v1/staff/support/tickets') return staffSupportList(q);
   const staffTicket = /^\/v1\/staff\/support\/tickets\/([^/]+)$/.exec(path);
   if (staffTicket) return staffSupportDetail(staffTicket[1]);
@@ -2062,7 +2085,7 @@ function staffGet(path, q) {
         username: 'elham',
         displayName: staffNames.elham,
         role: 'GENERAL_MANAGER',
-        permissions: ['decide_orders', 'settings_staff', 'answer_tickets'],
+        permissions: ['decide_orders', 'settings_staff', 'answer_tickets', 'send_broadcasts'],
       },
     };
   if (path === '/v1/staff/reports/customer-growth')
@@ -2444,6 +2467,53 @@ createServer((req, res) => {
       Object.assign(found, b ?? {});
       send(200, { reply: found });
     });
+  }
+  // Broadcasts (slice 6d, part 2)
+  if (req.method === 'POST' && path === '/v1/staff/broadcasts') {
+    return void readJson(req).then((b) => {
+      const later = b?.scheduledAt ?? null;
+      const row = broadcastRow(broadcasts.length + 1, b?.title ?? '', b?.body ?? '', b?.channel ?? 'IN_APP', b?.audience ?? 'ALL', BROADCAST_AUDIENCES[b?.audience] ?? 0, 0, 0,
+        later ? { status: 'SCHEDULED', scheduledAt: later, sentAt: null, recipients: null, opened: 0 } : {});
+      broadcasts.unshift(row);
+      if (!later) myBroadcasts.unshift({ ...row, readAt: null, dismissed: false });
+      send(201, { broadcast: row });
+    });
+  }
+  const broadcastCancel = /^\/v1\/staff\/broadcasts\/([^/]+)\/cancel$/.exec(path);
+  if (req.method === 'POST' && broadcastCancel) {
+    return void readJson(req).then(() => {
+      const found = broadcasts.find((b) => b.id === broadcastCancel[1]);
+      if (!found) return send(404, { code: 'NOT_FOUND', message: 'no broadcast' });
+      if (found.status !== 'SCHEDULED') return send(409, { code: 'ILLEGAL_STATE', message: found.status });
+      found.status = 'CANCELLED';
+      send(200, { broadcast: found });
+    });
+  }
+  if (req.method === 'GET' && path === '/v1/broadcasts/banner') {
+    const up = myBroadcasts.find((b) => b.channel === 'HOME_BANNER' && !b.dismissed);
+    return void send(200, { banner: up ? customerBroadcast(up) : null });
+  }
+  const myBroadcast = /^\/v1\/broadcasts\/([^/]+)(\/open|\/dismiss)?$/.exec(path);
+  if (myBroadcast) {
+    const found = myBroadcasts.find((b) => b.id === myBroadcast[1]);
+    if (!found) return void send(404, { code: 'NOT_FOUND', message: 'no message' });
+    if (req.method === 'GET' && !myBroadcast[2]) return void send(200, { broadcast: customerBroadcast(found) });
+    if (req.method === 'POST' && myBroadcast[2]) {
+      return void readJson(req).then(() => {
+        if (myBroadcast[2] === '/dismiss') found.dismissed = true;
+        else {
+          const row = broadcasts.find((b) => b.id === found.id);
+          if (row && !found.readAt) row.opened += 1;
+          found.readAt = found.readAt ?? new Date().toISOString();
+        }
+        send(200, { ok: true });
+      });
+    }
+  }
+  if (req.method === 'GET' && path === '/v1/notifications' && myBroadcasts.length > 0) {
+    const base = (newCustomer ? NEW_CUSTOMER : fixtures)[path];
+    const notes = broadcastNotices();
+    return void send(200, { unread: base.unread + notes.filter((n) => !n.readAt).length, notifications: [...notes, ...base.notifications] });
   }
   if (req.method === 'POST' && path === '/v1/staff/hedging/proposal') {
     return void readJson(req).then(() => send(200, staffProposal));

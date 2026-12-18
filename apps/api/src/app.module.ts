@@ -6,6 +6,7 @@ import { InventoryModule } from './modules/company/inventory/inventory.module.js
 import { DeliveryModule } from './modules/company/delivery/delivery.module.js';
 import { CompanyRiskModule } from './modules/company/risk/company-risk.module.js';
 import { DashboardModule } from './modules/control/dashboard/dashboard.module.js';
+import { BroadcastModule } from './modules/control/broadcast/broadcast.module.js';
 import { SupportModule } from './modules/control/support/support.module.js';
 import { AccountingReportingModule } from './modules/control/accounting-reporting/accounting-reporting.module.js';
 import { ReconciliationModule } from './modules/control/reconciliation/reconciliation.module.js';
@@ -61,6 +62,7 @@ import { StaffApiModule } from './modules/platform/staff-api/staff-api.module.js
     AccountingReportingModule,
     DashboardModule,
     SupportModule,
+    BroadcastModule,
     StagingToolsModule,
   ],
 })
