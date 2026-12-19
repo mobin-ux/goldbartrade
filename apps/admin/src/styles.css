@@ -5713,3 +5713,15 @@ body {
 @media (max-width: 760px) {
   .adm-bc__pair { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ───────── Bank statement file and hand check (P6-53, P6-54; no board) ───────── */
+.sg-dialog-modal:has(.adm-dlg--wide) { inline-size: min(760px, calc(100vw - 32px)); max-inline-size: none; }
+.adm-dlg input[type='file'] { max-inline-size: 100%; font: inherit; font-size: 13px; }
+.adm-bank__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; align-items: start; }
+.adm-bank__rows { border: 1px solid var(--border-subtle); border-radius: 12px; }
+.adm-bank__rows .adm-tbl td { padding: 8px 12px; font-size: 13px; line-height: 20px; color: var(--text-tertiary); }
+.adm-bank__rows .adm-tbl td[data-used='1'] { color: var(--text-primary); font-weight: 600; background: var(--bg-page); }
+.adm-bank__rows:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.adm-bank__read { display: flex; flex-direction: column; gap: 4px; min-inline-size: 0; }
+.adm-bank__sum { margin: 0; font-size: 15px; line-height: 24px; font-weight: 700; color: var(--text-primary); }
+.adm-bank__line-sub { display: block; font-size: 12px; line-height: 18px; font-weight: 400; color: var(--text-tertiary); }

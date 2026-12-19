@@ -15,7 +15,7 @@ import { LedgerService } from '../../../money-core/ledger/application/ledger.ser
 import { freeLiquidity } from '../../../money-core/ledger/domain/cash-position.js';
 import { CoverageBreachError, type JournalLine } from '../../../money-core/ledger/domain/ledger.domain.js';
 import { PricingService } from '../../../money-core/pricing/application/pricing.service.js';
-import { canSettleBuy, lockCapacityGuard, sellCapacity } from '../../../money-core/pricing/application/sell-capacity.js';
+import { canSettleBuy, lockTradeGuard, sellCapacity } from '../../../money-core/pricing/application/sell-capacity.js';
 import type { SupervisoryTradeReport } from '../../../platform/adapters/ports.js';
 import { AuditService } from '../../../platform/audit/audit.service.js';
 import type { HandlerResult } from '../../../platform/idempotency/idempotency.service.js';
@@ -170,7 +170,7 @@ export class OrderService {
 
     return mapDomainErrors(async () => {
       // Gates first (under the capacity lock); this order's metal counts as an open BUY.
-      await lockCapacityGuard(trx, q.instrument);
+      await lockTradeGuard(trx, q.instrument, q.side);
       const decision = await this.evaluateGates(trx, {
         instrument: q.instrument,
         side: q.side,
@@ -306,7 +306,7 @@ export class OrderService {
   // -------------------------------------------------------------------------
 
   /**
-   * Auto-approval gates. Call after `lockCapacityGuard`. `alreadyCounted` = the order row exists
+   * Auto-approval gates. Call after `lockTradeGuard`. `alreadyCounted` = the order row exists
    * in an open state, so its metal is already inside `sellCapacity`.
    */
   async evaluateGates(
@@ -403,7 +403,7 @@ export class OrderService {
       );
       return escalated;
     }
-    await lockCapacityGuard(trx, order.instrument_code);
+    await lockTradeGuard(trx, order.instrument_code, order.side);
     if (order.side === 'BUY' && !canSettleBuy(await sellCapacity(trx, order.instrument_code), order.quantity)) {
       throw new ApiException(409, ErrorCode.INSUFFICIENT_CAPACITY, 'Not enough company inventory to complete this order');
     }

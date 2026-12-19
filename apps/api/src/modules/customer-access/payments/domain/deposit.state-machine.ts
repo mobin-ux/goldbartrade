@@ -1,5 +1,5 @@
 import { tomanToRial } from '@sharghi/money';
-import type { DepositCardCheck, DepositState, DepositStatementCheck } from '../../../../db/types.js';
+import type { DepositCardCheck, DepositRejectReason, DepositState, DepositStatementCheck } from '../../../../db/types.js';
 import { defineStateMachine } from '../../common/state-machine.js';
 
 export type DepositEvent =
@@ -54,6 +54,15 @@ export function depositChecksPassed(d: {
 /** Above the single-approver cap (Toman setting) a second approver is required. */
 export function requiresSecondApproval(amountIrr: bigint, singleApproverCapToman: bigint): boolean {
   return amountIrr > tomanToRial(singleApproverCapToman);
+}
+
+/**
+ * May the customer register the same transfer again after this rejection (brief §10: the customer
+ * sees the reason and can correct it)? Not after a third-party payment, which goes back to its
+ * card, nor after a duplicate. Migration 035's unique index states the same rule.
+ */
+export function customerCanCorrect(reason: DepositRejectReason): boolean {
+  return reason !== 'CARD_OWNER_MISMATCH' && reason !== 'DUPLICATE_TRACKING';
 }
 
 export type CardOwnership = 'match' | 'mismatch' | 'unknown';

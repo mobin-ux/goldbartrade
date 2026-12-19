@@ -26,23 +26,33 @@ export function resolveDatabaseUrl(env: NodeJS.ProcessEnv = process.env): string
 
 const poolLogger = new Logger('Database');
 
+/** A request waits at most this long for a free connection, then fails instead of hanging for good. */
+export const CONNECTION_TIMEOUT_MS = 15_000;
+
 /**
- * An idle client can be killed by the server at any time (restart, failover, admin terminate,
- * `DROP DATABASE … WITH (FORCE)` in tests). node-postgres re-emits that on the pool, and an
- * unhandled `'error'` event crashes the process. The pool has already discarded the client; a
- * later query just opens a new connection. Logged with the SQLSTATE and message only.
+ * The server can close a connection at any time (restart, failover, admin terminate, `DROP
+ * DATABASE … WITH (FORCE)` in tests). Logged with the SQLSTATE and message only.
  */
-export function logIdleClientError(err: Error & { code?: string }): void {
-  poolLogger.warn(`idle database client closed by the server (${err.code ?? 'no code'}): ${err.message}`);
+export function logLostClient(err: Error & { code?: string }): void {
+  poolLogger.warn(`database connection lost (${err.code ?? 'no code'}): ${err.message}`);
 }
 
 export function createPool(options: PoolOptions = {}): pg.Pool {
   const pool = new pg.Pool({
     connectionString: options.connectionString ?? resolveDatabaseUrl(),
     max: options.max ?? 10,
+    connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
     types: createTypeOverrides(),
   });
-  pool.on('error', logIdleClientError);
+  // An unhandled 'error' event crashes the process. The pool listens on a client only while it is
+  // idle; a connection lost while a request holds it (between two queries of a transaction) emits
+  // on the client itself, so every client gets its own listener for life. The transaction then
+  // fails on its next query, PostgreSQL has already rolled it back, and the pool drops the client.
+  pool.on('connect', (client) => {
+    client.on('error', logLostClient);
+  });
+  // Idle clients are re-emitted here as well; already logged above.
+  pool.on('error', () => undefined);
   return pool;
 }
 

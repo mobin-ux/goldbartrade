@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from './app.module.js';
-import { listenAddress, trustedProxies } from './server-config.js';
+import { allowLargeUploads, listenAddress, trustedProxies } from './server-config.js';
 
 async function bootstrap(): Promise<void> {
   const proxies = trustedProxies(process.env);
@@ -12,6 +12,8 @@ async function bootstrap(): Promise<void> {
     // X-Forwarded-For, but only when the hop is one of the configured proxies.
     new FastifyAdapter({ logger: true, ...(proxies ? { trustProxy: proxies } : {}) }),
   );
+
+  allowLargeUploads(app.getHttpAdapter().getInstance());
 
   app.enableCors({
     origin: [

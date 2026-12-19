@@ -44,6 +44,7 @@ export class StaffDepositsView {
       .leftJoin('bank_statement_rows as s', 's.id', 'd.statement_row_id')
       .leftJoin('staff_users as f', 'f.id', 'd.first_approved_by')
       .leftJoin('staff_users as ap', 'ap.id', 'd.approved_by')
+      .leftJoin('staff_users as lb', 'lb.id', 'd.bank_line_by')
       .selectAll('d')
       .select([
         'b.masked',
@@ -55,6 +56,16 @@ export class StaffDepositsView {
         'p.kyc_level',
         's.occurred_at as statement_at',
         's.amount_irr as statement_irr',
+        's.tracking_number as statement_tracking',
+        's.counterparty_masked as statement_payer',
+        's.source as statement_source',
+        's.confirmed_at as statement_confirmed_at',
+        'lb.display_name as bank_line_name',
+        // the same payment under another number? (a hand-recorded line no bank file has shown yet)
+        sql<boolean>`d.state <> 'REJECTED' AND EXISTS (
+          SELECT 1 FROM bank_statement_rows m
+           WHERE m.source = 'MANUAL' AND m.confirmed_at IS NULL AND m.company_iban = a.iban
+             AND m.amount_irr = d.amount_irr AND m.id IS DISTINCT FROM d.statement_row_id AND m.matched_deposit_id IS DISTINCT FROM d.id)`.as('possible_duplicate'),
         'f.display_name as first_name_staff',
         'ap.display_name as approved_name_staff',
       ])
@@ -78,13 +89,26 @@ export class StaffDepositsView {
       rejectNote: r.reject_note,
       receivingAccount: { bankNameFa: r.bank_name_fa, ibanMasked: maskIban(r.company_iban) },
       hasReceipt: r.receipt_object_key !== null,
-      statementRow: r.statement_at && r.statement_irr !== null ? { occurredAt: iso(r.statement_at), amountIrr: r.statement_irr.toString() } : null,
+      statementRow:
+        r.statement_at && r.statement_irr !== null
+          ? {
+              occurredAt: iso(r.statement_at),
+              amountIrr: r.statement_irr.toString(),
+              trackingNumber: r.statement_tracking,
+              payerMasked: r.statement_payer,
+              source: r.statement_source,
+              confirmedByFile: r.statement_source === 'MANUAL' && r.statement_confirmed_at !== null,
+            }
+          : null,
+      bankLineBy: r.bank_line_by,
+      bankLineByName: r.bank_line_name,
+      possibleDuplicate: r.possible_duplicate,
     }));
   }
 
   async list(group: StaffDepositGroup): Promise<JsonValue> {
     const pending = [...DEPOSIT_GROUPS.pending];
-    const [deposits, agg, reason, cap] = await Promise.all([
+    const [deposits, agg, reason, cap, accounts] = await Promise.all([
       this.rows({ group }),
       this.db
         .selectFrom('deposits')
@@ -111,6 +135,7 @@ export class StaffDepositsView {
         .limit(1)
         .executeTakeFirst(),
       this.settings.getBigInt('payments.single_approver_cap_toman'),
+      this.db.selectFrom('company_receiving_accounts').select(['id', 'bank_name_fa', 'iban']).where('active', '=', true).orderBy('created_at').execute(),
     ]);
     return {
       deposits,
@@ -125,6 +150,7 @@ export class StaffDepositsView {
         avgReviewSeconds: agg.avg_review === null ? null : Number(agg.avg_review),
       },
       singleApproverCapToman: cap.toString(),
+      receivingAccounts: accounts.map((a) => ({ id: a.id, bankNameFa: a.bank_name_fa, ibanMasked: maskIban(a.iban) })),
     };
   }
 

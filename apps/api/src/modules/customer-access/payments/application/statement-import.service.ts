@@ -1,5 +1,6 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ErrorCode } from '@sharghi/contracts';
+import { sql } from 'kysely';
 import { uuidv7 } from 'uuidv7';
 import type { RequestMeta } from '../../../../common/http.js';
 import type { Db } from '../../../../db/kysely.js';
@@ -14,9 +15,30 @@ import type { HandlerResult } from '../../../platform/idempotency/idempotency.se
 import { ibanBankCode, maskCounterparty } from '../../common/identifiers.js';
 import { PiiCipher } from '../../common/pii-cipher.js';
 import { okResult, refusal } from '../../common/results.js';
+import type { BankFileCredit } from '../domain/bank-file-mapping.js';
 import { DepositService } from './deposit.service.js';
 
 export type ParsedStatement = { ok: true; lines: StatementLine[] } | { ok: false; result: HandlerResult };
+
+export interface CreditConflict {
+  trackingNumber: string;
+  fileIrr: string;
+  recordedIrr: string;
+  /** The recorded line was typed by hand. */
+  manual: boolean;
+}
+
+export interface StoredCredits {
+  importId: string;
+  inserted: number;
+  alreadyKnown: number;
+  confirmedManual: number;
+  conflicts: CreditConflict[];
+  candidateDepositIds: string[];
+}
+
+const INSERT_CHUNK = 500;
+const RECHECK_PARALLEL = 4;
 
 /** Result of storing the lines of a v2 statement: the deposits to re-check, or the first conflicting line. */
 export type StoredLines = { ok: true; candidateDepositIds: string[] } | { ok: false; line: number; message: string };
@@ -29,6 +51,8 @@ export type StoredLines = { ok: true; candidateDepositIds: string[] } | { ok: fa
  */
 @Injectable()
 export class StatementImportService {
+  private readonly logger = new Logger('StatementImport');
+
   constructor(
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(PiiCipher) private readonly pii: PiiCipher,
@@ -108,7 +132,7 @@ export class StatementImportService {
       if (!id) {
         const existing = await trx
           .selectFrom('bank_statement_rows')
-          .select(['id', 'statement_id', 'direction', 'amount_irr', 'occurred_at'])
+          .select(['id', 'statement_id', 'direction', 'amount_irr', 'occurred_at', 'source', 'confirmed_at'])
           .where('company_iban', '=', line.companyIban)
           .where('tracking_number', '=', line.trackingNumber)
           .forUpdate()
@@ -117,55 +141,145 @@ export class StatementImportService {
           existing.statement_id === null &&
           existing.direction === line.direction &&
           existing.amount_irr === line.amountIrr &&
-          existing.occurred_at.getTime() === line.occurredAt.getTime();
+          // a person typing from the bank's website may round the time; the figures must be equal
+          (existing.source === 'MANUAL' || existing.occurred_at.getTime() === line.occurredAt.getTime());
         if (!same) {
           return { ok: false, line: index + 2, message: 'this account already has a different line with this tracking number' };
         }
         await trx.updateTable('bank_statement_rows').set({ statement_id: statementId }).where('id', '=', existing.id).execute();
+        if (existing.source === 'MANUAL' && existing.confirmed_at === null) await this.confirmManual(trx, statementId, [existing.id]);
       }
       if (line.direction === 'CREDIT') keys.push({ bankCode: ibanBankCode(line.companyIban), trackingNumber: line.trackingNumber });
     }
     return { ok: true, candidateDepositIds: await this.candidateDeposits(trx, keys) };
   }
 
-  /** Re-run the automatic deposit checks (outside any transaction: the card inquiry is external). */
+  /**
+   * Stores the credits of a bank file. A line already known with the same amount is skipped (and
+   * confirms a hand-recorded one); one known with another amount, or repeated inside the file, is
+   * reported for a person to look at and never overwrites anything.
+   */
+  async storeCredits(trx: Db, staffId: string, companyIban: string, credits: readonly BankFileCredit[]): Promise<StoredCredits> {
+    const importId = uuidv7();
+    const conflicts: CreditConflict[] = [];
+    const unique = new Map<string, BankFileCredit>();
+    for (const c of credits) {
+      const first = unique.get(c.trackingNumber);
+      if (first) conflicts.push({ trackingNumber: c.trackingNumber, fileIrr: c.amountIrr.toString(), recordedIrr: first.amountIrr.toString(), manual: false });
+      else unique.set(c.trackingNumber, c);
+    }
+    const lines = [...unique.values()];
+    let inserted = 0;
+    let alreadyKnown = 0;
+    const confirm: string[] = [];
+    for (let i = 0; i < lines.length; i += INSERT_CHUNK) {
+      const chunk = lines.slice(i, i + INSERT_CHUNK);
+      const added = await trx
+        .insertInto('bank_statement_rows')
+        .values(chunk.map((c) => this.rowOf(importId, staffId, null, { trackingNumber: c.trackingNumber, direction: 'CREDIT', amountIrr: c.amountIrr, occurredAt: c.occurredAt, counterpartyRef: c.payerRef, companyIban })))
+        .onConflict((oc) => oc.constraint('bank_statement_rows_account_tracking_uq').doNothing())
+        .returning('tracking_number')
+        .execute();
+      inserted += added.length;
+      if (added.length === chunk.length) continue;
+      const fresh = new Set(added.map((r) => r.tracking_number));
+      const known = chunk.filter((c) => !fresh.has(c.trackingNumber));
+      const existing = await trx
+        .selectFrom('bank_statement_rows')
+        .select(['id', 'tracking_number', 'amount_irr', 'direction', 'source', 'confirmed_at'])
+        .where('company_iban', '=', companyIban)
+        .where('tracking_number', 'in', known.map((c) => c.trackingNumber))
+        .execute();
+      const byNumber = new Map(existing.map((r) => [r.tracking_number, r]));
+      for (const c of known) {
+        const r = byNumber.get(c.trackingNumber)!;
+        if (r.amount_irr !== c.amountIrr || r.direction !== 'CREDIT') {
+          conflicts.push({ trackingNumber: c.trackingNumber, fileIrr: c.amountIrr.toString(), recordedIrr: r.amount_irr.toString(), manual: r.source === 'MANUAL' });
+        } else {
+          alreadyKnown += 1;
+          if (r.source === 'MANUAL' && r.confirmed_at === null) confirm.push(r.id);
+        }
+      }
+    }
+    if (confirm.length > 0) await this.confirmManual(trx, importId, confirm);
+    const bankCode = ibanBankCode(companyIban);
+    const candidateDepositIds = await this.candidateDeposits(trx, lines.map((c) => ({ bankCode, trackingNumber: c.trackingNumber })));
+    return { importId, inserted, alreadyKnown, confirmedManual: confirm.length, conflicts, candidateDepositIds };
+  }
+
+  private async confirmManual(trx: Db, importId: string, ids: readonly string[]): Promise<void> {
+    await trx
+      .updateTable('bank_statement_rows')
+      .set({ confirmed_import_id: importId, confirmed_at: sql<Date>`now()` })
+      .where('id', 'in', [...ids])
+      .where('confirmed_at', 'is', null)
+      .execute();
+  }
+
+  /**
+   * Re-run the automatic deposit checks (outside any transaction: the card inquiry is external). A
+   * few at a time, and one that fails does not stop the others: staff can recheck it.
+   */
   async recheckDeposits(ids: readonly string[]): Promise<void> {
-    for (const id of ids) {
-      await this.deposits.runChecks(id);
+    for (let i = 0; i < ids.length; i += RECHECK_PARALLEL) {
+      const done = await Promise.allSettled(ids.slice(i, i + RECHECK_PARALLEL).map((id) => this.deposits.runChecks(id)));
+      const failed = done.filter((r) => r.status === 'rejected').length;
+      if (failed > 0) this.logger.warn(`${failed} deposit check(s) failed after a statement import`);
     }
   }
 
-  private async insertLine(trx: Db, importId: string, staffId: string, statementId: string | null, line: StatementLine): Promise<string | null> {
+  /** One line typed by a person from the bank's website or app. Null when the number is already recorded. */
+  insertManualLine(trx: Db, staffId: string, line: StatementLine): Promise<string | null> {
+    return this.insertLine(trx, uuidv7(), staffId, null, line, 'MANUAL');
+  }
+
+  private rowOf(importId: string, staffId: string, statementId: string | null, line: StatementLine) {
+    const ref = line.counterpartyRef;
+    return {
+      import_id: importId,
+      statement_id: statementId,
+      direction: line.direction,
+      bank_code: ibanBankCode(line.companyIban),
+      tracking_number: line.trackingNumber,
+      amount_irr: line.amountIrr,
+      occurred_at: line.occurredAt,
+      counterparty_enc: ref === null ? null : this.pii.encrypt(ref),
+      counterparty_index: ref === null ? null : this.pii.blindIndex('bank_number', ref),
+      counterparty_masked: ref === null ? null : maskCounterparty(ref),
+      company_iban: line.companyIban,
+      imported_by: staffId,
+    };
+  }
+
+  private async insertLine(trx: Db, importId: string, staffId: string, statementId: string | null, line: StatementLine, source: 'FILE' | 'MANUAL' = 'FILE'): Promise<string | null> {
     const row = await trx
       .insertInto('bank_statement_rows')
-      .values({
-        import_id: importId,
-        statement_id: statementId,
-        direction: line.direction,
-        bank_code: ibanBankCode(line.companyIban),
-        tracking_number: line.trackingNumber,
-        amount_irr: line.amountIrr,
-        occurred_at: line.occurredAt,
-        counterparty_enc: this.pii.encrypt(line.counterpartyRef),
-        counterparty_index: this.pii.blindIndex('bank_number', line.counterpartyRef),
-        counterparty_masked: maskCounterparty(line.counterpartyRef),
-        company_iban: line.companyIban,
-        imported_by: staffId,
-      })
+      .values({ ...this.rowOf(importId, staffId, statementId, line), source })
       .onConflict((oc) => oc.constraint('bank_statement_rows_account_tracking_uq').doNothing())
       .returning('id')
       .executeTakeFirst();
     return row?.id ?? null;
   }
 
+  /** Open receipts that claim one of these lines (one array parameter per bank, so any file size works). */
   private async candidateDeposits(trx: Db, keys: ReadonlyArray<{ bankCode: string; trackingNumber: string }>): Promise<string[]> {
-    if (keys.length === 0) return [];
-    const rows = await trx
-      .selectFrom('deposits')
-      .select('id')
-      .where('state', 'in', ['SUBMITTED', 'UNDER_REVIEW', 'AWAITING_STATEMENT'])
-      .where((eb) => eb.or(keys.map((k) => eb.and([eb('bank_code', '=', k.bankCode), eb('tracking_number', '=', k.trackingNumber)]))))
-      .execute();
-    return rows.map((r) => r.id);
+    const byBank = new Map<string, string[]>();
+    for (const k of keys) {
+      const list = byBank.get(k.bankCode);
+      if (list) list.push(k.trackingNumber);
+      else byBank.set(k.bankCode, [k.trackingNumber]);
+    }
+    const ids: string[] = [];
+    for (const [bankCode, numbers] of byBank) {
+      const rows = await trx
+        .selectFrom('deposits')
+        .select('id')
+        .where('state', 'in', ['SUBMITTED', 'UNDER_REVIEW', 'AWAITING_STATEMENT'])
+        .where('bank_code', '=', bankCode)
+        .where(sql<boolean>`tracking_number = ANY (${numbers}::text[])`)
+        .execute();
+      ids.push(...rows.map((r) => r.id));
+    }
+    return ids;
   }
 }

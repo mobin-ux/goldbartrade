@@ -7,7 +7,7 @@ import { KYSELY } from '../../../../db/tokens.js';
 import type { ReconciliationItemsTable, VaultCountsTable } from '../../../../db/types.js';
 import { concurrentModification, iso, okResult, refusal } from '../../../customer-access/common/results.js';
 import { LedgerService } from '../../../money-core/ledger/application/ledger.service.js';
-import { lockCapacityGuard } from '../../../money-core/pricing/application/sell-capacity.js';
+import { lockAllCapacityGuards } from '../../../money-core/pricing/application/sell-capacity.js';
 import { AuditService } from '../../../platform/audit/audit.service.js';
 import type { HandlerResult } from '../../../platform/idempotency/idempotency.service.js';
 import { countDiff } from '../domain/piece.js';
@@ -160,8 +160,7 @@ export class VaultCountService {
     if (c.starter_id === staff.id) return refusal(403, ErrorCode.DUAL_CONTROL_REQUIRED, 'A different person must confirm the count');
     if (!canConfirm(staff.permissions)) return refusal(403, ErrorCode.FORBIDDEN, 'open_safe or second_approval_money_price required to confirm');
     // Same global order as approvals and intake (gold, then coins): T cannot move under the snapshot.
-    await lockCapacityGuard(trx, 'GOLD_750');
-    await lockCapacityGuard(trx, 'EMAMI_COIN');
+    await lockAllCapacityGuards(trx);
     const system = await systemTotals(trx, this.ledger);
     const diff = countDiff({ goldMg: c.gold_mg_counted ?? 0n, coins: c.coins_counted ?? 0n }, system);
     const updated = await trx

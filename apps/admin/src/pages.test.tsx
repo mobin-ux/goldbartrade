@@ -60,7 +60,10 @@ describe('admin staff screens', () => {
       rejectNote: null,
       receivingAccount: { bankNameFa: 'بانک ملت', ibanMasked: 'IR06-****-****-7720' },
       hasReceipt: true,
-      statementRow: { occurredAt: '2026-11-21T08:30:00.000Z', amountIrr: '1500000000' },
+      statementRow: { occurredAt: '2026-11-21T08:30:00.000Z', amountIrr: '1500000000', trackingNumber: `1146558${n}`, payerMasked: null, source: 'FILE', confirmedByFile: false },
+      bankLineBy: null,
+      bankLineByName: null,
+      possibleDuplicate: false,
       ...over,
     });
     const first = row(1, {});
@@ -70,6 +73,7 @@ describe('admin staff screens', () => {
         counts: { pending: 2, approved: 10, rejected: 1 },
         kpis: { pendingCount: 2, pendingIrr: '2300000000', approvedTodayCount: 34, approvedTodayIrr: '49100000000', rejectedTodayCount: 1, topRejectReasonToday: 'CARD_OWNER_MISMATCH', avgReviewSeconds: 360 },
         singleApproverCapToman: '300000000',
+        receivingAccounts: [{ id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f0060', bankNameFa: 'بانک ملت', ibanMasked: 'IR06-****-****-7720' }],
       },
       [`/v1/staff/deposits/${first.id}/approve`]: { deposit: { ...first, state: 'APPROVED' }, journalId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f9999' },
     });
