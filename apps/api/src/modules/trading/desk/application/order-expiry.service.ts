@@ -3,7 +3,7 @@ import { sql } from 'kysely';
 import { withTransaction, type Db } from '../../../../db/kysely.js';
 import { KYSELY } from '../../../../db/tokens.js';
 import type { OrderState } from '../../../../db/types.js';
-import { canSettleBuy, lockCapacityGuard, sellCapacity } from '../../../money-core/pricing/application/sell-capacity.js';
+import { canSettleBuy, lockTradeGuard, sellCapacity } from '../../../money-core/pricing/application/sell-capacity.js';
 import { SettingsService } from '../../../platform/settings/settings.service.js';
 import { SupervisoryGateway, type SupervisoryVerdict } from '../../compliance-gateway/application/supervisory.gateway.js';
 import { OrderService, supervisoryReport, type OrderRow } from '../../oms/application/order.service.js';
@@ -104,7 +104,7 @@ export class OrderExpiryService {
     ]);
     if (needsOutOfTolerancePermission(order.side, order.reference_mid_toman, mid, tolerance)) return false;
     if (order.side === 'SELL') return true;
-    await lockCapacityGuard(trx, order.instrument_code);
+    await lockTradeGuard(trx, order.instrument_code, order.side);
     return canSettleBuy(await sellCapacity(trx, order.instrument_code), order.quantity);
   }
 }

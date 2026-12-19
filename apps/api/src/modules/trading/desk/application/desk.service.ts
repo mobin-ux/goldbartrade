@@ -7,7 +7,7 @@ import type { Db } from '../../../../db/kysely.js';
 import { KYSELY } from '../../../../db/tokens.js';
 import type { InstrumentCode, JsonValue, OrderRejectReason, OrderState } from '../../../../db/types.js';
 import { mapDomainErrors, okResult, refusal } from '../../../customer-access/common/results.js';
-import { canSettleBuy, lockCapacityGuard, sellCapacity } from '../../../money-core/pricing/application/sell-capacity.js';
+import { canSettleBuy, lockTradeGuard, sellCapacity } from '../../../money-core/pricing/application/sell-capacity.js';
 import type { HandlerResult } from '../../../platform/idempotency/idempotency.service.js';
 import { SettingsService } from '../../../platform/settings/settings.service.js';
 import { SupervisoryGateway, type SupervisoryVerdict } from '../../compliance-gateway/application/supervisory.gateway.js';
@@ -273,7 +273,7 @@ export class DeskService {
       }
       // Concurrent approvals of different orders serialise here; the loser re-reads balances after
       // the winner commits and is refused with its hold intact (the desk then rejects it).
-      await lockCapacityGuard(trx, o.instrument_code);
+      await lockTradeGuard(trx, o.instrument_code, o.side);
       const capacity = o.side === 'BUY' ? await sellCapacity(trx, o.instrument_code) : null;
       if (capacity && !canSettleBuy(capacity, o.quantity)) {
         return refusal(409, ErrorCode.INSUFFICIENT_CAPACITY, 'Not enough company inventory to complete this order');
