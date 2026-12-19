@@ -5,6 +5,7 @@ import {
   type StaffDepositGroup,
   type StaffDepositList,
   type StaffDepositRow,
+  type StaffShell,
 } from '@sharghi/contracts';
 import { fillMessage, formatDayLabel, formatTehranJalali, formatToman, t, tDynamic, toPersianDigits, type MessageKey } from '@sharghi/i18n';
 import { Alert, Dialog } from '@sharghi/ui';
@@ -12,6 +13,7 @@ import { Link } from '@tanstack/react-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { staffBlob, useStaffAction, useStaffQuery } from '../api.js';
 import * as I from '../icons.js';
+import { BankFileDialog, BankLineDialog } from './bank-check.js';
 import { AdmPageHead, Flash, LoadError, TableSkeleton, initials, tailMask, toman, useFlash } from './common.js';
 import { OrderCard } from './orders.js';
 
@@ -57,7 +59,10 @@ function flagOf(d: StaffDepositRow): { tone: 'warning' | 'danger' | 'neutral'; l
 export function DepositsPage() {
   const [group, setGroup] = useState<StaffDepositGroup>('pending');
   const [picked, setPicked] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const list = useStaffQuery<StaffDepositList>([...KEY, group], `/v1/staff/deposits?group=${group}`, { refetchIntervalMs: 15_000 });
+  const shell = useStaffQuery<{ shell: StaffShell }>(['staff-shell'], '/v1/staff/dashboard/shell', { refetchIntervalMs: 30_000 });
+  const me = shell.data?.shell.staff.id ?? null;
   const flash = useFlash();
   const d = list.data;
   const rows = d?.deposits ?? [];
@@ -90,6 +95,10 @@ export function DepositsPage() {
             </label>
           ))}
         </div>
+        <button type="button" className="adm-btn adm-btn--primary" disabled={!d || d.receivingAccounts.length === 0} onClick={() => setUploading(true)}>
+          <I.UploadIcon />
+          <span>{t('admin.bank.upload')}</span>
+        </button>
         <Link to="/settings" className="adm-btn adm-btn--secondary">
           <I.BankIcon />
           <span>{t('admin.dep.accounts')}</span>
@@ -135,12 +144,13 @@ export function DepositsPage() {
         </section>
         <div className="adm-stack">
           {current && d ? (
-            <ReviewPanel key={current.id} d={current} capToman={d.singleApproverCapToman} onFlash={flash.show} />
+            <ReviewPanel key={current.id} d={current} me={me} capToman={d.singleApproverCapToman} onFlash={flash.show} />
           ) : d && rows.length > 0 ? (
             <p className="adm-empty adm-card adm-card__body">{t('admin.dep.pick')}</p>
           ) : null}
         </div>
       </div>
+      {uploading && d ? <BankFileDialog accounts={d.receivingAccounts} onClose={() => setUploading(false)} /> : null}
       <Flash message={flash.message} />
     </>
   );
@@ -220,6 +230,15 @@ function DepCheck({ tone, title, sub }: { tone: 'ok' | 'bad' | 'wait'; title: st
   );
 }
 
+/** How the bank line was found: by a bank file, or on a colleague's word (then who). */
+function foundLine(d: StaffDepositRow): { tone: 'ok' | 'wait'; title: string; sub: string } {
+  const line = d.statementRow;
+  if (!line) return { tone: 'ok', title: t('admin.dep.check.statementFound'), sub: t('admin.dep.check.auto') };
+  const who = { name: d.bankLineByName ?? t('admin.dep.system'), time: when(line.occurredAt) };
+  if (line.source === 'MANUAL' && !line.confirmedByFile) return { tone: 'wait', title: t('admin.bank.checkHand'), sub: fillMessage(t('admin.bank.checkHandSub'), who) };
+  return { tone: 'ok', title: t('admin.dep.check.statementFound'), sub: d.bankLineByName ? fillMessage(t('admin.bank.checkLinkedSub'), who) : who.time };
+}
+
 function Checks({ d, capToman }: { d: StaffDepositRow; capToman: string }) {
   const card =
     d.cardCheck === 'PASS'
@@ -229,7 +248,7 @@ function Checks({ d, capToman }: { d: StaffDepositRow; capToman: string }) {
         : { tone: 'wait' as const, title: t(d.cardCheck === 'UNKNOWN' ? 'admin.dep.check.cardUnknown' : 'admin.dep.check.cardPending') };
   const statement =
     d.statementCheck === 'MATCHED'
-      ? { tone: 'ok' as const, title: t('admin.dep.check.statementFound'), sub: d.statementRow ? when(d.statementRow.occurredAt) : t('admin.dep.check.auto') }
+      ? foundLine(d)
       : d.statementCheck === 'AMOUNT_MISMATCH'
         ? { tone: 'bad' as const, title: t('admin.dep.check.statementMismatch'), sub: t('admin.dep.check.auto') }
         : { tone: 'wait' as const, title: t('admin.dep.check.statementPending'), sub: t('admin.dep.check.statementPendingSub') };
@@ -257,9 +276,9 @@ function ReceiptLine({ label, children }: { label: string; children: ReactNode }
   );
 }
 
-function ReviewPanel({ d, capToman, onFlash }: { d: StaffDepositRow; capToman: string; onFlash: (m: string) => void }) {
+function ReviewPanel({ d, me, capToman, onFlash }: { d: StaffDepositRow; me: string | null; capToman: string; onFlash: (m: string) => void }) {
   const action = useStaffAction(KEY);
-  const [dialog, setDialog] = useState<'approve' | 'reject' | null>(null);
+  const [dialog, setDialog] = useState<'approve' | 'reject' | 'bank' | null>(null);
   const [viewer, setViewer] = useState<{ url: string | null; turn: number } | null>(null);
   const [imgError, setImgError] = useState(false);
   useEffect(() => () => (viewer?.url ? URL.revokeObjectURL(viewer.url) : undefined), [viewer?.url]);
@@ -300,6 +319,9 @@ function ReviewPanel({ d, capToman, onFlash }: { d: StaffDepositRow; capToman: s
     if ((await action.run(`/v1/staff/deposits/${d.id}/recheck`)) !== null) onFlash(t('admin.dep.rechecked'));
   }
   const first = d.state === 'AWAITING_STATEMENT' && needsSecond(d, capToman);
+  // whoever vouched for the bank line cannot approve it (the server refuses too)
+  const mine = open(d) && d.bankLineBy !== null && d.bankLineBy === me;
+  const otherNumber = open(d) && d.statementRow !== null && d.statementRow.trackingNumber !== d.trackingNumber;
 
   return (
     <section className="adm-card adm-dep__review" aria-label={t('admin.dep.review')}>
@@ -362,6 +384,23 @@ function ReviewPanel({ d, capToman, onFlash }: { d: StaffDepositRow; capToman: s
         ) : null}
       </div>
       <Checks d={d} capToman={capToman} />
+      {d.state === 'AWAITING_STATEMENT' && d.statementCheck !== 'MATCHED' ? (
+        <button type="button" className="adm-btn adm-btn--secondary" disabled={action.busy} onClick={() => setDialog('bank')}>
+          <I.BankIcon />
+          <span>{t('admin.bank.hand')}</span>
+        </button>
+      ) : null}
+      {d.possibleDuplicate ? (
+        <Alert tone="warning" title={t('admin.bank.duplicate')}>
+          {t('admin.bank.duplicateText')}
+        </Alert>
+      ) : null}
+      {otherNumber ? (
+        <Alert tone="warning" title={t('admin.bank.otherNumber')}>
+          <bdi>{toPersianDigits(d.statementRow!.trackingNumber)}</bdi>
+        </Alert>
+      ) : null}
+      {mine ? <Alert tone="info" title={t('admin.bank.notYou')} /> : null}
 
       {action.error && dialog === null ? <Alert tone="danger" title={action.error} /> : null}
       {open(d) ? (
@@ -370,7 +409,7 @@ function ReviewPanel({ d, capToman, onFlash }: { d: StaffDepositRow; capToman: s
             <I.CloseIcon size={18} />
             <span>{t('admin.dep.reject')}</span>
           </button>
-          <button type="button" className="adm-btn adm-btn--primary adm-btn--lg" disabled={action.busy || !approvable(d)} onClick={() => setDialog('approve')}>
+          <button type="button" className="adm-btn adm-btn--primary adm-btn--lg" disabled={action.busy || !approvable(d) || mine} onClick={() => setDialog('approve')}>
             <I.CheckIcon size={18} />
             <span>{t(first ? 'admin.dep.approveFirst' : d.state === 'FIRST_APPROVED' ? 'admin.dep.approveSecond' : 'admin.dep.approve')}</span>
           </button>
@@ -396,6 +435,16 @@ function ReviewPanel({ d, capToman, onFlash }: { d: StaffDepositRow; capToman: s
             if (res === null) return;
             setDialog(null);
             onFlash(t(res['secondApprovalRequired'] ? 'admin.dep.firstFlash' : 'admin.dep.approvedFlash'));
+          }}
+        />
+      ) : null}
+      {dialog === 'bank' ? (
+        <BankLineDialog
+          d={d}
+          onClose={() => setDialog(null)}
+          onDone={() => {
+            setDialog(null);
+            onFlash(t('admin.bank.handFlash'));
           }}
         />
       ) : null}

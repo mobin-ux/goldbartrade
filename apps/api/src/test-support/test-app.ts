@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { uuidv7 } from 'uuidv7';
 import { AppModule } from '../app.module.js';
+import { allowLargeUploads } from '../server-config.js';
 
 export interface HttpResult {
   status: number;
@@ -34,6 +35,7 @@ export async function createTestApp(databaseUrl: string): Promise<TestApp> {
   process.env['SUPERVISORY_TIMEOUT_MS'] ??= '300';
   process.env['PRICE_FEED_TIMEOUT_MS'] ??= '300';
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { logger: false });
+  allowLargeUploads(app.getHttpAdapter().getInstance());
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
 

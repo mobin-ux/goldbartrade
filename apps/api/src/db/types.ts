@@ -382,6 +382,8 @@ export interface DepositsTable {
   card_check: Generated<DepositCardCheck>;
   statement_check: Generated<DepositStatementCheck>;
   statement_row_id: string | null;
+  /** 035: who linked or typed the bank line by hand; may never approve this deposit. */
+  bank_line_by: string | null;
   reject_reason: DepositRejectReason | null;
   reject_note: string | null;
   refund_to_masked: string | null;
@@ -401,9 +403,10 @@ export interface BankStatementRowsTable {
   tracking_number: string;
   amount_irr: bigint;
   occurred_at: Timestamp;
-  counterparty_enc: string;
-  counterparty_index: string;
-  counterparty_masked: string;
+  /** Many bank files do not name the payer. */
+  counterparty_enc: string | null;
+  counterparty_index: string | null;
+  counterparty_masked: string | null;
   company_iban: string;
   matched_deposit_id: string | null;
   imported_by: string | null;
@@ -416,6 +419,25 @@ export interface BankStatementRowsTable {
   matched_at: NullableTimestamp;
   /** Phase 5 slice 4b: who matched the line by hand; NULL = matched automatically. */
   matched_by: string | null;
+  /** 035: `MANUAL` = typed by a person from the bank's website; confirmed once a bank file shows it. */
+  source: Generated<'FILE' | 'MANUAL'>;
+  confirmed_import_id: string | null;
+  confirmed_at: NullableTimestamp;
+}
+
+export interface BankFileImportsTable {
+  id: Generated<string>;
+  receiving_account_id: string;
+  file_sha256: string;
+  file_format: 'XLSX' | 'CSV' | 'HTML';
+  mapping_json: ColumnType<JsonValue, string, never>;
+  credit_lines: number;
+  inserted: number;
+  already_known: number;
+  conflicts: number;
+  skipped: number;
+  imported_by: string;
+  created_at: Generated<Date>;
 }
 
 export type StatementDirection = 'CREDIT' | 'DEBIT';
@@ -1310,6 +1332,7 @@ export interface Database {
   company_bank_references: CompanyBankReferencesTable;
   deposits: DepositsTable;
   bank_statement_rows: BankStatementRowsTable;
+  bank_file_imports: BankFileImportsTable;
   bank_statements: BankStatementsTable;
   business_days: BusinessDaysTable;
   ledger_daily_balances: LedgerDailyBalancesTable;

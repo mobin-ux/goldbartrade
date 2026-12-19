@@ -41,6 +41,8 @@ export const ErrorCode = {
   CHECKS_NOT_PASSED: 'CHECKS_NOT_PASSED',
   STATEMENT_INVALID: 'STATEMENT_INVALID',
   UPLOAD_REJECTED: 'UPLOAD_REJECTED',
+  BANK_LINE_MISMATCH: 'BANK_LINE_MISMATCH',
+  BANK_LINE_TAKEN: 'BANK_LINE_TAKEN',
   // Phase 3 — trading
   MARKET_CLOSED: 'MARKET_CLOSED',
   SIDE_DISABLED: 'SIDE_DISABLED',
@@ -552,7 +554,24 @@ export const staffDepositRowSchema = depositViewSchema.extend({
   receivingAccount: z.object({ bankNameFa: z.string(), ibanMasked: z.string() }),
   hasReceipt: z.boolean(),
   /** The bank-statement credit matched to this deposit, if any. */
-  statementRow: z.object({ occurredAt: z.string(), amountIrr: integerStringSchema }).nullable(),
+  statementRow: z
+    .object({
+      occurredAt: z.string(),
+      amountIrr: integerStringSchema,
+      /** The number the bank shows; differs from the receipt's when the customer mistyped it. */
+      trackingNumber: z.string(),
+      payerMasked: z.string().nullable(),
+      /** `MANUAL`: typed by a person from the bank's website or app. */
+      source: z.enum(['FILE', 'MANUAL']),
+      /** A hand-recorded line that a bank file has shown since. */
+      confirmedByFile: z.boolean(),
+    })
+    .nullable(),
+  /** Who linked or typed the bank line by hand: never allowed to approve this deposit. */
+  bankLineBy: uuidSchema.nullable(),
+  bankLineByName: z.string().nullable(),
+  /** Another hand-recorded line of the same amount is not in any bank file yet: could be the same payment. */
+  possibleDuplicate: z.boolean(),
 });
 export type StaffDepositRow = z.infer<typeof staffDepositRowSchema>;
 
@@ -572,6 +591,8 @@ export const staffDepositListSchema = z.object({
   }),
   /** Above this a second, different approver is needed (`payments.single_approver_cap_toman`). */
   singleApproverCapToman: integerStringSchema,
+  /** The company accounts customers pay into (a bank file belongs to one of them). */
+  receivingAccounts: z.array(z.object({ id: uuidSchema, bankNameFa: z.string(), ibanMasked: z.string() })),
 });
 export type StaffDepositList = z.infer<typeof staffDepositListSchema>;
 
@@ -579,6 +600,118 @@ export const statementImportSchema = z.object({
   csv: z.string().min(1).max(500_000),
 });
 export type StatementImport = z.infer<typeof statementImportSchema>;
+
+// The bank's own export (Excel, CSV, or an HTML table named .xls), read with a column mapping
+export const BANK_FILE_MAX_BYTES = 4 * 1024 * 1024;
+const bankFileDataSchema = z.string().min(4).max(Math.ceil(BANK_FILE_MAX_BYTES / 3) * 4).regex(/^[A-Za-z0-9+/]+={0,2}$/);
+const fileColumnSchema = z.number().int().min(0).max(59);
+
+/** Which column of the bank's file holds what. Columns and rows count from 0. */
+export const bankFileMappingSchema = z.object({
+  /** First row under the column titles. */
+  firstRow: z.number().int().min(0).max(1_000),
+  dateColumn: fileColumnSchema,
+  /** When the time is in a column of its own. */
+  timeColumn: fileColumnSchema.nullable(),
+  trackingColumn: fileColumnSchema,
+  /** The credit column, or one amount column (then negative amounts are money out). */
+  amountColumn: fileColumnSchema,
+  /** A column that says credit / debit in words, for files with one unsigned amount column. */
+  directionColumn: fileColumnSchema.nullable(),
+  payerColumn: fileColumnSchema.nullable(),
+  currency: z.enum(['IRR', 'TOMAN']),
+});
+export type BankFileMapping = z.infer<typeof bankFileMappingSchema>;
+
+export const bankFileReadSchema = z.object({
+  receivingAccountId: uuidSchema,
+  dataBase64: bankFileDataSchema,
+  mapping: bankFileMappingSchema.optional(),
+});
+export type BankFileRead = z.infer<typeof bankFileReadSchema>;
+export const bankFileImportSchema = bankFileReadSchema.required({ mapping: true });
+export type BankFileImport = z.infer<typeof bankFileImportSchema>;
+
+export const BANK_FILE_ROW_PROBLEMS = ['DATE', 'TIME', 'DATE_FUTURE', 'AMOUNT', 'DIRECTION', 'NO_CREDITS'] as const;
+export type BankFileRowProblem = (typeof BANK_FILE_ROW_PROBLEMS)[number];
+
+const bankFileSkippedSchema = z.object({
+  /** Money out: not a deposit. */
+  debits: z.number().int(),
+  /** Credits with no usable tracking number: they can never match a receipt by themselves. */
+  noTracking: z.number().int(),
+  /** Titles, totals and blank rows. */
+  other: z.number().int(),
+});
+
+/** How the file reads with a mapping: nothing is stored yet. */
+export const bankFilePreviewSchema = z.object({
+  format: z.enum(['XLSX', 'CSV', 'HTML']),
+  rowCount: z.number().int(),
+  columnCount: z.number().int(),
+  /** The first rows as they are in the file. */
+  rows: z.array(z.array(z.string())),
+  mapping: bankFileMappingSchema.nullable(),
+  mappingSource: z.enum(['GIVEN', 'SAVED', 'SUGGESTED']).nullable(),
+  result: z
+    .discriminatedUnion('ok', [
+      z.object({
+        ok: z.literal(true),
+        credits: z.number().int(),
+        totalIrr: integerStringSchema,
+        skipped: bankFileSkippedSchema,
+        sample: z.array(z.object({ row: z.number().int(), occurredAt: z.string(), trackingNumber: z.string(), amountIrr: integerStringSchema, payerMasked: z.string().nullable() })),
+      }),
+      z.object({ ok: z.literal(false), row: z.number().int(), problem: z.enum(BANK_FILE_ROW_PROBLEMS), text: z.string() }),
+    ])
+    .nullable(),
+});
+export type BankFilePreview = z.infer<typeof bankFilePreviewSchema>;
+
+export const bankFileImportResultSchema = z.object({
+  importId: uuidSchema,
+  credits: z.number().int(),
+  inserted: z.number().int(),
+  alreadyKnown: z.number().int(),
+  /** Hand-recorded lines this file has now confirmed. */
+  confirmedManual: z.number().int(),
+  /** Same tracking number, different figures: each needs a person. */
+  conflicts: z.array(z.object({ trackingNumber: z.string(), fileIrr: integerStringSchema, recordedIrr: integerStringSchema, manual: z.boolean() })),
+  skipped: bankFileSkippedSchema,
+  /** Open receipts whose tracking number is in this file. */
+  receiptsFound: z.number().int(),
+});
+export type BankFileImportResult = z.infer<typeof bankFileImportResultSchema>;
+
+/** Bank lines a person may link to one receipt: free credits of its amount, or with its number. */
+export const depositBankLinesSchema = z.object({
+  lines: z.array(
+    z.object({
+      id: uuidSchema,
+      occurredAt: z.string(),
+      trackingNumber: z.string(),
+      amountIrr: integerStringSchema,
+      payerMasked: z.string().nullable(),
+      source: z.enum(['FILE', 'MANUAL']),
+      sameAmount: z.boolean(),
+    }),
+  ),
+});
+export type DepositBankLines = z.infer<typeof depositBankLinesSchema>;
+
+/** Confirm one receipt by hand: an imported line, or the line as the bank's website shows it. */
+export const depositBankLineSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('EXISTING'), lineId: uuidSchema }),
+  z.object({
+    kind: z.literal('TYPED'),
+    trackingNumber: trackingNumberSchema,
+    amountIrr: z.string().regex(/^[1-9]\d{0,17}$/),
+    occurredAt: z.string().datetime({ offset: true }),
+    /** Paying card or IBAN, when the bank shows it in full. */
+    payerRef: z.string().regex(/^(\d{16}|IR\d{24})$/).optional(),
+  }),
+]);
+export type DepositBankLine = z.infer<typeof depositBankLineSchema>;
 
 export const WITHDRAWAL_STATES = [
   'REQUESTED',
@@ -3009,7 +3142,7 @@ export const statementLineViewSchema = z.object({
   direction: z.enum(['CREDIT', 'DEBIT']),
   amountIrr: integerStringSchema,
   occurredAt: z.string(),
-  counterpartyMasked: z.string(),
+  counterpartyMasked: z.string().nullable(),
   match: z.object({ kind: z.enum(STATEMENT_MATCH_KINDS), id: uuidSchema, journalId: uuidSchema, matchedAt: z.string() }).nullable(),
   unmatchedReason: z.enum(STATEMENT_UNMATCHED_REASONS).nullable(),
 });

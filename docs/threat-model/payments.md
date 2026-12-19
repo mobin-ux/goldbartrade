@@ -1,12 +1,12 @@
 # Threat model — payments: deposits, withdrawals, statement import (STRIDE)
 
-Scope: `deposits`, `bank_statement_rows`, `withdrawals`, `payout_batches`, `customer_step_up_challenges`,
-`company_receiving_accounts`; `DepositService`, `StatementImportService`, `WithdrawalService`, `WalletService`.
-Code: `apps/api/src/modules/customer-access/payments/`, `db/migrations/004_customer_access.sql`. Target: ASVS 5.0 L3
+Scope: `deposits`, `bank_statement_rows`, `bank_file_imports`, `withdrawals`, `payout_batches`, `customer_step_up_challenges`,
+`company_receiving_accounts`; `DepositService`, `StatementImportService`, `BankFileService`, `BankLineService`, `WithdrawalService`, `WalletService`.
+Code: `apps/api/src/modules/customer-access/payments/`, `db/migrations/004_customer_access.sql`, `035_bank_files.sql`. Target: ASVS 5.0 L3
 (money-moving customer and admin actions).
 
 Trust boundaries: customer browser ↔ `/v1/deposits|withdrawals`; staff browser ↔ `/v1/staff/deposits|withdrawals`;
-API ↔ card/IBAN inquiry adapter and bank-statement parser (ports); use case ↔ ledger (one transaction).
+API ↔ card/IBAN inquiry adapter and bank-statement parser (ports); **staff member ↔ bank evidence**: without a bank API the file or the typed line comes through a person; use case ↔ ledger (one transaction).
 
 Money movements (all through `LedgerService` in the use-case transaction):
 
@@ -22,15 +22,20 @@ Money movements (all through `LedgerService` in the use-case transaction):
 | **S**poofing | Deposit "from" someone else's card (third-party funding, laundering) | Source card must be one of the customer's VERIFIED cards; ownership is re-checked through `CardIbanInquiryPort` after submit; the paying card on the bank statement is matched by blind index and, if different, inquired too. Any `mismatch` → `REJECTED / CARD_OWNER_MISMATCH` with `refund_to_masked`; `unknown` keeps the deposit in review (never assumed) | Refund execution is manual (no refund workflow yet) |
 | S | Withdrawal by a stolen session | SMS step-up per request (`POST /v1/withdrawals/otp`), code HMAC-hashed, TTL/attempt limits from settings, single use, and **bound to amount + IBAN** (`context_hash`); payout only to the customer's own VERIFIED IBAN | WebAuthn step-up later; device-binding is optional per session |
 | **T**ampering | Customer inflates the deposit amount | The customer amount is only a claim; matching requires an equal statement amount, and the journal uses the statement amount. `AMOUNT_MISMATCH` blocks approval | — |
-| T | Same bank transfer credited twice | `UNIQUE (bank_code, tracking_number)` on **both** `deposits` and `bank_statement_rows`; `bank_statement_rows.matched_deposit_id` and `deposits.statement_row_id` are unique; statement rows are immutable except a one-time link (trigger) | Locked: a rejected deposit's tracking number cannot be re-submitted (P2-5) |
+| T | Same bank transfer credited twice | `bank_statement_rows` is unique on `(bank_code, tracking_number)` and `deposits` on the same pair among deposits that count (a correctable rejection frees it, P6-56); `bank_statement_rows.matched_deposit_id` and `deposits.statement_row_id` are unique; statement rows are immutable except a one-time link (trigger) | A line is released only from a REJECTED deposit that no longer points to it (trigger); never after a credit |
+| T | Staff invent a bank line to credit a customer | A typed line must equal the receipt; its recorder can never approve (service, `deposits_bank_line_two_person` check and `deposits_bank_line_guard` trigger), also after the receipt is rejected and registered again; the approver needs `second_approval_money_price`; the next bank file confirms the line or reports a conflict | Two people acting together; a line no file ever confirms stays marked on the screen |
+| T | Staff edit the bank's file before upload | The file's SHA-256, columns, counts and uploader are stored and audited; a file that disagrees with a recorded line changes nothing and lists the conflict | The uploader may approve under the cap (P6-57) |
+| T | One transfer credited under two numbers (mistyped by hand, then real in the file) | Warning on the second receipt when an unconfirmed typed line has the same amount and account; hand links show both numbers | A warning, not a block (P6-58); found by the daily reconciliation |
+| T | A wrong column or Toman read as Rial | Amounts must equal the receipt to the Rial; unreadable dates, amounts or directions stop the whole file with the row number; the preview shows total and sample before anything is stored | — |
 | T | Same payout reported twice | `UNIQUE (paid_bank_code, paid_tracking_number)` on withdrawals | — |
 | T | Approval without evidence | `CHECK` `deposits_approved_ck`: APPROVED requires journal, matched statement row, card PASS and approver; journal only on APPROVED | — |
 | **R**epudiation | "I never approved / paid that" | Every transition writes an audit row (actor, before/after state, IP, UA) in the same transaction; journals carry actor + causation | — |
-| R | Disputed statement contents | Rows are evidence: no DELETE/TRUNCATE; import audited with counts; idempotent import by key | Store the raw file hash per import |
+| R | Disputed statement contents | Rows are evidence: no DELETE/TRUNCATE; import audited with counts; idempotent import by key; bank files are kept as their SHA-256 (`bank_file_imports`) | The file itself is not kept |
+| I | Payer card numbers in an uploaded file | The preview is returned to `approve_deposits` staff and stored nowhere; the import's idempotency record holds the file hash, not the file | — |
 | **I**nformation disclosure | Card/IBAN numbers in DB, logs, idempotency store | Stored as `enc:` AES-256-GCM + HMAC blind index + masked copy; API returns masked values only; payout CSV (contains IBANs) is served by `GET` (never stored in `idempotency_keys`) to `pay_withdrawals` staff and every download is audited; audit rows carry ids/amounts only | Envelope keys / KMS rotation (Phase 7) |
 | I | Reading another customer's deposit/withdrawal | Every customer query is scoped by the session customer id in the service (`getForCustomer(customerId, id)`); exit test asserts 404 cross-customer | — |
 | **D**enial of service | SMS pumping via step-up | Step-up cooldown per customer (`security.otp_resend_cooldown_seconds`), advisory lock per customer, pre-checks (amount, IBAN, limit, balance) before any SMS | Global rate limits at the edge (Phase 7) |
-| D | Huge statement uploads | `statementImportSchema` caps CSV at 500 kB; strict parser rejects malformed lines | — |
+| D | Huge or hostile uploads | Larger bodies only on the three statement routes; 4 MiB per file, 20,000 rows, 60 columns; unpacking stops at a fixed size (zip bomb test); own reader with no macros, formulas or external entities | Reading runs in the API process |
 | **E**levation of privilege | One person approves a large deposit / pays a large withdrawal alone | Above `payments.single_approver_cap_toman` a deposit goes `FIRST_APPROVED` and a withdrawal `SECOND_APPROVAL`; the second actor must differ (service check + `CHECK` constraints `deposits_two_person`, `withdrawals_two_person`) and hold `second_approval_money_price` | — |
 | E | Replay of a money request | `Idempotency-Key` on every mutating endpoint; same key + same body → stored response, different body → 422; exit test proves no second hold/journal | — |
 | E | Staff without permission acting | `StaffGuard` deny-by-default; `approve_deposits` for deposits/statements, `pay_withdrawals` for withdrawals | — |

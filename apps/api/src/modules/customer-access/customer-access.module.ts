@@ -20,6 +20,8 @@ import { NotificationsController } from './notifications/notifications.controlle
 import { DepositService } from './payments/application/deposit.service.js';
 import { StaffDepositsView } from './payments/application/staff-deposits.view.js';
 import { StaffWithdrawalsView } from './payments/application/staff-withdrawals.view.js';
+import { BankFileService } from './payments/application/bank-file.service.js';
+import { BankLineService } from './payments/application/bank-line.service.js';
 import { StatementImportService } from './payments/application/statement-import.service.js';
 import { WithdrawalService } from './payments/application/withdrawal.service.js';
 import { PreferencesController } from './preferences/preferences.controller.js';
@@ -59,6 +61,8 @@ import { WalletService } from './wallet/wallet.service.js';
     DepositService,
     StaffDepositsView,
     StaffWithdrawalsView,
+    BankFileService,
+    BankLineService,
     StatementImportService,
     WithdrawalService,
     NotificationService,

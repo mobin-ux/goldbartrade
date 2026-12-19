@@ -9,6 +9,7 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    readonly details?: unknown,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -35,7 +36,7 @@ async function request(path: string, options: RequestOptions): Promise<Response>
   if (!res.ok) {
     const json: unknown = await res.json().catch(() => null);
     const parsed = apiErrorSchema.safeParse(json);
-    throw new ApiError(res.status, parsed.success ? parsed.data.code : 'INTERNAL', parsed.success ? parsed.data.message : res.statusText);
+    throw new ApiError(res.status, parsed.success ? parsed.data.code : 'INTERNAL', parsed.success ? parsed.data.message : res.statusText, parsed.success ? parsed.data.details : undefined);
   }
   return res;
 }
