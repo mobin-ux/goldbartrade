@@ -1,3 +1,5 @@
+import type { FastifyInstance } from 'fastify';
+
 /**
  * Process-level HTTP settings read from the environment.
  *
@@ -20,4 +22,24 @@ export function trustedProxies(env: NodeJS.ProcessEnv): string[] | undefined {
     throw new Error('TRUST_PROXY must list proxy addresses; trusting every hop would let clients forge their IP');
   }
   return list.length > 0 ? list : undefined;
+}
+
+const MIB = 1024 * 1024;
+
+/**
+ * Request bodies stay at Fastify's 1 MiB except where staff upload bank statements: a year of lines
+ * does not fit in that, and the request schemas allow more. nginx caps everything at 12 MiB.
+ */
+const LARGE_BODY_ROUTES: Readonly<Record<string, number>> = {
+  '/v1/staff/deposits/bank-file/read': 6 * MIB,
+  '/v1/staff/deposits/bank-file/import': 6 * MIB,
+  '/v1/staff/bank-statements': 3 * MIB,
+};
+
+/** Call before the routes are registered (before `app.init()` / `app.listen()`). */
+export function allowLargeUploads(server: FastifyInstance): void {
+  server.addHook('onRoute', (route) => {
+    const limit = LARGE_BODY_ROUTES[route.url];
+    if (limit !== undefined) route.bodyLimit = limit;
+  });
 }

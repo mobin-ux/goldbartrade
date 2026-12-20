@@ -24,6 +24,7 @@ import { concurrentModification, iso, mapDomainErrors, okResult, refusal, tomanS
 import type { CheckedUpload } from '../../common/uploads.js';
 import {
   combineCardOwnership,
+  customerCanCorrect,
   depositChecksPassed,
   depositMachine,
   requiresSecondApproval,
@@ -164,7 +165,8 @@ export class DepositService {
         paid_at: body.paidAt,
         receipt_object_key: receiptKey,
       })
-      .onConflict((oc) => oc.constraint('deposits_tracking_uq').doNothing())
+      // unique among deposits that count: a correctable rejection frees the number (035, P6-56)
+      .onConflict((oc) => oc.columns(['bank_code', 'tracking_number']).where(sql<boolean>`state <> 'REJECTED' OR reject_reason IN ('CARD_OWNER_MISMATCH', 'DUPLICATE_TRACKING')`).doNothing())
       .returningAll()
       .executeTakeFirst();
     if (!inserted) {
@@ -197,7 +199,7 @@ export class DepositService {
       .selectFrom('deposits as d')
       .innerJoin('bank_instruments as b', 'b.id', 'd.source_instrument_id')
       .leftJoin('customer_profiles as p', 'p.customer_id', 'd.customer_id')
-      .select(['d.id', 'd.state', 'd.bank_code', 'd.tracking_number', 'b.number_enc', 'b.number_index', 'p.national_id_enc'])
+      .select(['d.id', 'd.state', 'd.bank_code', 'd.tracking_number', 'd.statement_row_id', 'b.number_enc', 'b.number_index', 'p.national_id_enc'])
       .where('d.id', '=', depositId)
       .executeTakeFirst();
     if (!snapshot || !REVIEWABLE.includes(snapshot.state)) {
@@ -206,8 +208,12 @@ export class DepositService {
     const statementRow = await this.db
       .selectFrom('bank_statement_rows')
       .select(['id', 'counterparty_enc', 'counterparty_index', 'counterparty_masked'])
-      .where('bank_code', '=', snapshot.bank_code)
-      .where('tracking_number', '=', snapshot.tracking_number)
+      // a line linked by hand may carry another number than the receipt
+      .where((eb) =>
+        snapshot.statement_row_id !== null
+          ? eb('id', '=', snapshot.statement_row_id)
+          : eb.and([eb('bank_code', '=', snapshot.bank_code), eb('tracking_number', '=', snapshot.tracking_number)]),
+      )
       .where(depositLine)
       .executeTakeFirst();
 
@@ -216,7 +222,7 @@ export class DepositService {
     if (snapshot.national_id_enc !== null) {
       const nationalId = this.pii.decrypt(snapshot.national_id_enc);
       source = await this.safeInquire('CARD', this.pii.decrypt(snapshot.number_enc), nationalId);
-      if (statementRow && statementRow.counterparty_index !== snapshot.number_index) {
+      if (statementRow && statementRow.counterparty_enc !== null && statementRow.counterparty_index !== snapshot.number_index) {
         const ref = this.pii.decrypt(statementRow.counterparty_enc);
         counterparty = await this.safeInquire(ref.startsWith('IR') ? 'IBAN' : 'CARD', ref, nationalId);
       }
@@ -284,7 +290,7 @@ export class DepositService {
     }
     const row = await trx
       .selectFrom('bank_statement_rows')
-      .select(['id', 'amount_irr', 'matched_deposit_id'])
+      .select(['id', 'amount_irr', 'matched_deposit_id', 'source', 'imported_by', 'confirmed_at'])
       .where('bank_code', '=', d.bank_code)
       .where('tracking_number', '=', d.tracking_number)
       .where(depositLine)
@@ -297,12 +303,18 @@ export class DepositService {
       await this.patch(trx, d, { statement_check: 'AMOUNT_MISMATCH' });
       return;
     }
-    await trx.updateTable('bank_statement_rows').set({ matched_deposit_id: d.id }).where('id', '=', row.id).execute();
-    await this.patch(trx, d, { statement_check: 'MATCHED', statement_row_id: row.id });
+    // a line someone typed by hand keeps its author, so they can never approve what it supports
+    await this.linkLine(trx, d, row.id, row.source === 'MANUAL' && row.confirmed_at === null ? row.imported_by : null);
     await this.audit.append(
       { actorType: 'system', action: 'deposit.statement_matched', entityType: 'deposit', entityId: d.id, after: { statementRowId: row.id } },
       trx,
     );
+  }
+
+  /** Ties a bank line to a deposit (the caller checked the amount); `byHand` is whoever vouched for it. */
+  async linkLine(trx: Db, d: DepositRow, rowId: string, byHand: string | null): Promise<DepositRow> {
+    await trx.updateTable('bank_statement_rows').set({ matched_deposit_id: d.id }).where('id', '=', rowId).execute();
+    return this.patch(trx, d, { statement_check: 'MATCHED', statement_row_id: rowId, bank_line_by: byHand });
   }
 
   // -------------------------------------------------------------------------
@@ -319,6 +331,25 @@ export class DepositService {
       }
       if (!depositChecksPassed({ cardCheck: d.card_check, statementCheck: d.statement_check, statementRowId: d.statement_row_id })) {
         return refusal(422, ErrorCode.CHECKS_NOT_PASSED, 'Every check must pass, including a matched statement row');
+      }
+      if (d.bank_line_by !== null) {
+        // the line may have been typed by one person and linked by another: neither approves
+        const typed = await trx
+          .selectFrom('bank_statement_rows')
+          .select('imported_by')
+          .where('id', '=', d.statement_row_id)
+          .where('source', '=', 'MANUAL')
+          .executeTakeFirst();
+        if (d.bank_line_by === staff.id || typed?.imported_by === staff.id) {
+          await this.audit.append(
+            { actorType: 'staff', actorId: staff.id, action: 'deposit.own_bank_line_approval_denied', entityType: 'deposit', entityId: d.id, ip: meta.ip, userAgent: meta.userAgent },
+            trx,
+          );
+          return refusal(403, ErrorCode.MAKER_CHECKER_VIOLATION, 'You recorded the bank line by hand: a different person must approve');
+        }
+        if (!staff.permissions.has('second_approval_money_price')) {
+          return refusal(403, ErrorCode.FORBIDDEN, 'Second approval permission required');
+        }
       }
       const actor = { type: 'staff' as const, id: staff.id };
       if (d.state === 'AWAITING_STATEMENT') {
@@ -402,14 +433,19 @@ export class DepositService {
       if (!depositMachine.can(d.state, 'reject')) {
         return refusal(409, ErrorCode.ILLEGAL_STATE, `Deposit is ${d.state}`);
       }
+      const release = d.statement_row_id !== null && customerCanCorrect(reason);
       const rejected = await this.transition(
         trx,
         d,
         'reject',
-        { reject_reason: reason, reject_note: note ?? null, decided_at: sql<Date>`now()` },
+        { reject_reason: reason, reject_note: note ?? null, decided_at: sql<Date>`now()`, ...(release ? { statement_row_id: null } : {}) },
         { type: 'staff', id: staff.id },
         meta,
       );
+      if (release) {
+        // the money is still at the bank: the line waits for the corrected receipt
+        await trx.updateTable('bank_statement_rows').set({ matched_deposit_id: null }).where('id', '=', d.statement_row_id).execute();
+      }
       await this.outbox.enqueue(
         { type: 'deposit.rejected', aggregateType: 'deposit', aggregateId: d.id, payload: { customerId: d.customer_id, depositId: d.id, reason } },
         trx,
@@ -473,7 +509,7 @@ export class DepositService {
   // -------------------------------------------------------------------------
   // Guarded transitions (row lock + optimistic version) — every transition is audited
   // -------------------------------------------------------------------------
-  private async lock(trx: Db, id: string): Promise<DepositRow | undefined> {
+  async lock(trx: Db, id: string): Promise<DepositRow | undefined> {
     return trx.selectFrom('deposits').selectAll().where('id', '=', id).forUpdate().executeTakeFirst();
   }
 

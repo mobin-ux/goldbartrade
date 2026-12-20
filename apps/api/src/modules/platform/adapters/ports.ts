@@ -40,8 +40,8 @@ export interface StatementLine {
   direction: 'CREDIT' | 'DEBIT';
   amountIrr: bigint;
   occurredAt: Date;
-  /** Paying card (16 digits) or IBAN (`IR` + 24 digits). */
-  counterpartyRef: string;
+  /** Paying card (16 digits) or IBAN (`IR` + 24 digits); null when the bank does not name the payer. */
+  counterpartyRef: string | null;
   companyIban: string;
 }
 

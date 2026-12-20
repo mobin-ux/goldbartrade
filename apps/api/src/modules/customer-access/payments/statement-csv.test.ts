@@ -20,7 +20,7 @@ describe('bank statement CSV (locked format P2-4)', () => {
       companyIban: 'IR760170000000000000000001',
     });
     expect(lines[1]!.occurredAt.toISOString()).toBe('2026-11-21T05:35:12.000Z');
-    expect(lines[2]!.counterpartyRef.startsWith('IR')).toBe(true);
+    expect(lines[2]!.counterpartyRef?.startsWith('IR')).toBe(true);
   });
 
   it('accepts a BOM and CRLF line endings', () => {

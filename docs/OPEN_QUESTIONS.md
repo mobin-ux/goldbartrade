@@ -61,8 +61,8 @@ Record unanswered business or ops questions here. Until answered, implement the 
 | P2-1 | Which KYC tier definitions / limits are authoritative (customer `Verification` vs admin)? | Admin settings §17 (`kyc.tier_limits`); the app reads tiers from `GET /v1/kyc`. | `KycService.getTiers`, `VerificationPage` |
 | P2-2 | Deposited funds withdrawn without trading (Q6) | Setting `payments.deposit_withdraw_no_trade_rule` = `manual_review` → withdrawal `ON_HOLD` (`NO_TRADE_MANUAL_REVIEW`) until staff release. Also supports `hold_24h` (`payments.no_trade_hold_hours`) and `none`. "Trading" = any journal with `causation_type = 'order'` on the customer's accounts (Phase 3). | `decideNoTrade`, `WithdrawalService.request` |
 | P2-3 | Minimum deposit / withdrawal | 100,000 Toman each (`payments.deposit_min_toman`, `payments.withdraw_min_toman`, affect money → second approval to change). | migration 004 |
-| P2-4 | Bank-statement file format (Q8) | Fixture CSV `tracking_number,amount_irr,occurred_at,counterparty_ref,company_iban` (UTF-8, header required, no quoting, ISO-8601 with zone, integer Rial). Bank code = IBAN digits 5–7 of `company_iban`. | `FakeBankStatementImportAdapter`, `fixtures/bank-statement.sample.csv` |
-| P2-5 | Tracking-number uniqueness | `UNIQUE (bank_code, tracking_number)` on `deposits` **and** `bank_statement_rows`. Consequence to confirm: a REJECTED deposit's tracking number cannot be re-submitted by the customer (correction = staff action / new transfer). | migration 004 |
+| P2-4 | Bank-statement file format (Q8) | Fixture CSV `tracking_number,amount_irr,occurred_at,counterparty_ref,company_iban` (UTF-8, header required, no quoting, ISO-8601 with zone, integer Rial). Bank code = IBAN digits 5–7 of `company_iban`. | `FakeBankStatementImportAdapter`, `fixtures/bank-statement.sample.csv`. Receipts are now matched from the bank's own file (P6-53); the full-period statement of the daily reconciliation still needs this format |
+| P2-5 | Tracking-number uniqueness | `UNIQUE (bank_code, tracking_number)` on `deposits` **and** `bank_statement_rows`. Consequence to confirm: a REJECTED deposit's tracking number cannot be re-submitted by the customer (correction = staff action / new transfer). **Changed by P6-56.** | migration 004 |
 | P2-6 | When may a customer cancel a withdrawal? | Only in `REQUESTED` / `ON_HOLD` / `READY` and before `payout_batch_id` is set. | `customerMayCancel` |
 | P2-7 | Step-up for withdrawals | SMS one-time code per request, bound to amount + IBAN; TTL / attempts / cooldown reuse `security.otp_*`. | `WithdrawalService.requestStepUp` |
 | P2-8 | Field encryption | `enc:` + AES-256-GCM (identity field key, `FIELD_ENCRYPTION_KEY`) with an HMAC blind index; envelope keys / KMS later. | `PiiCipher` |
@@ -490,3 +490,22 @@ Record unanswered business or ops questions here. Until answered, implement the 
 | P6-50 | How long does a banner stay? | `broadcast.banner_days` (7) after sending, or until the customer closes it. Only the newest one is shown at a time. | Home |
 | P6-51 | What counts as "باز شده"? | The customer opened the full message at `/news/$id`, counted once per customer. "خواندن همه" and closing the banner do not count. | AdminBroadcast |
 | P6-52 | "ارسال آزمایشی به من". | Left out: staff accounts are not customer accounts, so there is nowhere to send a test. The preview card shows the message as it will look. | AdminBroadcast |
+
+## Confirming receipts without a bank API (decided by the owner, December 2026)
+
+| # | Question | Decision | Where |
+|---|---|---|---|
+| P6-53 | How do bank movements reach the system without an API? | Finance uploads the file they download from the bank (`.xlsx`, CSV, or an HTML table named `.xls`; not the old binary `.xls`, not PDF). They choose once per receiving account which column is what; the choice is remembered and shown for checking each time. Receipts match on tracking number and equal amount. Only credits are stored. | AdminDeposits |
+| P6-54 | What if there is no file yet, or the customer mistyped the number? | One receipt can be confirmed by hand: pick an imported line of the same amount, or type the line as the bank's website shows it, in Rial. The amount must equal the receipt. | AdminDeposits |
+| P6-55 | Who approves after a hand check? | Always a different person, whatever the amount (service and database both refuse the recorder). | AdminDeposits |
+
+## Assumptions made while building it (please confirm)
+
+| # | Assumption / question | Interim default | Where |
+|---|---|---|---|
+| P6-61 | A hand-checked receipt above the single-approver cap. | Both approvers must differ from the recorder, so three people take part. With only two finance staff the general manager is the third. | Deposits |
+| P6-56 | May a rejected receipt be registered again with the same number? | Yes after "در صورت‌حساب پیدا نشد", "مبلغ یکی نیست" and "تصویر خوانا نیست"; the bank line moves to the new receipt and keeps its recorder. No after "صاحب کارت خود مشتری نیست" (that money goes back to its card) or a duplicate. So the true payer cannot claim a number that someone else tried first from the wrong card: staff must handle it. | Migration 035 |
+| P6-57 | May the person who uploads the bank file also approve its receipts? | Yes, up to the cap. A file can be edited on a computer before upload, so this trusts finance staff. Requiring a second person here too would close it, at the cost of two people for every deposit. | Deposits |
+| P6-58 | The same transfer under two different numbers (typed by hand, then in the file). | The screen warns that a payment of the same amount may already be credited; it does not block. A typed line that no file confirms keeps saying so, and the daily reconciliation shows the difference. | AdminDeposits |
+| P6-59 | Should the app refuse an order at once when the company is at its gold reserve or cash floor? | Unchanged (P3-7): the order goes to the desk, which can buy metal or add cash in time; otherwise it expires and the money or metal is released. Under heavy demand most such orders expire. | Orders |
+| P6-60 | Should the cash floor also stop people? | Not today (P3-31): automatic approvals respect it, but a desk approval of a customer's sale may go below it; the desk only sees the free cash. The same holds for `auto_approve_in_tolerance` at the deadline, which is not the default. Possible rule: below the floor, only with the general manager. | AdminDesk, Settings |

@@ -104,7 +104,21 @@ export function canSettleBuy(c: SellCapacity, quantity: bigint): boolean {
   return c.vault - c.customerLiabilities - quantity >= 0n;
 }
 
-/** Serialises capacity checks per instrument for the rest of the transaction (brief §9). */
+/** Serialises capacity checks of one instrument for the rest of the transaction (brief §9). */
 export async function lockCapacityGuard(trx: Db, instrument: InstrumentCode): Promise<void> {
   await trx.selectFrom('capacity_guards').select('instrument_code').where('instrument_code', '=', instrument).forUpdate().executeTakeFirstOrThrow();
+}
+
+/** Every guard at once, always in code order, so two transactions that need both cannot deadlock. */
+export async function lockAllCapacityGuards(trx: Db): Promise<void> {
+  await trx.selectFrom('capacity_guards').select('instrument_code').orderBy('instrument_code').forUpdate().execute();
+}
+
+/**
+ * The guard of one customer trade. A BUY takes metal of one instrument. A SELL is paid from company
+ * cash, which gold and coins share, so it takes every guard: otherwise a gold sale and a coin sale
+ * at the same moment both see the same free cash and together break the liquidity floor.
+ */
+export async function lockTradeGuard(trx: Db, instrument: InstrumentCode, side: 'BUY' | 'SELL'): Promise<void> {
+  await (side === 'BUY' ? lockCapacityGuard(trx, instrument) : lockAllCapacityGuards(trx));
 }

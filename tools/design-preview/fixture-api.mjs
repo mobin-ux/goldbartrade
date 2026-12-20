@@ -894,7 +894,14 @@ const boardDeposit = (n, name, card, toman, hm, state, cardCheck, statementCheck
   customerLevel: level, customerMobileMasked: '+98912***4510', firstApprovedBy: state === 'FIRST_APPROVED' ? staffMe : null,
   firstApprovedByName: state === 'FIRST_APPROVED' ? staffNames.nima : null, approvedBy: null, approvedByName: null, rejectNote: null,
   receivingAccount: { bankNameFa: 'بانک ملت', ibanMasked: 'IR06-****-****-7720' }, hasReceipt: true,
-  statementRow: statementCheck === 'MATCHED' ? { occurredAt: staffAt(hm), amountIrr: `${toman}0` } : null,
+  statementRow: statementCheck === 'MATCHED'
+    ? { occurredAt: staffAt(hm), amountIrr: `${toman}0`, trackingNumber: `${11465585 - n * 37}`, payerMasked: `6104-33**-****-${card}`, source: 'FILE', confirmedByFile: false }
+    : null,
+  bankLineBy: null, bankLineByName: null, possibleDuplicate: false,
+});
+/** The same receipt after someone confirmed it by hand in the bank's website. */
+const handChecked = (d, by, byName, possibleDuplicate = false) => ({
+  ...d, bankLineBy: by, bankLineByName: byName, possibleDuplicate, statementRow: { ...d.statementRow, source: 'MANUAL', payerMasked: null },
 });
 const staffDeposits = {
   deposits: [
@@ -902,8 +909,8 @@ const staffDeposits = {
     boardDeposit(1, 'رضا حسینی', '9003', '80000000', '19:32', 'AWAITING_STATEMENT', 'PASS', 'PENDING'),
     boardDeposit(2, 'امیر صادقی', '2287', '20000000', '19:10', 'AWAITING_STATEMENT', 'PASS', 'AMOUNT_MISMATCH'),
     boardDeposit(3, 'علی رضایی', '6140', '500000000', '18:55', 'FIRST_APPROVED', 'PASS', 'MATCHED', 'L3'),
-    boardDeposit(4, 'مریم کریمی', '7502', '250000000', '18:20', 'AWAITING_STATEMENT', 'PASS', 'MATCHED'),
-    boardDeposit(5, 'نرگس جعفری', '3319', '239000000', '17:48', 'AWAITING_STATEMENT', 'PASS', 'MATCHED'),
+    handChecked(boardDeposit(4, 'مریم کریمی', '7502', '250000000', '18:20', 'AWAITING_STATEMENT', 'PASS', 'MATCHED'), staffMe, 'الهام رستمی'),
+    handChecked(boardDeposit(5, 'نرگس جعفری', '3319', '239000000', '17:48', 'AWAITING_STATEMENT', 'PASS', 'MATCHED'), id(690), staffNames.nima, true),
     boardDeposit(6, 'زهرا موسوی', '8861', '45000000', '17:02', 'UNDER_REVIEW', 'UNKNOWN', 'PENDING'),
   ],
   counts: { pending: 7, approved: 412, rejected: 18 },
@@ -912,6 +919,40 @@ const staffDeposits = {
     rejectedTodayCount: 2, topRejectReasonToday: 'CARD_OWNER_MISMATCH', avgReviewSeconds: 360,
   },
   singleApproverCapToman: '300000000',
+  receivingAccounts: [{ id: id(680), bankNameFa: 'بانک ملت', ibanMasked: 'IR06-****-****-7720' }],
+};
+// Bank file and hand check (P6-53, P6-54): any file answers with this table
+const bankFileRows = [
+  ['گزارش گردش حساب', '', '', '', '', '', ''],
+  ['ردیف', 'تاریخ', 'ساعت', 'شماره پیگیری', 'بدهکار', 'بستانکار', 'کارت مبدا'],
+  ['1', '1405/09/01', '19:32:10', '11465548', '0', '800,000,000', '6104337788999003'],
+  ['2', '1405/09/01', '19:40:02', '88120011', '0', '45,000,000', ''],
+  ['3', '1405/09/01', '19:55:41', '88120012', '12,000,000', '0', ''],
+];
+const bankFilePreview = (given) => {
+  const mapping = given ?? { firstRow: 2, dateColumn: 1, timeColumn: 2, trackingColumn: 3, amountColumn: 5, directionColumn: null, payerColumn: 6, currency: 'IRR' };
+  const times = mapping.currency === 'TOMAN' ? '0' : '';
+  return {
+    format: 'XLSX', rowCount: 5, columnCount: 7, rows: bankFileRows, mapping, mappingSource: given ? 'GIVEN' : 'SUGGESTED',
+    result: mapping.amountColumn !== 5
+      ? { ok: false, row: 3, problem: 'AMOUNT', text: bankFileRows[2][mapping.amountColumn] }
+      : {
+          ok: true, credits: 2, totalIrr: `845000000${times}`, skipped: { debits: 1, noTracking: 0, other: 0 },
+          sample: [
+            { row: 3, occurredAt: staffAt('19:32'), trackingNumber: '11465548', amountIrr: `800000000${times}`, payerMasked: '6104-33**-****-9003' },
+            { row: 4, occurredAt: staffAt('19:40'), trackingNumber: '88120011', amountIrr: `45000000${times}`, payerMasked: null },
+          ],
+        },
+  };
+};
+const bankFileResult = {
+  importId: id(681), credits: 2, inserted: 1, alreadyKnown: 0, confirmedManual: 0, skipped: { debits: 1, noTracking: 0, other: 0 }, receiptsFound: 1,
+  conflicts: [{ trackingNumber: '88120011', fileIrr: '45000000', recordedIrr: '450000000', manual: true }],
+};
+const bankLines = {
+  lines: [
+    { id: id(682), occurredAt: staffAt('19:33'), trackingNumber: '11465549', amountIrr: '800000000', payerMasked: '6104-33**-****-9003', source: 'FILE', sameAmount: true },
+  ],
 };
 
 // AdminWithdrawals board: four requests waiting, 682 million Toman
@@ -2466,6 +2507,23 @@ createServer((req, res) => {
       if (!found) return send(404, { code: 'NOT_FOUND', message: 'no reply' });
       Object.assign(found, b ?? {});
       send(200, { reply: found });
+    });
+  }
+  // Receipts without a bank API (P6-53, P6-54)
+  if (req.method === 'POST' && path === '/v1/staff/deposits/bank-file/read') {
+    return void readJson(req).then((b) => send(200, { preview: bankFilePreview(b?.mapping) }));
+  }
+  if (req.method === 'POST' && path === '/v1/staff/deposits/bank-file/import') return void readJson(req).then(() => send(201, bankFileResult));
+  const bankLine = /^\/v1\/staff\/deposits\/([^/]+)\/bank-line(s?)$/.exec(path);
+  if (req.method === 'GET' && bankLine?.[2]) return void send(200, bankLines);
+  if (req.method === 'POST' && bankLine) {
+    return void readJson(req).then((b) => {
+      const i = staffDeposits.deposits.findIndex((d) => d.id === bankLine[1]);
+      const d = staffDeposits.deposits[i];
+      if (b?.kind === 'TYPED' && b.amountIrr !== d.amountIrr) return send(422, { code: 'BANK_LINE_MISMATCH', message: 'The amount in the bank differs from the receipt' });
+      const line = { occurredAt: d.paidAt, amountIrr: d.amountIrr, trackingNumber: b?.trackingNumber ?? bankLines.lines[0].trackingNumber };
+      staffDeposits.deposits[i] = handChecked({ ...d, statementCheck: 'MATCHED', statementRow: line }, staffMe, staffNames.elham);
+      send(200, { deposit: staffDeposits.deposits[i] });
     });
   }
   // Broadcasts (slice 6d, part 2)

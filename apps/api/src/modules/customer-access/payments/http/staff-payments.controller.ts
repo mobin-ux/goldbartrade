@@ -1,8 +1,11 @@
-import { Body, Controller, Get, Inject, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import {
   ErrorCode,
   STAFF_DEPOSIT_GROUPS,
   STAFF_WITHDRAWAL_GROUPS,
+  bankFileImportSchema,
+  bankFileReadSchema,
+  depositBankLineSchema,
   depositRejectSchema,
   payoutBatchCreateSchema,
   statementImportSchema,
@@ -20,6 +23,8 @@ import { CurrentStaff, RequirePermission, StaffGuard } from '../../../platform/i
 import { idempotent, idempotentWithPrepare, notFound, parseId } from '../../../platform/idempotency/http-helpers.js';
 import { okResult, refusal } from '../../common/results.js';
 import { WalletService } from '../../wallet/wallet.service.js';
+import { BankFileService } from '../application/bank-file.service.js';
+import { BankLineService } from '../application/bank-line.service.js';
 import { DepositService } from '../application/deposit.service.js';
 import { StaffDepositsView } from '../application/staff-deposits.view.js';
 import { StaffWithdrawalsView } from '../application/staff-withdrawals.view.js';
@@ -38,6 +43,8 @@ export class StaffDepositsController {
     @Inject(DepositService) private readonly deposits: DepositService,
     @Inject(StaffDepositsView) private readonly view: StaffDepositsView,
     @Inject(StatementImportService) private readonly statements: StatementImportService,
+    @Inject(BankFileService) private readonly files: BankFileService,
+    @Inject(BankLineService) private readonly lines: BankLineService,
     @Inject(WalletService) private readonly wallet: WalletService,
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
   ) {}
@@ -84,6 +91,65 @@ export class StaffDepositsController {
     return idempotent(
       { idempotency: this.idempotency, req, reply, actor: { type: 'staff', id: staff.id }, endpoint: 'POST /v1/staff/deposits/statements', request: body },
       (trx) => this.statements.importCsv(trx, staff.id, body.csv, meta),
+    );
+  }
+
+  /** Reads the bank's own file and shows how it would be understood. Stores nothing, so no key. */
+  @Post('bank-file/read')
+  @HttpCode(200)
+  @RequirePermission('approve_deposits')
+  async readBankFile(@Body() raw: unknown): Promise<JsonValue> {
+    return { preview: await this.files.preview(parseBody(bankFileReadSchema, raw)) } as unknown as JsonValue;
+  }
+
+  @Post('bank-file/import')
+  @RequirePermission('approve_deposits')
+  async importBankFile(
+    @Req() req: AuthedRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+    @CurrentStaff() staff: StaffPrincipal,
+    @Body() raw: unknown,
+  ): Promise<JsonValue> {
+    const body = parseBody(bankFileImportSchema, raw);
+    const file = this.files.open(body.dataBase64);
+    const meta = getRequestMeta(req);
+    return idempotent(
+      {
+        idempotency: this.idempotency,
+        req,
+        reply,
+        actor: { type: 'staff', id: staff.id },
+        endpoint: 'POST /v1/staff/deposits/bank-file/import',
+        // the hash, not megabytes of payload, identifies the request
+        request: { receivingAccountId: body.receivingAccountId, mapping: body.mapping, sha256: file.sha256 },
+      },
+      (trx) => this.files.import(trx, staff.id, body.receivingAccountId, body.mapping, file, meta),
+    );
+  }
+
+  /** Bank lines that could belong to this receipt (same amount, or same number). */
+  @Get(':id/bank-lines')
+  @RequirePermission('approve_deposits')
+  async bankLines(@Param('id') rawId: string): Promise<JsonValue> {
+    return (await this.lines.candidates(parseId(rawId))) as unknown as JsonValue;
+  }
+
+  /** Confirm the bank line of one receipt by hand; a different person must then approve. */
+  @Post(':id/bank-line')
+  @RequirePermission('approve_deposits')
+  async recordBankLine(
+    @Req() req: AuthedRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+    @CurrentStaff() staff: StaffPrincipal,
+    @Param('id') rawId: string,
+    @Body() raw: unknown,
+  ): Promise<JsonValue> {
+    const id = parseId(rawId);
+    const body = parseBody(depositBankLineSchema, raw);
+    const meta = getRequestMeta(req);
+    return idempotent(
+      { idempotency: this.idempotency, req, reply, actor: { type: 'staff', id: staff.id }, endpoint: `POST /v1/staff/deposits/${id}/bank-line`, request: { id, ...body } },
+      (trx) => this.lines.record(trx, staff.id, id, body, meta),
     );
   }
 
