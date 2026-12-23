@@ -20,11 +20,12 @@ import {
   TapButton,
 } from '@sharghi/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useRouter } from '@tanstack/react-router';
-import { useEffect, useState, type KeyboardEvent } from 'react';
+import { Link, useNavigate, useRouter } from '@tanstack/react-router';
+import { Fragment, useEffect, useState, type KeyboardEvent } from 'react';
 import { api, ApiError, deviceId, errorText, passcodeLock, session, toE164, type Parser } from '../api.js';
 import { haptic } from '../haptics.js';
 import { useGoBack } from '../nav.js';
+import { useSupportInfo } from '../support-info.js';
 import { BackHeader, Screen, showFirstProblem, useFlash } from './common.js';
 
 /** Mobile number between the two sign-in steps, kept in memory only (never in the URL or storage). */
@@ -62,17 +63,36 @@ const onEnter = (action: () => void) => (e: KeyboardEvent<HTMLInputElement>) => 
 
 /* ───────── /login (Login.dc.html) ───────── */
 
+/** What was filled in when the terms or the privacy text was opened; in memory only, used once. */
+let leftForTerms: { mobile: string; accepted: boolean } | null = null;
+
+/** "قوانین و مقررات و حریم خصوصی …": each name is a link once the company has published its text (P6-35). */
+function TermsText({ onOpen }: { onOpen: () => void }) {
+  const content = useSupportInfo().data?.content;
+  const link = (part: string) => {
+    if (part === '{terms}') return content?.terms ? <Link to="/support/terms" onClick={onOpen} className="auth__terms-link">{t('support.terms')}</Link> : t('support.terms');
+    if (part === '{privacy}') return content?.privacy ? <Link to="/support/privacy" onClick={onOpen} className="auth__terms-link">{t('support.privacy')}</Link> : t('support.privacy');
+    return part;
+  };
+  return (
+    <span className="auth__terms-text">
+      {t('login.terms').split(/(\{\w+\})/).map((part, i) => <Fragment key={i}>{link(part)}</Fragment>)}
+    </span>
+  );
+}
+
 export function LoginPage() {
   const navigate = useNavigate();
   // Back from the code to correct the number: it is still there, and the terms were accepted.
-  const [mobile, setMobile] = useState(() => pendingMobile?.replace(/^\+98/, '0') ?? '');
-  const [accepted, setAccepted] = useState(pendingMobile !== null);
+  const [mobile, setMobile] = useState(() => leftForTerms?.mobile ?? pendingMobile?.replace(/^\+98/, '0') ?? '');
+  const [accepted, setAccepted] = useState(() => leftForTerms?.accepted ?? pendingMobile !== null);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const e164 = toE164(normaliseDigits(mobile));
   const back = useGoBack('/');
   useEffect(() => {
+    leftForTerms = null;
     if (session.signedIn) back();
     // only on arrival: "back" from the app must not end on a sign-in form
   }, []);
@@ -152,7 +172,7 @@ export function LoginPage() {
         <span className="auth__check" aria-hidden="true">
           <CheckIcon size={15} strokeWidth={2.75} />
         </span>
-        <span className="auth__terms-text">{t('login.terms')}</span>
+        <TermsText onOpen={() => (leftForTerms = { mobile, accepted })} />
       </label>
       {error ? <InlineNotice tone="danger">{error}</InlineNotice> : null}
     </Screen>

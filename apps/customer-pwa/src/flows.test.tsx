@@ -213,6 +213,41 @@ describe('sign-in', () => {
   });
 });
 
+describe('the terms on the sign-in page', () => {
+  const facts = (terms: string | null, privacy: string | null) => ({
+    'GET /v1/support/info': { content: { phone: null, hours: null, goldStorage: null, tradingHours: null, terms, privacy } },
+  });
+
+  it('can be read before signing in, and coming back finds the form as it was', async () => {
+    stubApi(facts('متن قوانین', 'متن حریم خصوصی'));
+    const { at, back } = open('/login');
+    fireEvent.change(await screen.findByLabelText('شماره موبایل'), { target: { value: '09123456789' } });
+    fireEvent.click(await screen.findByRole('link', { name: 'قوانین و مقررات' }));
+    await at('/support/terms');
+    expect(await screen.findByText('متن قوانین')).toBeTruthy();
+    back();
+    await at('/login');
+    expect(((await screen.findByLabelText('شماره موبایل')) as HTMLInputElement).value).toBe('09123456789');
+    // reading is not accepting
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(await screen.findByRole('link', { name: 'حریم خصوصی' }));
+    await at('/support/privacy');
+    expect(await screen.findByText('متن حریم خصوصی')).toBeTruthy();
+    back();
+    await at('/login');
+    expect(((await screen.findByRole('checkbox')) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('are plain words while the company has not published them', async () => {
+    stubApi(facts(null, 'متن حریم خصوصی'));
+    open('/login');
+    await screen.findByRole('link', { name: 'حریم خصوصی' });
+    expect(screen.queryByRole('link', { name: 'قوانین و مقررات' })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'قوانین و مقررات و حریم خصوصی شرقی گلد را خوانده‌ام و می‌پذیرم.' })).toBeTruthy();
+  });
+});
+
 describe('an order on its way', () => {
   it('cannot be closed as if it were cancelled', async () => {
     let answer: (r: Response) => void = () => undefined;

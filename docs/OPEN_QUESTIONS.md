@@ -394,7 +394,7 @@ Record unanswered business or ops questions here. Until answered, implement the 
 
 | # | Topic | Default taken | Source |
 |---|---|---|---|
-| MOB-1 | Login.dc.html links "قوانین و مقررات" and "حریم خصوصی" to the support page, which the app does not have. | Plain text inside the checkbox card; no link. Where should the terms and privacy texts live (page in the app, or a URL)? | Login |
+| MOB-1 | Login.dc.html links "قوانین و مقررات" and "حریم خصوصی" to the support page. | **Links, asked for by the owner (2026-12-23):** each opens its own page in the app (`/support/terms`, `/support/privacy`) without signing in, and coming back finds the form as it was. A text the general manager has not filled in yet stays plain words (P6-35). | Login |
 | MOB-2 | Profile.dc.html lists Security, Price alerts, Settings and Support; none of these screens or their APIs exist yet. | Price alerts since 6a, Security and Settings since 6c; Support waits for 6d. Before that: left out. A second group holds Notifications (the bell on home also opens it). | Profile |
 | MOB-3 | PersonalInfo.dc.html shows birth date and an optional e-mail with "ذخیره تغییرات"; the profile API has neither. | Name, national code and mobile, read-only; no save button. Should the profile carry birth date and e-mail? | PersonalInfo |
 | MOB-4 | Kyc.dc.html shows "کد ملی معتبر است." under the field. | Shown when the national code passes its check digit; the server still checks only for ten digits, so a failing check digit only hides the line. | Kyc |
