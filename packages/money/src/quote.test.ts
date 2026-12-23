@@ -28,13 +28,24 @@ describe('computeBuyByToman', () => {
   });
 
   it('coin: whole coins only', () => {
-    // 200,000,000 T -> fee 1,000,000 T; 199,000,000 / 85,900,000 = 2.3 -> 2 coins
+    // 200,000,000 T buys 2 coins; the customer pays for 2 coins and their fee, not all of it (P3-21)
     const q = computeBuyByToman({ payToman: 200_000_000n, priceTomanPerUnit: 85_900_000n, feePpm: FEE, unit: 'COIN' });
-    expect(q).toEqual({ quantity: 2n, grossIrr: 1_990_000_000n, feeIrr: 10_000_000n, totalIrr: 2_000_000_000n, feeTomanDisplay: 1_000_000n });
+    expect(q).toEqual({ quantity: 2n, grossIrr: 1_718_000_000n, feeIrr: 8_590_000n, totalIrr: 1_726_590_000n, feeTomanDisplay: 859_000n });
+    expect(q).toEqual(computeBuyByQuantity({ quantity: 2n, priceTomanPerUnit: 85_900_000n, feePpm: FEE, unit: 'COIN' }));
+    // exactly the cost of two coins with fee still buys two; one Toman less buys one
+    const exact = { priceTomanPerUnit: 85_900_000n, feePpm: FEE, unit: 'COIN' as const };
+    expect(computeBuyByToman({ payToman: 172_659_000n, ...exact }).quantity).toBe(2n);
+    expect(computeBuyByToman({ payToman: 172_658_999n, ...exact }).quantity).toBe(1n);
   });
 
   it('may yield zero quantity (callers enforce the minimum)', () => {
-    expect(computeBuyByToman({ payToman: 50_000_000n, priceTomanPerUnit: 85_900_000n, feePpm: FEE, unit: 'COIN' }).quantity).toBe(0n);
+    expect(computeBuyByToman({ payToman: 50_000_000n, priceTomanPerUnit: 85_900_000n, feePpm: FEE, unit: 'COIN' })).toEqual({
+      quantity: 0n,
+      grossIrr: 0n,
+      feeIrr: 0n,
+      totalIrr: 0n,
+      feeTomanDisplay: 0n,
+    });
   });
 
   it('with no fee the whole amount is notional', () => {
@@ -50,25 +61,36 @@ describe('computeBuyByToman', () => {
     expect(() => computeBuyByToman({ ...base, feePpm: 1_000_000n as typeof FEE })).toThrow();
   });
 
-  it('total = gross + fee; the quantity is the largest affordable after the shown fee', () => {
+  it('gold: total = gross + fee; the quantity is the largest affordable after the shown fee', () => {
     fc.assert(
       fc.property(
         fc.bigInt(1n, 10n ** 11n),
         fc.bigInt(1_000n, 10n ** 9n),
         fc.bigInt(0n, 100_000n),
-        fc.constantFrom('GOLD' as const, 'COIN' as const),
-        (pay, price, ppm, unit) => {
-          const q = computeBuyByToman({ payToman: pay, priceTomanPerUnit: price, feePpm: asPpm(ppm), unit });
+        (pay, price, ppm) => {
+          const q = computeBuyByToman({ payToman: pay, priceTomanPerUnit: price, feePpm: asPpm(ppm), unit: 'GOLD' });
           expect(q.totalIrr).toBe(pay * 10n);
           expect(q.grossIrr + q.feeIrr).toBe(q.totalIrr);
           expect(q.feeTomanDisplay * 10n >= q.feeIrr).toBe(true);
           const net = pay - q.feeTomanDisplay;
-          const perUnitScale = unit === 'GOLD' ? 1000n : 1n;
-          // cost(qty) ≤ net < cost(qty + 1), compared in Toman × perUnitScale
-          expect(q.quantity * price <= net * perUnitScale).toBe(true);
-          expect((q.quantity + 1n) * price > net * perUnitScale).toBe(true);
+          // cost(qty) ≤ net < cost(qty + 1), compared in Toman × 1000 (mg per gram)
+          expect(q.quantity * price <= net * 1000n).toBe(true);
+          expect((q.quantity + 1n) * price > net * 1000n).toBe(true);
         },
       ),
+    );
+  });
+
+  it('coins: never more than typed, never more than the coins cost, and not one coin fewer than affordable', () => {
+    fc.assert(
+      fc.property(fc.bigInt(1n, 10n ** 11n), fc.bigInt(1_000_000n, 10n ** 9n), fc.bigInt(0n, 100_000n), (pay, price, ppm) => {
+        const base = { priceTomanPerUnit: price, feePpm: asPpm(ppm), unit: 'COIN' as const };
+        const q = computeBuyByToman({ payToman: pay, ...base });
+        expect(q.totalIrr <= pay * 10n).toBe(true);
+        expect(q.grossIrr).toBe(q.quantity * price * 10n);
+        expect(q.grossIrr + q.feeIrr).toBe(q.totalIrr);
+        expect(computeBuyByQuantity({ quantity: q.quantity + 1n, ...base }).totalIrr > pay * 10n).toBe(true);
+      }),
     );
   });
 });

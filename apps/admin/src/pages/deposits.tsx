@@ -133,7 +133,7 @@ export function DepositsPage() {
             </div>
           ) : list.isError || !d ? (
             <div className="adm-dq">
-              <LoadError />
+              <LoadError error={list.error} />
             </div>
           ) : (
             <div className="adm-dq">

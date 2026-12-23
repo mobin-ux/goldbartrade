@@ -1,8 +1,9 @@
-import { ErrorCode, updateSpreadFeePayloadSchema } from '@sharghi/contracts';
-import { ApiException } from '../../../../common/http.js';
+import { updateSpreadFeePayloadSchema } from '@sharghi/contracts';
 import type { Db } from '../../../../db/kysely.js';
+import type { JsonValue } from '../../../../db/types.js';
 import type { ApprovalExecutionContext, ApprovalHandler } from '../../../platform/approvals/domain/approval.types.js';
-import { SettingNotFoundError, SettingValueError, type SettingsService } from '../../../platform/settings/settings.service.js';
+import type { SettingsService } from '../../../platform/settings/settings.service.js';
+import { settingFailure } from '../../../platform/settings/update-setting.handler.js';
 import { INSTRUMENTS, SPREAD_FEE_KEYS, instrumentKey, type PricingService } from './pricing.service.js';
 
 /**
@@ -26,6 +27,18 @@ export class UpdateSpreadFeeHandler implements ApprovalHandler {
       : 'payload must be { buySpreadPpm?, sellSpreadPpm?, feePpm?, instrumentCode?, scope? } with integer ppm strings below 1,000,000';
   }
 
+  async checkSubmit(trx: Db, raw: JsonValue): Promise<void> {
+    const payload = updateSpreadFeePayloadSchema.parse(raw);
+    try {
+      for (const field of ['buySpreadPpm', 'sellSpreadPpm', 'feePpm'] as const) {
+        const value = payload[field];
+        if (value !== undefined) await this.settings.checkLimit(trx, SPREAD_FEE_KEYS[field], Number(BigInt(value)));
+      }
+    } catch (err) {
+      throw settingFailure(err);
+    }
+  }
+
   async execute(trx: Db, ctx: ApprovalExecutionContext): Promise<string> {
     const payload = updateSpreadFeePayloadSchema.parse(ctx.payload);
     const changed: string[] = [];
@@ -44,10 +57,7 @@ export class UpdateSpreadFeeHandler implements ApprovalHandler {
             createdBy: ctx.makerId,
           });
         } catch (err) {
-          if (err instanceof SettingNotFoundError || err instanceof SettingValueError) {
-            throw new ApiException(409, ErrorCode.CONFLICT, err.message);
-          }
-          throw err;
+          throw settingFailure(err);
         }
         changed.push(`${key}=${value}`);
       }

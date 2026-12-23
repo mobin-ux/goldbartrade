@@ -2,9 +2,16 @@ import { updateSettingMoneyPayloadSchema } from '@sharghi/contracts';
 import type { Db } from '../../../db/kysely.js';
 import type { JsonValue } from '../../../db/types.js';
 import type { ApprovalExecutionContext, ApprovalHandler } from '../approvals/domain/approval.types.js';
-import { SettingNotFoundError, SettingValueError, type SettingsService } from './settings.service.js';
+import { SettingLimitError, SettingNotFoundError, SettingValueError, type SettingsService } from './settings.service.js';
 import { ApiException } from '../../../common/http.js';
 import { ErrorCode } from '@sharghi/contracts';
+
+/** A refused setting change as the API error staff see; anything else is thrown as it is. */
+export function settingFailure(err: unknown): unknown {
+  if (err instanceof SettingLimitError) return new ApiException(422, ErrorCode.SPREAD_FEE_TOO_LARGE, err.message, { limitPpm: err.limitPpm });
+  if (err instanceof SettingNotFoundError || err instanceof SettingValueError) return new ApiException(409, ErrorCode.CONFLICT, err.message);
+  return err;
+}
 
 /** UPDATE_SETTING_MONEY: inserts a new effective version of the setting when approved. */
 export class UpdateSettingMoneyHandler implements ApprovalHandler {
@@ -13,6 +20,15 @@ export class UpdateSettingMoneyHandler implements ApprovalHandler {
   validatePayload(payload: unknown): string | undefined {
     const parsed = updateSettingMoneyPayloadSchema.safeParse(payload);
     return parsed.success ? undefined : 'payload must be { key, value, effectiveFrom? }';
+  }
+
+  async checkSubmit(trx: Db, raw: JsonValue): Promise<void> {
+    const payload = updateSettingMoneyPayloadSchema.parse(raw);
+    try {
+      await this.settings.checkLimit(trx, payload.key, payload.value);
+    } catch (err) {
+      throw settingFailure(err);
+    }
   }
 
   async execute(trx: Db, ctx: ApprovalExecutionContext): Promise<string> {
@@ -27,10 +43,7 @@ export class UpdateSettingMoneyHandler implements ApprovalHandler {
       });
       return `setting ${applied.key} updated`;
     } catch (err) {
-      if (err instanceof SettingNotFoundError || err instanceof SettingValueError) {
-        throw new ApiException(409, ErrorCode.CONFLICT, err.message);
-      }
-      throw err;
+      throw settingFailure(err);
     }
   }
 }

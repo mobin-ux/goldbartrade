@@ -144,6 +144,14 @@ describe.skipIf(ctx === null)('resolving cases and closing business days (ADR 00
     await ctx?.close();
   });
 
+  it('refuses a day that does not exist as bad input, not as a server error', async () => {
+    for (const path of ['/v1/staff/reconciliation/days/2026-02-31', '/v1/staff/finance?from=2026-02-31&to=2026-03-01']) {
+      const res = await t.request('GET', path, { cookie: fin.cookie });
+      expect(res.status, path).toBe(400);
+      expect(res.json['code']).toBe('VALIDATION');
+    }
+  });
+
   it('bank fees and an unknown credit are corrected through second approval; the day then reconciles', async () => {
     opClose = await statement(OPERATING, cut[0]!, cut[1]!, op0, [
       ['DC-CAP-1', 'CREDIT', 1_000_000_000n, plus(cut[0]!, 1)],

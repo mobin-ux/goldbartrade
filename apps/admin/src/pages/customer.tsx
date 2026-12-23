@@ -57,7 +57,7 @@ export function CustomerDetailPage() {
   const [tab, setTab] = useState<Tab>('orders');
 
   if (detail.isPending) return <TableSkeleton />;
-  if (detail.isError) return <LoadError />;
+  if (detail.isError) return <LoadError error={detail.error} />;
   const d = detail.data;
   const p = d.profile;
   const name = [p.firstName, p.lastName].filter(Boolean).join(' ') || formatMaskedMobile(p.mobileMasked);
@@ -199,7 +199,7 @@ function OrdersTab({ customerId, total }: { customerId: string; total: number })
   const path = `/v1/staff/orders?q=${encodeURIComponent(customerId)}&offset=${offset}&limit=${ORDERS_PER_PAGE}`;
   const list = useStaffQuery<StaffOrderList>(['staff-orders', 'customer', customerId, offset], path);
   if (list.isPending) return <TableSkeleton />;
-  if (list.isError) return <LoadError />;
+  if (list.isError) return <LoadError error={list.error} />;
   const orders = list.data.orders;
   const all = Math.max(total, list.data.total);
   return (

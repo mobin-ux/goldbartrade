@@ -49,6 +49,10 @@ export const ErrorCode = {
   MARKET_CLOSED: 'MARKET_CLOSED',
   SIDE_DISABLED: 'SIDE_DISABLED',
   PRICE_STALE: 'PRICE_STALE',
+  /** The new price is further from the price in force than `pricing.manual_max_move_ppm` allows. */
+  PRICE_MOVE_TOO_LARGE: 'PRICE_MOVE_TOO_LARGE',
+  /** A spread or fee above `pricing.max_spread_fee_ppm`. */
+  SPREAD_FEE_TOO_LARGE: 'SPREAD_FEE_TOO_LARGE',
   QUOTE_EXPIRED: 'QUOTE_EXPIRED',
   QUOTE_CONSUMED: 'QUOTE_CONSUMED',
   INSUFFICIENT_CAPACITY: 'INSUFFICIENT_CAPACITY',
@@ -59,6 +63,8 @@ export const ErrorCode = {
   SAFE_SESSION_REQUIRED: 'SAFE_SESSION_REQUIRED',
   DUAL_CONTROL_REQUIRED: 'DUAL_CONTROL_REQUIRED',
   COUNT_IN_PROGRESS: 'COUNT_IN_PROGRESS',
+  /** A piece with this assay code from this laboratory is already in the company's hands. */
+  PIECE_ALREADY_REGISTERED: 'PIECE_ALREADY_REGISTERED',
   COUNTERPARTY_UNAVAILABLE: 'COUNTERPARTY_UNAVAILABLE',
   LOT_OUT_OF_RANGE: 'LOT_OUT_OF_RANGE',
   CREDIT_LIMIT_EXCEEDED: 'CREDIT_LIMIT_EXCEEDED',
@@ -984,6 +990,14 @@ export const tradeSideSchema = z.enum(TRADE_SIDES);
 export type TradeSide = z.infer<typeof tradeSideSchema>;
 
 /** Parts per million below 100% as an integer string, e.g. "5000" = 0.5%. */
+/** A day that exists in the calendar: `2026-02-31` has the right shape but PostgreSQL refuses it. */
+const isCalendarDay = (day: string): boolean => {
+  const d = new Date(`${day}T00:00:00Z`);
+  return !day.startsWith('0000') && !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === day;
+};
+/** Tehran calendar day, Gregorian `yyyy-mm-dd`. */
+const calendarDaySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'must be YYYY-MM-DD').refine(isCalendarDay, 'is not a calendar day');
+
 export const ppmStringSchema = z.string().regex(/^(0|[1-9][0-9]{0,5})$/, 'must be an integer ppm below 1,000,000');
 
 export const PRICE_SOURCE_CODES = ['PRIMARY', 'BACKUP', 'MANUAL'] as const;
@@ -1573,6 +1587,10 @@ export const staffPricingViewSchema = z.object({
     spikePpmPerMinute: z.number().int(),
     /** How long a customer quote stays valid (seconds). */
     quoteValiditySeconds: z.number().int(),
+    /** How far a price set by hand may be from the price in force (ppm). */
+    manualMaxMovePpm: z.number().int(),
+    /** The largest spread or fee (ppm). */
+    maxSpreadFeePpm: z.number().int(),
   }),
   now: z.string(),
 });
@@ -1592,6 +1610,8 @@ export const PRICING_CHANGE_FIELDS = [
   'stalenessSeconds',
   'spikePpmPerMinute',
   'quoteValiditySeconds',
+  'manualMaxMovePpm',
+  'maxSpreadFeePpm',
 ] as const;
 export type PricingChangeField = (typeof PRICING_CHANGE_FIELDS)[number];
 export const PRICING_CHANGE_STATES = ['PENDING', 'PUBLISHED', 'REJECTED', 'ACTIVE', 'EXPIRED'] as const;
@@ -1729,7 +1749,7 @@ const hhmmSchema = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, 'must be 
 export const specialDayUpsertSchema = z
   .object({
     /** Tehran calendar day, Gregorian `yyyy-mm-dd`. */
-    day: z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/),
+    day: calendarDaySchema,
     kind: z.enum(['HOLIDAY', 'SPECIAL']),
     openTime: hhmmSchema.optional(),
     closeTime: hhmmSchema.optional(),
@@ -2002,7 +2022,7 @@ export type DeskHandover = z.infer<typeof deskHandoverSchema>;
 // Phase 3: staff orders list / detail (AdminOrders, AdminOrderDetail) and the dashboard
 // ---------------------------------------------------------------------------
 
-const tehranDaySchema = z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/, 'must be yyyy-mm-dd');
+const tehranDaySchema = calendarDaySchema;
 
 /** Filter families shown as tabs on AdminOrders. */
 export const STAFF_ORDER_BUCKETS = ['DESK', 'COMPLETED', 'NOT_DONE', 'MANUAL_REVIEW'] as const;
@@ -3113,7 +3133,7 @@ export type BankStatementImport = z.infer<typeof bankStatementImportSchema>;
  * movements the bank shows, by the `ref` of the draft; the server takes their figures from its own
  * records. `otherLines` are movements only the bank knows (a fee, an unknown credit).
  */
-export const handStatementQuerySchema = z.object({ companyIban: ibanSchema, date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) });
+export const handStatementQuerySchema = z.object({ companyIban: ibanSchema, date: calendarDaySchema });
 export const handStatementSchema = handStatementQuerySchema.extend({
   /** Needed only for the account's first statement; afterwards it is the last closing balance. */
   openingBalanceIrr: z.string().regex(/^-?\d{1,18}$/).nullable(),
@@ -3228,7 +3248,7 @@ export type BankStatementDetail = z.infer<typeof bankStatementDetailSchema>;
 // ---------------------------------------------------------------------------
 
 /** An Asia/Tehran business date, `YYYY-MM-DD`. */
-export const businessDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'must be YYYY-MM-DD');
+export const businessDateSchema = calendarDaySchema;
 
 export const BUSINESS_DAY_STATES = ['OPEN', 'RECONCILED', 'CLOSE_REQUESTED', 'CLOSED'] as const;
 export const RECONCILIATION_CASE_KINDS = [

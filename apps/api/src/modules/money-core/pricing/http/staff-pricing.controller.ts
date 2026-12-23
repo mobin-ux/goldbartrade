@@ -79,7 +79,7 @@ export class StaffPricingController {
       async (trx, observations) => {
         const ticks = [];
         for (const obs of observations) {
-          const tick = await this.pricing.recordTick(trx, obs);
+          const tick = await this.pricing.recordStaffTick(trx, obs);
           ticks.push({ instrument: tick.instrument, midToman: tick.midToman.toString(), source: tick.source, observedAt: tick.observedAt.toISOString() });
         }
         return { status: 201, body: { ticks } };
@@ -116,7 +116,7 @@ export class StaffPricingController {
       },
       async (trx, fresh) => {
         for (const obs of fresh) {
-          await this.pricing.recordTick(trx, obs);
+          await this.pricing.recordStaffTick(trx, obs);
         }
         const [now, window] = await Promise.all([this.pricing.dbNow(trx), this.pricing.stalenessSeconds(trx)]);
         const prices = [];

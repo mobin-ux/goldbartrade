@@ -1,6 +1,7 @@
 import { formatTehranJalali, formatTomanFromRial, t, toPersianDigits } from '@sharghi/i18n';
 import { Alert, Button, Dialog, Skeleton, StatusBadge, type StatusTone } from '@sharghi/ui';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { ApiError } from '../api.js';
 
 export function AdminPage({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
   return (
@@ -24,9 +25,13 @@ export function TableSkeleton() {
   );
 }
 
-export function LoadError() {
+/** Why a page could not load: no access for this role (retrying cannot help), else a failure. */
+export function LoadError({ error }: { error?: Error | null | undefined }) {
+  if (isForbidden(error)) return <Alert tone="info" title={t('admin.err.noAccess')} />;
   return <Alert tone="danger" title={t('common.error')} />;
 }
+
+export const isForbidden = (error: Error | null | undefined): boolean => error instanceof ApiError && error.status === 403;
 
 export const toman = (irr: string): string => `${formatTomanFromRial(irr)}`;
 export const when = (iso: string): string => formatTehranJalali(new Date(iso));

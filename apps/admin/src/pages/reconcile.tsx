@@ -104,7 +104,7 @@ export function ReconcilePage() {
     return (
       <>
         {head()}
-        <LoadError />
+        <LoadError error={days.error} />
       </>
     );
   }
@@ -165,7 +165,7 @@ function DayScreen({
     return (
       <>
         {head(undefined, picker)}
-        {detail.isPending ? <TableSkeleton /> : <LoadError />}
+        {detail.isPending ? <TableSkeleton /> : <LoadError error={detail.error} />}
       </>
     );
   }
@@ -817,7 +817,7 @@ function MatchCandidates({
     `/v1/staff/reconciliation/cases/${caseId}/match-candidates`,
   );
   if (q.isPending) return <TableSkeleton />;
-  if (q.isError) return <LoadError />;
+  if (q.isError) return <LoadError error={q.error} />;
   if (q.data.candidates.length === 0)
     return <p className="adm-dlg__text">{t('admin.reconcile.noCandidates')}</p>;
   return (
@@ -1080,7 +1080,7 @@ function StatementsCard({ day, onFlash }: { day: BusinessDayView; onFlash: (m: s
   const [uploading, setUploading] = useState(false);
   const [balancing, setBalancing] = useState(false);
   if (seg.isPending || list.isPending) return <TableSkeleton />;
-  if (seg.isError || list.isError) return <LoadError />;
+  if (seg.isError || list.isError) return <LoadError error={seg.error ?? list.error} />;
   const accounts = [
     ...seg.data.segregation.accounts.customerFunds,
     ...seg.data.segregation.accounts.operating,

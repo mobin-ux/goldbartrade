@@ -534,7 +534,7 @@ const staffPricing = {
         capacity: capacity('EMAMI_COIN', 'EMAMI_PC', '400'),
       },
     ],
-    settings: { ...spreads, stalenessSeconds: 60, spikePpmPerMinute: 20000, quoteValiditySeconds: 30 },
+    settings: { ...spreads, stalenessSeconds: 60, spikePpmPerMinute: 20000, quoteValiditySeconds: 30, manualMaxMovePpm: 50000, maxSpreadFeePpm: 50000 },
     now: staffNow,
   },
 };

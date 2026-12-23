@@ -7,7 +7,7 @@ import { useStaffAction, useStaffQuery } from '../api.js';
 import * as I from '../icons.js';
 import { saveCsv } from './csv.js';
 import { capText } from './deposits.js';
-import { AdmCard, AdmPageHead, Flash, LoadError, StatusDot, TableSkeleton, tailMask, toman, useFlash, type StatusDotTone } from './common.js';
+import { AdmCard, AdmPageHead, Flash, LoadError, StatusDot, TableSkeleton, isForbidden, tailMask, toman, useFlash, type StatusDotTone } from './common.js';
 import { Glance, OrderCard } from './orders.js';
 
 const KEY = ['staff-withdrawals'] as const;
@@ -78,6 +78,15 @@ export function WithdrawalsPage() {
 
   const current = rows.find((w) => w.id === detail) ?? null;
 
+  if (isForbidden(list.error)) {
+    return (
+      <>
+        <AdmPageHead title={t('admin.withdrawals')} subtitle={t('admin.wd.subtitle')} />
+        <LoadError error={list.error} />
+      </>
+    );
+  }
+
   return (
     <>
       <AdmPageHead title={t('admin.withdrawals')} subtitle={t('admin.wd.subtitle')} />
@@ -131,7 +140,7 @@ export function WithdrawalsPage() {
           {list.isPending ? (
             <TableSkeleton />
           ) : list.isError || !d ? (
-            <LoadError />
+            <LoadError error={list.error} />
           ) : (
             <div className="adm-hscroll">
               <table className="adm-tbl adm-wd__tbl" aria-label={t('admin.wd.list')}>

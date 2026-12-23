@@ -111,6 +111,15 @@ describe.skipIf(ctx === null)('Phase 6 slice d: support tickets on real PostgreS
     expect(sixth.json['code']).toBe('SUPPORT_TICKET_LIMIT');
   });
 
+  it('refuses a NUL character in text and in a search as bad input, not as a server error', async () => {
+    const ticket = await post(alice.cookie, '/v1/support/tickets', { topic: 'OTHER', subject: 'سلام\u0000', body: 'متن' });
+    expect(ticket.status).toBe(400);
+    expect(ticket.json['code']).toBe('VALIDATION');
+    const search = await get(agent.cookie, '/v1/staff/support/tickets?tab=open&q=%00');
+    expect(search.status).toBe(400);
+    expect(search.json['code']).toBe('VALIDATION');
+  });
+
   it('lets only staff who answer tickets read the queue', async () => {
     expect((await get(desk.cookie, '/v1/staff/support/tickets')).status).toBe(403);
     const list = await staffList(agent.cookie);

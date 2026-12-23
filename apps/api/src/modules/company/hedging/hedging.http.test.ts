@@ -210,6 +210,13 @@ describe.skipIf(ctx === null)('Phase 4 slices 3–4: hedging on real PostgreSQL'
     it('a short delivery beyond tolerance → DISCREPANCY + ASSAY_DIFF (count flag unaffected)', async () => {
       const t3 = trade(await create(treasury.cookie, { counterpartyId: nikan, quantity: '10000', priceToman: '24630000', purposeCode: 'BAND_REBALANCE' }));
       const session = await openSafe('INTAKE');
+      // the same bar entered twice in one receipt: nothing is taken in (P4-41)
+      const bar = { kind: 'MELTED', scaleWeightMg: '5000', purityPpt: '750', assayCode: '90009', lab: 'آزمایشگاه الف', location: 'قفسه ۱' };
+      const stock = await f.companyBalance('vault_gold', 'XAU750_MG');
+      const twice = await post(treasury.cookie, `/v1/staff/hedging/trades/${t3.id}/gold/receive`, { safeSessionId: session, pieces: [bar, bar] });
+      expect(twice.status, JSON.stringify(twice.json)).toBe(409);
+      expect(twice.json['code']).toBe('PIECE_ALREADY_REGISTERED');
+      expect(await f.companyBalance('vault_gold', 'XAU750_MG')).toBe(stock);
       const res = await post(treasury.cookie, `/v1/staff/hedging/trades/${t3.id}/gold/receive`, {
         safeSessionId: session,
         pieces: [{ kind: 'MELTED', scaleWeightMg: '9900', purityPpt: '740', assayCode: '90010', lab: 'آزمایشگاه الف', location: 'قفسه ۱' }],

@@ -463,7 +463,7 @@ export function MarketPage() {
       {q.isPending ? (
         <TableSkeleton />
       ) : q.isError || !view ? (
-        <LoadError />
+        <LoadError error={q.error} />
       ) : (
         <>
           <StatusBanner view={view} onPreview={() => setPreviewing(true)} />

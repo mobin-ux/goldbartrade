@@ -181,7 +181,7 @@ export function FinancePage() {
       {finance.isPending ? (
         <TableSkeleton />
       ) : finance.isError ? (
-        <LoadError />
+        <LoadError error={finance.error} />
       ) : (
         <Kpis f={finance.data.finance} period={period} />
       )}
@@ -415,7 +415,7 @@ function Journals() {
       {q.isPending ? (
         <TableSkeleton />
       ) : q.isError ? (
-        <LoadError />
+        <LoadError error={q.error} />
       ) : q.data.journals.length === 0 ? (
         <p className="adm-empty adm-card__body">{t('admin.finance.noJournals')}</p>
       ) : (
@@ -473,7 +473,7 @@ function PolicyCards({ onFlash }: { onFlash: (m: string) => void }) {
   const me = useStaffQuery<{ staff: { permissions: string[] } }>(['staff-me'], '/v1/staff/auth/me');
   const [editing, setEditing] = useState(false);
   if (q.isPending) return <TableSkeleton />;
-  if (q.isError) return <LoadError />;
+  if (q.isError) return <LoadError error={q.error} />;
   const p = q.data.policies;
   const canEdit = me.data?.staff.permissions.includes('settings_staff') ?? false;
   const nextMonth = jalaliMonthStart(addDays(jalaliMonthStart(tehranToday()), 40));
@@ -642,7 +642,7 @@ function SegregationCard() {
     '/v1/staff/treasury/segregation',
   );
   if (q.isPending) return <TableSkeleton />;
-  if (q.isError) return <LoadError />;
+  if (q.isError) return <LoadError error={q.error} />;
   const s = q.data.segregation;
   return (
     <AdmCard titleId="fin-seg" title={t('admin.finance.segregation')}>

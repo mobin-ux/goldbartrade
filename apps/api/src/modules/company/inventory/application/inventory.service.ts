@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ErrorCode, type InventoryIntake, type InventoryPieceList, type InventoryPieceListQuery, type InventoryPieceView, type InventoryReceive } from '@sharghi/contracts';
-import { sql, type Selectable, type UpdateObject } from 'kysely';
+import { sql, type RawBuilder, type Selectable, type UpdateObject } from 'kysely';
 import { uuidv7 } from 'uuidv7';
-import type { RequestMeta } from '../../../../common/http.js';
+import { ApiException, type RequestMeta } from '../../../../common/http.js';
 import type { Db } from '../../../../db/kysely.js';
 import { KYSELY } from '../../../../db/tokens.js';
 import type { Database, InstrumentCode, InventoryPiecesTable, JsonValue, PieceKind } from '../../../../db/types.js';
@@ -68,6 +68,10 @@ export async function allocatePieceCode(trx: Db, kind: PieceKind): Promise<strin
     .executeTakeFirstOrThrow();
   return pieceCode(kind, row.last_value);
 }
+
+/** Letters and digits as one spelling: staff type assay codes on Persian and Latin keyboards. */
+const normal = (text: RawBuilder<unknown>): RawBuilder<string> =>
+  sql<string>`translate(lower(regexp_replace(${text}, '\\s+', '', 'g')), '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩يك', '01234567890123456789یک')`;
 
 const INSTRUMENT_OF = (kind: PieceKind): InstrumentCode => (kind === 'COIN_BATCH' ? 'EMAMI_COIN' : 'GOLD_750');
 
@@ -199,6 +203,29 @@ export class InventoryService {
     return posted.journalId;
   }
 
+  /**
+   * One gold piece is registered once (P4-41): the same assay code from the same laboratory may not
+   * enter again while the first is still in the company's hands. A piece that left (DELIVERED) may be
+   * bought back. Without a laboratory name any piece with that code counts, so staff must name it.
+   * Digits compare the same in Persian and Latin. Throws, so whatever was already written rolls back.
+   */
+  private async assertNotRegistered(trx: Db, p: { kind: PieceKind; assayCode?: string | null | undefined; lab?: string | null | undefined; exceptId?: string }): Promise<void> {
+    if (p.kind === 'COIN_BATCH' || !p.assayCode) return;
+    const code = normal(sql`${p.assayCode}::text`);
+    await sql`SELECT pg_advisory_xact_lock(hashtextextended('assay:' || ${code}, 0))`.execute(trx);
+    const { rows } = await sql<{ code: string }>`
+      SELECT code FROM inventory_pieces
+       WHERE ${normal(sql`assay_code`)} = ${code}
+         AND kind <> 'COIN_BATCH' AND status IN ('IN_TRANSIT', 'FREE', 'RESERVED_DELIVERY')
+         AND id IS DISTINCT FROM ${p.exceptId ?? null}::uuid
+         AND (${p.lab ?? null}::text IS NULL OR ${normal(sql`lab`)} = ${normal(sql`${p.lab ?? null}::text`)})
+       ORDER BY created_at LIMIT 1`.execute(trx);
+    const same = rows[0];
+    if (same) {
+      throw new ApiException(409, ErrorCode.PIECE_ALREADY_REGISTERED, `Piece ${same.code} already has this assay code; give the laboratory name if this is another piece`, { pieceCode: same.code });
+    }
+  }
+
   // -------------------------------------------------------------------------
   // Commands
   // -------------------------------------------------------------------------
@@ -216,6 +243,7 @@ export class InventoryService {
         if (stockAmount <= 0n) return refusal(422, ErrorCode.VALIDATION, 'Piece is too light to carry any 750-equivalent gold');
         await lockCapacityGuard(trx, INSTRUMENT_OF(input.kind));
       }
+      await this.assertNotRegistered(trx, input);
       const id = uuidv7();
       const code = await allocatePieceCode(trx, input.kind);
       const journalId = input.status === 'FREE' ? await this.postIntakeJournal(trx, id, input.kind, stockAmount, staff) : null;
@@ -302,6 +330,7 @@ export class InventoryService {
       const eq750 = pieceEq750(weight, purity);
       if (eq750 <= 0n) return refusal(422, ErrorCode.VALIDATION, 'Piece is too light to carry any 750-equivalent gold');
       await lockCapacityGuard(trx, INSTRUMENT_OF(p.kind));
+      await this.assertNotRegistered(trx, { kind: p.kind, assayCode: input.assayCode, lab: input.lab, exceptId: p.id });
       const journalId = await this.postIntakeJournal(trx, p.id, p.kind, eq750, staff);
       const expected = p.eq750_mg;
       const row = await this.transition(
@@ -333,6 +362,7 @@ export class InventoryService {
   ): Promise<PieceRow[]> {
     const out: PieceRow[] = [];
     for (const p of args.pieces) {
+      await this.assertNotRegistered(trx, p);
       const id = uuidv7();
       const code = await allocatePieceCode(trx, p.kind);
       const row = await trx

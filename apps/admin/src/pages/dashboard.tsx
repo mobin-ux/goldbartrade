@@ -49,7 +49,7 @@ export function DashboardPage() {
     return (
       <>
         <AdmPageHead title={t('admin.dashboard')} />
-        {q.isPending ? <TableSkeleton /> : <LoadError />}
+        {q.isPending ? <TableSkeleton /> : <LoadError error={q.error} />}
       </>
     );
   }
@@ -257,7 +257,7 @@ function VolumeCard({ today }: { today: string }) {
         {q.isPending ? (
           <TableSkeleton />
         ) : q.isError ? (
-          <LoadError />
+          <LoadError error={q.error} />
         ) : (
           <VolumeBars
             buckets={bucketVolume(q.data.volume.days, days === '90' ? 'week' : 'day')}
@@ -610,7 +610,7 @@ function LatestOrdersCard() {
         </div>
       ) : q.isError ? (
         <div className="adm-card__body">
-          <LoadError />
+          <LoadError error={q.error} />
         </div>
       ) : q.data.orders.length === 0 ? (
         <p className="adm-empty adm-card__body">{t('common.empty')}</p>

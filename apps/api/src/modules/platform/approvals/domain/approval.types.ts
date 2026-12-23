@@ -31,6 +31,8 @@ export interface ApprovalExecutionContext {
 export interface ApprovalHandler {
   /** Returns an error message when the payload is malformed, otherwise undefined. */
   validatePayload(payload: unknown): string | undefined;
+  /** Rules a payload can already break when it is asked for; throws an ApiException. `execute` checks them again. */
+  checkSubmit?(trx: Db, payload: JsonValue): Promise<void>;
   /** Throw to abort (the approval stays PENDING and the transaction rolls back). Returns outcome text. */
   execute(trx: Db, ctx: ApprovalExecutionContext): Promise<string>;
 }

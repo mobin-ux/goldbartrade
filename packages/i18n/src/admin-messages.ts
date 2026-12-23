@@ -1436,6 +1436,10 @@ export const adminMessages = {
   'admin.pricing.field.spikePpmPerMinute': 'فیلتر جهش قیمت',
   /** PROVISIONAL */
   'admin.pricing.field.quoteValiditySeconds': 'اعتبار قیمت',
+  /** PROVISIONAL */
+  'admin.pricing.field.manualMaxMovePpm': 'حد فاصله قیمت دستی',
+  /** PROVISIONAL */
+  'admin.pricing.field.maxSpreadFeePpm': 'سقف اسپرد و کارمزد',
   'admin.pricing.short.GOLD_750': 'طلا',
   'admin.pricing.short.EMAMI_COIN': 'سکه',
   'admin.pricing.manualFor': 'قیمت دستی {instrument} برای {n} دقیقه',
@@ -1448,6 +1452,14 @@ export const adminMessages = {
   'admin.pricing.rule.spikeHint': 'تغییر بیشتر از این مقدار در یک دقیقه نادیده گرفته و هشدار داده می‌شود',
   'admin.pricing.rule.quote': 'اعتبار قیمت در صفحه مشتری',
   'admin.pricing.rule.quoteHint': 'پس از آن، مشتری قیمت تازه را می‌بیند و دوباره تأیید می‌کند',
+  /** PROVISIONAL */
+  'admin.pricing.rule.manualMax': 'حد فاصله قیمت دستی از قیمت فعلی',
+  /** PROVISIONAL */
+  'admin.pricing.rule.manualMaxHint': 'قیمت دستی دورتر از این مقدار ثبت و تأیید نمی‌شود',
+  /** PROVISIONAL */
+  'admin.pricing.rule.maxSpreadFee': 'سقف اسپرد و کارمزد',
+  /** PROVISIONAL */
+  'admin.pricing.rule.maxSpreadFeeHint': 'اسپرد یا کارمزد بیشتر از این مقدار ثبت و تأیید نمی‌شود',
   'admin.pricing.rule.extra': 'اسپرد اضافه در ساعات خاص',
   'admin.pricing.rule.extraHint': 'جمعه‌ها و ساعت‌های کوتاه — در «بازار و ساعات معامله»',
   'admin.pricing.rule.edit': 'ویرایش',
@@ -1466,6 +1478,8 @@ export const adminMessages = {
   'admin.pricing.minutes': '{n} دقیقه',
   /** PROVISIONAL */
   'admin.pricing.manualPreview': 'خرید {buy} · فروش {sell} تومان',
+  /** PROVISIONAL */
+  'admin.pricing.manualMove': '{move} نسبت به قیمت مرجع فعلی ({mid} تومان)',
   /** PROVISIONAL */
   'admin.pricing.midInvalid': 'قیمت مرجع را درست وارد کنید.',
   /** PROVISIONAL */
@@ -1505,6 +1519,14 @@ export const adminMessages = {
   'admin.err.FREE_LIQUIDITY_INSUFFICIENT': 'نقدینگی آزاد شرکت برای این کار کافی نیست.',
   /** PROVISIONAL */
   'admin.err.INSUFFICIENT_CAPACITY': 'موجودی آزاد خزانه برای این کار کافی نیست.',
+  /** PROVISIONAL */
+  'admin.err.PRICE_MOVE_TOO_LARGE': 'این قیمت بیش از {limit} با قیمت فعلی فاصله دارد. عدد را بررسی کنید. اگر درست است، اول حد مجاز را در «قواعد قیمت‌دهی» تغییر دهید.',
+  /** PROVISIONAL */
+  'admin.err.SPREAD_FEE_TOO_LARGE': 'اسپرد و کارمزد نمی‌تواند بیشتر از {limit} باشد.',
+  /** PROVISIONAL */
+  'admin.err.PIECE_ALREADY_REGISTERED': 'این انگ قبلاً برای قطعه {code} ثبت شده است. اگر قطعه دیگری است، نام آزمایشگاه را هم وارد کنید.',
+  /** PROVISIONAL */
+  'admin.err.noAccess': 'نقش شما به این بخش دسترسی ندارد.',
   'admin.desk.outOfToleranceNote': 'قیمت بازار بیش از حد مجاز به زیان شرکت جابه‌جا شده است. تأیید این سفارش مجوز «تأیید خارج از محدوده» می‌خواهد.',
   'admin.desk.claim': 'برداشتن سفارش برای بررسی',
   'admin.desk.claimNote': 'تا وقتی سفارش در دست شماست، دیگران نمی‌توانند روی آن تصمیم بگیرند. برداشتن سفارش مهلت را تمدید نمی‌کند.',

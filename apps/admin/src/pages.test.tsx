@@ -178,6 +178,21 @@ describe('admin staff screens', () => {
     expect(await screen.findByText('پرداخت ثبت شد')).toBeTruthy();
   });
 
+  it('withdrawals: a role without access is told so, with nothing to press', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const path = new URL(url).pathname;
+        if (path === '/v1/staff/dashboard/shell') return Response.json(SHELL);
+        return Response.json({ code: 'FORBIDDEN', message: 'x' }, { status: 403 });
+      }),
+    );
+    render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/withdrawals'] }))} />);
+    expect(await screen.findByText('نقش شما به این بخش دسترسی ندارد.')).toBeTruthy();
+    expect(screen.queryByText('خطا در دریافت اطلاعات. دوباره تلاش کنید.')).toBeNull();
+    expect(within(screen.getByRole('main')).queryAllByRole('radio')).toEqual([]);
+  });
+
   it('customers: figures, chips with counts, level / sort filters, status cells and the pager (AdminCustomers)', async () => {
     const row = (n: number, over: Record<string, unknown>) => ({
       id: `0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f6c0${n}`,
@@ -438,7 +453,7 @@ describe('admin staff screens', () => {
             },
             { instrument: 'EMAMI_COIN', priceStepToman: '100000', settings: { ...spreads, feePpm: '6000' }, latest: null, latestTick: null, manual: null, capacity: capacity('EMAMI_COIN', 'EMAMI_PC', '100') },
           ],
-          settings: { ...spreads, stalenessSeconds: 60, spikePpmPerMinute: 20000, quoteValiditySeconds: 30 },
+          settings: { ...spreads, stalenessSeconds: 60, spikePpmPerMinute: 20000, quoteValiditySeconds: 30, manualMaxMovePpm: 50000, maxSpreadFeePpm: 50000 },
           now: '2026-11-23T08:05:00.000Z',
         },
       },
@@ -530,7 +545,14 @@ describe('admin staff screens', () => {
     // manual price for a limited time
     fireEvent.click(gold.querySelector<HTMLButtonElement>('.adm-btn--secondary')!);
     const mid = await screen.findByRole('textbox', { name: 'قیمت مرجع (میانه)' });
+    // a digit too many: the distance shows and it cannot be sent
+    fireEvent.change(mid, { target: { value: '248,000,000' } });
+    const send = screen.getAllByRole<HTMLButtonElement>('button', { name: 'ارسال برای تأیید دوم' }).at(-1)!;
+    expect(screen.getByRole('dialog').textContent).toContain('+۹۰۳٫۳۵٪ نسبت به قیمت مرجع فعلی (۲۴٬۷۱۷٬۰۰۰ تومان)');
+    expect(screen.getByRole('dialog').textContent).toContain('این قیمت بیش از ۵٫۰۰٪ با قیمت فعلی فاصله دارد');
+    expect(send.disabled).toBe(true);
     fireEvent.change(mid, { target: { value: '24,800,000' } });
+    expect(screen.getByRole('dialog').textContent).toContain('+۰٫۳۳٪ نسبت به قیمت مرجع فعلی');
     fireEvent.click(screen.getByLabelText('۳۰ دقیقه'));
     fireEvent.click(screen.getAllByRole('button', { name: 'ارسال برای تأیید دوم' }).at(-1)!);
     await vi.waitFor(() => expect(posted).toHaveLength(2));
@@ -568,6 +590,10 @@ describe('admin staff screens', () => {
     });
     const pending = [
       row('0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f5001', {}),
+      row('0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f5005', {
+        type: 'SET_MANUAL_PRICE',
+        payload: { instrumentCode: 'GOLD_750', midToman: '25200000', effectiveUntil: '2026-11-23T18:25:00.000Z' },
+      }),
       row('0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f5003', { type: 'CREATE_STAFF', makerId: me, makerName: 'الهام رستمی' }),
     ];
     const decided = row('0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f5004', {
@@ -590,6 +616,7 @@ describe('admin staff screens', () => {
         if (u.pathname === '/v1/staff/dashboard/shell') return Response.json(SHELL);
         if (u.pathname === '/v1/staff/approvals') return Response.json({ approvals: u.searchParams.get('state') === 'PENDING' ? pending : [...pending, decided] });
         if (u.pathname === '/v1/staff/staff/handoffs') return Response.json({ handoffs: [] });
+        if (u.pathname === '/v1/staff/pricing') return Response.json({ pricing: { instruments: [{ instrument: 'GOLD_750', latest: { midToman: '24000000' }, latestTick: null }] } });
         if (u.pathname === '/v1/staff/pricing/changes') {
           return Response.json({
             changes: [
@@ -612,8 +639,10 @@ describe('admin staff screens', () => {
     );
     render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/approvals'] }))} />);
     expect(await screen.findByText('کارمزد سکه ۰٫۶۰٪ ← ۰٫۵۰٪')).toBeTruthy();
-    expect(await screen.findByText('۱ در انتظار شما')).toBeTruthy();
-    expect(screen.getByText('ثبت‌کننده: کاوه مرادی')).toBeTruthy();
+    expect(await screen.findByText('۲ در انتظار شما')).toBeTruthy();
+    expect(screen.getAllByText('ثبت‌کننده: کاوه مرادی')).toHaveLength(2);
+    // the second person sees how far a manual price is from the current one
+    expect(await screen.findByText('+۵٫۰۰٪ نسبت به قیمت مرجع فعلی (۲۴٬۰۰۰٬۰۰۰ تومان)')).toBeTruthy();
     expect(screen.getByText('چه کارهایی تأیید دوم می‌خواهند')).toBeTruthy();
     expect(screen.getByText('ثبت‌کننده هیچ‌وقت نمی‌تواند درخواست خودش را تأیید کند.')).toBeTruthy();
 
@@ -623,7 +652,7 @@ describe('admin staff screens', () => {
     expect(own.querySelectorAll('button:disabled')).toHaveLength(2);
 
     // recent decisions
-    expect(screen.getByText('قیمت دستی')).toBeTruthy();
+    expect(screen.getAllByText('قیمت دستی')).toHaveLength(2);
     expect(screen.getAllByText('رد').length).toBeGreaterThan(0);
 
     // approve the other one

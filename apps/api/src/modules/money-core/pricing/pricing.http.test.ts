@@ -203,7 +203,47 @@ describe.skipIf(ctx === null)('Phase 3 slice 1: pricing and market calendar on r
       expect(gold).toMatchObject({ buySpreadPpm: '4500', customerBuyToman: expected.customerBuyToman.toString() });
     });
 
+    it('refuses a manual price too far from the current one, when asked and again when approved (P3-55)', async () => {
+      const until = new Date(Date.now() + 3_600_000).toISOString();
+      const ask = async (midToman: string) =>
+        t.request('POST', '/v1/staff/approvals', { cookie: await cookieOf(staff['gm']!), body: { type: 'SET_MANUAL_PRICE', payload: { instrumentCode: 'GOLD_750', midToman, effectiveUntil: until } } });
+      // two digits too many, one digit missing, and just beyond 5 %
+      for (const mid of ['2470000000', '2470000', '25935001', '23464999']) {
+        const res = await ask(mid);
+        expect(res.status, mid).toBe(422);
+        expect(res.json).toMatchObject({ code: 'PRICE_MOVE_TOO_LARGE', details: { currentMidToman: '24700000', midToman: mid, limitPpm: '50000' } });
+      }
+      const waiting = await ctx!.db.selectFrom('approval_requests').select('id').where('type', '=', 'SET_MANUAL_PRICE').execute();
+      expect(waiting).toEqual([]);
+
+      // exactly 5 % may be asked for; with a tighter limit by then, the approval itself is refused
+      const asked = await ask('25935000');
+      expect(asked.status, JSON.stringify(asked.json)).toBe(201);
+      const id = (asked.json['approval'] as { id: string }).id;
+      await approveViaMakerChecker('UPDATE_SETTING_MONEY', { key: 'pricing.manual_max_move_ppm', value: 10_000 });
+      const approved = await t.request('POST', `/v1/staff/approvals/${id}/approve`, { cookie: await cookieOf(staff['gm2']!) });
+      expect(approved.status).toBe(422);
+      expect(approved.json['code']).toBe('PRICE_MOVE_TOO_LARGE');
+      expect(await ctx!.db.selectFrom('manual_prices').select('id').execute()).toEqual([]);
+      await t.request('POST', `/v1/staff/approvals/${id}/reject`, { cookie: await cookieOf(staff['gm2']!), body: { reason: 'test' } });
+    });
+
+    it('caps spreads and fees, whichever request sets them (P3-56)', async () => {
+      const ask = async (type: string, payload: Record<string, unknown>) => t.request('POST', '/v1/staff/approvals', { cookie: await cookieOf(staff['gm']!), body: { type, payload } });
+      for (const res of [
+        await ask('UPDATE_SPREAD_FEE', { feePpm: '900000' }),
+        await ask('UPDATE_SPREAD_FEE', { sellSpreadPpm: '50001', scope: 'GOLD_750' }),
+        await ask('UPDATE_SETTING_MONEY', { key: 'fees.commission_ppm', value: 900_000 }),
+        await ask('UPDATE_SETTING_MONEY', { key: 'pricing.sell_spread_ppm.EMAMI_COIN', value: -1 }),
+      ]) {
+        expect(res.status, JSON.stringify(res.json)).toBe(422);
+        expect(res.json['code']).toBe('SPREAD_FEE_TOO_LARGE');
+      }
+    });
+
     it('SET_MANUAL_PRICE activates a manual mid and publishes from MANUAL (AdminPricing coin sample)', async () => {
+      // the board's coin price is three times the fake feed's: a move that large needs the limit raised first
+      await approveViaMakerChecker('UPDATE_SETTING_MONEY', { key: 'pricing.manual_max_move_ppm', value: 2_000_000 });
       const until = new Date(Date.now() + 3_600_000).toISOString();
       const decided = await approveViaMakerChecker('SET_MANUAL_PRICE', { instrumentCode: 'EMAMI_COIN', midToman: '253350000', effectiveUntil: until });
       expect(decided.state).toBe('APPROVED');
@@ -220,6 +260,7 @@ describe.skipIf(ctx === null)('Phase 3 slice 1: pricing and market calendar on r
       const again = await t.request('POST', '/v1/staff/pricing/publish', { cookie: await cookieOf(staff['desk']!), body: { instrument: 'EMAMI_COIN' } });
       expect(again.status).toBe(201);
       expect((again.json['prices'] as StaffPrice[])[0]).toMatchObject({ source: 'MANUAL', midToman: '253350000' });
+      await approveViaMakerChecker('UPDATE_SETTING_MONEY', { key: 'pricing.manual_max_move_ppm', value: 50_000 });
     });
 
     it('refuses a manual price whose window already passed (approval stays pending)', async () => {
@@ -345,7 +386,7 @@ describe.skipIf(ctx === null)('Phase 3 slice 1: pricing and market calendar on r
       for (const i of view.instruments) {
         expect(i.settings).toMatchObject({ sellSpreadPpm: '5000', feePpm: '5000' });
       }
-      expect(view.settings).toMatchObject({ stalenessSeconds: 60, spikePpmPerMinute: 15000, quoteValiditySeconds: 30 });
+      expect(view.settings).toMatchObject({ stalenessSeconds: 60, spikePpmPerMinute: 15000, quoteValiditySeconds: 30, manualMaxMovePpm: 50000, maxSpreadFeePpm: 50000 });
     });
 
     it('a scoped UPDATE_SPREAD_FEE changes that instrument only', async () => {

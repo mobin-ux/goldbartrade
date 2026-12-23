@@ -6,6 +6,7 @@ import type {
   StaffPricingIntraday,
   StaffPricingView,
 } from '@sharghi/contracts';
+import { asPpm, isPriceSpike, priceMovePpm } from '@sharghi/money';
 import { fillMessage, formatPpmPercent, formatTehranJalali, formatToman, normaliseDigits, t, toPersianDigits, type MessageKey } from '@sharghi/i18n';
 import { Alert, Button, Dialog, TextField } from '@sharghi/ui';
 import { Link } from '@tanstack/react-router';
@@ -64,6 +65,12 @@ function signed(diff: bigint): string {
 interface Preview {
   customerBuyToman: string;
   customerSellToman: string;
+}
+
+/** "+۲٫۱۰٪ نسبت به قیمت مرجع فعلی (…)": what a second person needs to spot a wrong digit. */
+export function moveText(currentMid: string, nextMid: string): string {
+  const move = priceMovePpm(BigInt(currentMid), BigInt(nextMid));
+  return fillMessage(t('admin.pricing.manualMove'), { move: `${move > 0n ? '+' : ''}${formatPpmPercent(move)}`, mid: tomanText(currentMid) });
 }
 
 /** Server-computed customer prices for a mid and spreads (the client never prices). */
@@ -201,12 +208,15 @@ function InstrumentCard({ i, now, onManual, onFlash }: { i: InstrumentView; now:
 }
 
 /** Manual mid for a limited time: SET_MANUAL_PRICE, published only after the second approval. */
-function ManualPriceDialog({ i, onClose, onFlash }: { i: InstrumentView; onClose: () => void; onFlash: (m: string) => void }) {
+function ManualPriceDialog({ i, limitPpm, onClose, onFlash }: { i: InstrumentView; limitPpm: number; onClose: () => void; onFlash: (m: string) => void }) {
   const [mid, setMid] = useState(i.latest?.midToman ? tomanText(i.latest.midToman) : '');
   const [minutes, setMinutes] = useState<number>(MANUAL_MINUTES[0]);
   const action = useStaffAction([...CHANGES_KEY]);
   const midToman = parseToman(mid);
   const preview = usePreview(i.instrument, midToman, i.settings.buySpreadPpm, i.settings.sellSpreadPpm);
+  const current = i.latest?.midToman ?? i.latestTick?.midToman ?? null;
+  // the server decides again when the request is made and when it is approved
+  const tooFar = midToman !== null && current !== null && isPriceSpike(BigInt(current), BigInt(midToman), asPpm(BigInt(limitPpm)));
   const name = t(`instrument.${i.instrument}` as const);
 
   async function submit() {
@@ -231,7 +241,7 @@ function ManualPriceDialog({ i, onClose, onFlash }: { i: InstrumentView; onClose
           <Button variant="secondary" onPress={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button loading={action.busy} isDisabled={!midToman || action.busy} onPress={() => void submit()}>
+          <Button loading={action.busy} isDisabled={!midToman || tooFar || action.busy} onPress={() => void submit()}>
             {t('admin.pricing.submitSecond')}
           </Button>
         </>
@@ -244,8 +254,13 @@ function ManualPriceDialog({ i, onClose, onFlash }: { i: InstrumentView; onClose
           onChange={setMid}
           inputDir="ltr"
           inputMode="numeric"
-          {...(mid && !midToman ? { errorMessage: t('admin.pricing.midInvalid'), isInvalid: true } : {})}
+          {...(mid && !midToman
+            ? { errorMessage: t('admin.pricing.midInvalid'), isInvalid: true }
+            : tooFar
+              ? { errorMessage: fillMessage(t('admin.err.PRICE_MOVE_TOO_LARGE'), { limit: formatPpmPercent(BigInt(limitPpm)) }), isInvalid: true }
+              : {})}
         />
+        {midToman && current ? <p className="adm-caption">{moveText(current, midToman)}</p> : null}
         <fieldset className="adm-choices">
           <legend className="adm-field__label">{t('admin.pricing.manualDuration')}</legend>
           {MANUAL_MINUTES.map((m) => (
@@ -427,10 +442,10 @@ function SourcesCard({ i, now }: { i: InstrumentView; now: string }) {
   );
 }
 
-const RULE_FIELDS: ReadonlySet<PricingChangeField> = new Set(['stalenessSeconds', 'spikePpmPerMinute', 'quoteValiditySeconds']);
+const SECONDS_FIELDS: ReadonlySet<PricingChangeField> = new Set(['stalenessSeconds', 'quoteValiditySeconds']);
 
 function fieldValue(field: PricingChangeField, v: string): string {
-  return RULE_FIELDS.has(field) && field !== 'spikePpmPerMinute' ? `${toPersianDigits(v)} ${t('admin.pricing.seconds')}` : formatPpmPercent(v);
+  return SECONDS_FIELDS.has(field) ? `${toPersianDigits(v)} ${t('admin.pricing.seconds')}` : formatPpmPercent(v);
 }
 
 /** "اسپرد خرید طلا ۰٫۴۵٪ ← ۰٫۵۰٪", as on the board's history rows. */
@@ -474,7 +489,7 @@ function HistoryCard({ now }: { now: string }) {
         </div>
       ) : q.error ? (
         <div className="adm-card__body">
-          <LoadError />
+          <LoadError error={q.error} />
         </div>
       ) : (q.data?.changes.length ?? 0) === 0 ? (
         <p className="adm-empty adm-card__body">{t('admin.pricing.historyEmpty')}</p>
@@ -510,12 +525,19 @@ function HistoryCard({ now }: { now: string }) {
   );
 }
 
-type RuleId = 'stale' | 'spike' | 'quote';
+type RuleId = 'stale' | 'spike' | 'quote' | 'manualMax' | 'maxSpreadFee';
 const RULES: ReadonlyArray<{ id: RuleId; key: string; title: MessageKey; hint: MessageKey; unit: 'seconds' | 'percent' }> = [
   { id: 'stale', key: 'pricing.staleness_seconds', title: 'admin.pricing.rule.stale', hint: 'admin.pricing.rule.staleHint', unit: 'seconds' },
   { id: 'spike', key: 'pricing.spike_ppm_per_minute', title: 'admin.pricing.rule.spike', hint: 'admin.pricing.rule.spikeHint', unit: 'percent' },
   { id: 'quote', key: 'trading.quote_validity_seconds', title: 'admin.pricing.rule.quote', hint: 'admin.pricing.rule.quoteHint', unit: 'seconds' },
+  { id: 'manualMax', key: 'pricing.manual_max_move_ppm', title: 'admin.pricing.rule.manualMax', hint: 'admin.pricing.rule.manualMaxHint', unit: 'percent' },
+  { id: 'maxSpreadFee', key: 'pricing.max_spread_fee_ppm', title: 'admin.pricing.rule.maxSpreadFee', hint: 'admin.pricing.rule.maxSpreadFeeHint', unit: 'percent' },
 ];
+
+const percentNumber = (raw: string): number | null => {
+  const ppm = percentToPpm(raw);
+  return ppm === null ? null : Number(ppm);
+};
 
 /** Pricing rules: each change is an UPDATE_SETTING_MONEY request for the second approval. */
 function RulesCard({ view, onFlash }: { view: StaffPricingView; onFlash: (m: string) => void }) {
@@ -523,17 +545,23 @@ function RulesCard({ view, onFlash }: { view: StaffPricingView; onFlash: (m: str
     stale: view.settings.stalenessSeconds,
     spike: view.settings.spikePpmPerMinute,
     quote: view.settings.quoteValiditySeconds,
+    manualMax: view.settings.manualMaxMovePpm,
+    maxSpreadFee: view.settings.maxSpreadFeePpm,
   };
   const [text, setText] = useState<Record<RuleId, string>>(() => ({
     stale: String(current.stale),
     spike: ppmToPercentInput(String(current.spike)),
     quote: String(current.quote),
+    manualMax: ppmToPercentInput(String(current.manualMax)),
+    maxSpreadFee: ppmToPercentInput(String(current.maxSpreadFee)),
   }));
   const action = useStaffAction([...CHANGES_KEY]);
   const parsed: Record<RuleId, number | null> = {
     stale: /^[1-9][0-9]{0,4}$/.test(normaliseDigits(text.stale.trim())) ? Number(normaliseDigits(text.stale.trim())) : null,
-    spike: ((v) => (v === null ? null : Number(v)))(percentToPpm(text.spike)),
+    spike: percentNumber(text.spike),
     quote: /^[1-9][0-9]{0,4}$/.test(normaliseDigits(text.quote.trim())) ? Number(normaliseDigits(text.quote.trim())) : null,
+    manualMax: percentNumber(text.manualMax),
+    maxSpreadFee: percentNumber(text.maxSpreadFee),
   };
   const valid = RULES.every((r) => parsed[r.id] !== null);
   const changed = RULES.filter((r) => parsed[r.id] !== null && parsed[r.id] !== current[r.id]);
@@ -651,7 +679,7 @@ export function PricingPage() {
         <StopPricingButton />
       </AdmPageHead>
       {q.isLoading ? <TableSkeleton /> : null}
-      {q.error ? <LoadError /> : null}
+      {q.error ? <LoadError error={q.error} /> : null}
       {view ? (
         <>
           <div className="adm-pc-grid">
@@ -674,13 +702,13 @@ export function PricingPage() {
             </div>
             <div className="adm-stack">
               <RulesCard
-                key={`${view.settings.stalenessSeconds}:${view.settings.spikePpmPerMinute}:${view.settings.quoteValiditySeconds}`}
+                key={`${view.settings.stalenessSeconds}:${view.settings.spikePpmPerMinute}:${view.settings.quoteValiditySeconds}:${view.settings.manualMaxMovePpm}:${view.settings.maxSpreadFeePpm}`}
                 view={view}
                 onFlash={flash.show}
               />
             </div>
           </div>
-          {manual ? <ManualPriceDialog i={manual} onClose={() => setManualFor(null)} onFlash={flash.show} /> : null}
+          {manual ? <ManualPriceDialog i={manual} limitPpm={view.settings.manualMaxMovePpm} onClose={() => setManualFor(null)} onFlash={flash.show} /> : null}
         </>
       ) : null}
       <Flash message={flash.message} />

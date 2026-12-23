@@ -97,7 +97,7 @@ export function DeskPage() {
     return (
       <>
         <AdmPageHead title={t('admin.desk')} subtitle={t('admin.desk.subtitle')} />
-        {desk.isPending ? <TableSkeleton /> : <LoadError />}
+        {desk.isPending ? <TableSkeleton /> : <LoadError error={desk.error} />}
       </>
     );
   }

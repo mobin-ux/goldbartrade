@@ -166,7 +166,7 @@ function VolumeCard({ qs, range }: { qs: string; range: { from: string; to: stri
         {q.isPending ? (
           <TableSkeleton />
         ) : q.isError ? (
-          <LoadError />
+          <LoadError error={q.error} />
         ) : (
           <VolumeChart buckets={bucketVolume(q.data.volume.days, bucket)} range={range} />
         )}
@@ -272,7 +272,7 @@ function RejectionsCard({ qs }: { qs: string }) {
       {q.isPending ? (
         <TableSkeleton />
       ) : q.isError ? (
-        <LoadError />
+        <LoadError error={q.error} />
       ) : (
         <RejectionsTable r={q.data.rejections} />
       )}
@@ -346,7 +346,7 @@ function TopCustomersCard({ today }: { today: string }) {
       {q.isPending ? (
         <TableSkeleton />
       ) : q.isError ? (
-        <LoadError />
+        <LoadError error={q.error} />
       ) : q.data.topCustomers.customers.length === 0 ? (
         <p className="adm-empty adm-card__body">{t('admin.reports.topEmpty')}</p>
       ) : (
@@ -405,7 +405,7 @@ function GrowthCard({ qs }: { qs: string }) {
         {q.isPending ? (
           <TableSkeleton />
         ) : q.isError ? (
-          <LoadError />
+          <LoadError error={q.error} />
         ) : (
           <GrowthChart days={q.data.customerGrowth.days} />
         )}
@@ -549,7 +549,7 @@ function ReadyReportsCard({ today }: { today: string }) {
       {q.isPending ? (
         <TableSkeleton />
       ) : q.isError ? (
-        <LoadError />
+        <LoadError error={q.error} />
       ) : (
         <ul className="adm-rep__files">
           {READY_ORDER.map((kind) => {

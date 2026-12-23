@@ -1,5 +1,5 @@
 import { apiErrorSchema, createSseParser, newIdempotencyKey } from '@sharghi/contracts';
-import { t } from '@sharghi/i18n';
+import { fillMessage, formatPpmPercent, t } from '@sharghi/i18n';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
@@ -129,6 +129,14 @@ export function useStaffStream(invalidate: Partial<Record<'price' | 'desk' | 're
 /** What staff read when the server refuses; other codes stay as the server words them. */
 function refusalText(err: ApiError): string {
   if (err.code === 'BELOW_CASH_FLOOR' || err.code === 'FREE_LIQUIDITY_INSUFFICIENT' || err.code === 'INSUFFICIENT_CAPACITY') return t(`admin.err.${err.code}`);
+  const detail = (key: string): string => {
+    const v = typeof err.details === 'object' && err.details !== null ? (err.details as Record<string, unknown>)[key] : undefined;
+    return typeof v === 'string' || typeof v === 'number' ? String(v) : '';
+  };
+  if ((err.code === 'PRICE_MOVE_TOO_LARGE' || err.code === 'SPREAD_FEE_TOO_LARGE') && /^\d+$/.test(detail('limitPpm'))) {
+    return fillMessage(t(`admin.err.${err.code}`), { limit: formatPpmPercent(detail('limitPpm')) });
+  }
+  if (err.code === 'PIECE_ALREADY_REGISTERED') return fillMessage(t('admin.err.PIECE_ALREADY_REGISTERED'), { code: detail('pieceCode') });
   return `${err.code}: ${err.message}`;
 }
 

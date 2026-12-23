@@ -127,6 +127,15 @@ describe.skipIf(ctx === null)('Phase 3 slice 2: quotes on real PostgreSQL', () =
       expect(rows[0]).toMatchObject({ reference_mid_toman: 24_700_000n, fee_ppm: 5000n, calendar_extra_ppm: 0n, input_mode: 'TOMAN' });
     });
 
+    it('BUY coins by Toman charges only the coins bought, never the leftover (P3-21)', async () => {
+      const res = await quote({ instrument: 'EMAMI_COIN', side: 'BUY', inputMode: 'TOMAN', amountToman: '170000000' });
+      expect(res.status, JSON.stringify(res.json)).toBe(201);
+      const byAmount = res.json['quote'] as QuoteJson;
+      const one = (await quote({ instrument: 'EMAMI_COIN', side: 'BUY', inputMode: 'QUANTITY', quantity: '1' })).json['quote'] as QuoteJson;
+      expect(byAmount).toMatchObject({ quantity: '1', notionalIrr: one.notionalIrr, feeIrr: one.feeIrr, totalIrr: one.totalIrr });
+      expect(BigInt(byAmount.totalIrr)).toBeLessThan(1_000_000_000n);
+    });
+
     it('SELL coin by quantity returns the net the customer receives', async () => {
       const res = await quote({ instrument: 'EMAMI_COIN', side: 'SELL', inputMode: 'QUANTITY', quantity: '2' });
       expect(res.status, JSON.stringify(res.json)).toBe(201);

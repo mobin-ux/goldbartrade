@@ -83,6 +83,7 @@ export class ApprovalsService {
     if (invalid !== undefined) {
       return fail(400, ErrorCode.VALIDATION, invalid);
     }
+    await handler.checkSubmit?.(trx, input.payload);
 
     const row = await trx
       .insertInto('approval_requests')

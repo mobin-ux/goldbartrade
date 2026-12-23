@@ -105,6 +105,24 @@ describe.skipIf(ctx === null)('price feed poller', () => {
     expect(latest?.midToman).toBe(moved);
   });
 
+  it('a staff ingest or publish never takes a feed price beyond the limit on hand-set prices (P3-55)', async () => {
+    const [before] = await pricing.getLatestPublished('GOLD_750');
+    const ticks = await count('price_ticks');
+    feed.midOverride.GOLD_750 = before!.midToman * 100n;
+    const ingest = await t.request('POST', '/v1/staff/pricing/ingest', { cookie: gm.cookie, body: { instrument: 'GOLD_750' } });
+    expect(ingest.status).toBe(422);
+    expect(ingest.json['code']).toBe('PRICE_MOVE_TOO_LARGE');
+    // publish fetches a fresh feed price itself once the last one is stale
+    await sql`INSERT INTO settings (key, value_json, value_type, affects_money) VALUES ('pricing.staleness_seconds', '0', 'integer', true)`.execute(ctx!.db);
+    await new Promise((r) => setTimeout(r, 20));
+    const publish = await t.request('POST', '/v1/staff/pricing/publish', { cookie: gm.cookie, body: { instrument: 'GOLD_750' } });
+    await sql`INSERT INTO settings (key, value_json, value_type, affects_money) VALUES ('pricing.staleness_seconds', '60', 'integer', true)`.execute(ctx!.db);
+    expect(publish.status).toBe(422);
+    expect(publish.json['code']).toBe('PRICE_MOVE_TOO_LARGE');
+    expect(await count('price_ticks')).toBe(ticks);
+    expect((await pricing.getLatestPublished('GOLD_750'))[0]!.id).toBe(before!.id);
+  });
+
   it('a feed outage writes nothing', async () => {
     feed.hang = true;
     const ticks = await count('price_ticks');

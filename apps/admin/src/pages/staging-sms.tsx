@@ -35,7 +35,7 @@ export function StagingSmsPage() {
       ) : inbox.isPending ? (
         <TableSkeleton />
       ) : inbox.isError ? (
-        <LoadError />
+        <LoadError error={inbox.error} />
       ) : inbox.data.messages.length === 0 ? (
         <p className="sg-t-body">{t('admin.stagingSms.empty')}</p>
       ) : (
