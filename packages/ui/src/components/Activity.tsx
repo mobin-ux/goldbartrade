@@ -106,14 +106,17 @@ export function ItemRow({
   onPress,
   ...aria
 }: ItemRowProps) {
+  // Beside a figure the note would be squeezed into a narrow column: it gets the line under both.
+  const wideNote = Boolean(note) && value !== undefined && !chevron;
+  const noteLine = note ? <span className="sg-item-row__note">{note}</span> : null;
   const body = (
     <>
       <span className={cx('sg-item-row__tile', `sg-item-row__tile--${iconTone}`)}>{icon}</span>
-      <span className="sg-item-row__body">
+      <span className={cx('sg-item-row__body', wideNote && 'sg-item-row__body--wide-note')}>
         <span className="sg-item-row__text">
           <span className="sg-item-row__title">{title}</span>
           {meta ? <span className="sg-item-row__meta">{meta}</span> : null}
-          {note ? <span className="sg-item-row__note">{note}</span> : null}
+          {wideNote ? null : noteLine}
         </span>
         <span className="sg-item-row__trailing">
           {value !== undefined || secondary ? (
@@ -124,6 +127,7 @@ export function ItemRow({
           ) : null}
           {chevron ? <ChevronIcon direction="end" size={18} className="sg-item-row__chevron" /> : null}
         </span>
+        {wideNote ? noteLine : null}
       </span>
     </>
   );

@@ -3,6 +3,7 @@ import {
   asPpm,
   asRial,
   feeCeilRial,
+  rialToTomanCeil,
   rialToTomanFloor,
   tomanAmountToMilligrams,
   tomanToRial,
@@ -15,6 +16,7 @@ describe('money', () => {
   it('converts toman and rial', () => {
     expect(tomanToRial(1n)).toBe(10n);
     expect(rialToTomanFloor(asRial(19n))).toBe(1n);
+    expect([0n, 1n, 10n, 11n].map((r) => rialToTomanCeil(asRial(r)))).toEqual([0n, 1n, 1n, 2n]);
   });
 
   it('floors gold weight from toman amount', () => {

@@ -30,7 +30,6 @@ import {
   ActionSheet,
   Amount,
   AmountField,
-  AppBar,
   AvailableButton,
   BuyGoldIcon,
   Button,
@@ -81,7 +80,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError, errorText, msLeft, requestQuote, submitOrder, useApiQuery, useCustomerStream, useMoneyMutation } from '../api.js';
-import { CloseHeader, ErrorState, Screen, useFlash } from './common.js';
+import { asRial, rialToTomanCeil } from '@sharghi/money';
+import { depositDraft } from '../drafts.js';
+import { haptic } from '../haptics.js';
+import { useGoBack } from '../nav.js';
+import { useOnline } from '../online.js';
+import { BackHeader, CloseHeader, ErrorState, Screen, useCopy, useFlash } from './common.js';
 import { Home } from './home.js';
 import {
   convertRaw,
@@ -153,17 +157,18 @@ function assetIcon(instrument: InstrumentCode, size: number, className?: string)
 
 export function TradeSheetPage() {
   const navigate = useNavigate();
+  const close = useGoBack('/');
   const prices = useApiQuery(['prices', 'BUY'], '/v1/prices', publishedPriceListResponseSchema, { refetchInterval: 30_000 });
   const priceLine = (instrument: InstrumentCode, key: 'trade.sheet.perGram' | 'trade.sheet.perCoin') => {
     const p = prices.data?.prices.find((x) => x.instrument === instrument);
     return p ? fillMessage(t(key), { price: formatToman(BigInt(p.priceToman)) }) : undefined;
   };
   const go = (to: '/buy/$instrument' | '/sell/$instrument', instrument: 'gold' | 'coin') =>
-    void navigate({ to, params: { instrument } });
+    void navigate({ to, params: { instrument }, replace: true });
   return (
     <>
       <Home />
-      <ActionSheet isOpen variant="menu" title={t('nav.trade')} closeLabel={t('trade.close')} onClose={() => void navigate({ to: '/' })}>
+      <ActionSheet isOpen variant="menu" title={t('nav.trade')} closeLabel={t('trade.close')} onClose={close}>
         <ItemList variant="sheet">
           <ItemRow
             icon={<GoldIcon size={22} />}
@@ -195,7 +200,7 @@ export function TradeSheetPage() {
             title={t('trade.sheet.delivery')}
             note={t('trade.sheet.deliveryNote')}
             chevron
-            onPress={() => void navigate({ to: '/delivery' })}
+            onPress={() => void navigate({ to: '/delivery', replace: true })}
           />
         </ItemList>
       </ActionSheet>
@@ -225,8 +230,7 @@ function TradeRoute({ side }: { side: TradeSide }) {
 }
 
 function FormHeader({ title }: { title: string }) {
-  const navigate = useNavigate();
-  return <AppBar title={title} backLabel={t('common.back')} onBack={() => void navigate({ to: '/' })} />;
+  return <BackHeader title={title} backTo="/" />;
 }
 
 /* ───────── The flow ───────── */
@@ -243,6 +247,7 @@ interface PriceChange {
 }
 
 function TradeFlow({ side, instrument }: { side: TradeSide; instrument: InstrumentCode }) {
+  const online = useOnline();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const gold = instrument === 'GOLD_750';
@@ -506,19 +511,23 @@ function TradeFlow({ side, instrument }: { side: TradeSide; instrument: Instrume
             label={tDynamic(`trade.rate.${side}.${instrument}`)}
             value={formatToman(tm.priceToman)}
             unit={t('common.toman')}
-            trailing={<LiveMark label={t('trade.live')} />}
+            trailing={online ? <LiveMark label={t('trade.live')} /> : undefined}
           />
           <TradePanelBody>
             {amountBlock}
             {error?.kind === 'cash' ? (
               <ShortfallNotice
                 action={
-                  <Button variant="secondary" size="sm" iconStart={<DepositIcon size={18} />} onPress={() => void navigate({ to: '/deposit' })}>
+                  <Button variant="secondary" size="sm" iconStart={<DepositIcon size={18} />} onPress={() => {
+                      // Only fills the deposit form in; the customer still decides the amount there.
+                      depositDraft.keep({ shortToman: rialToTomanCeil(asRial(error.shortIrr)) });
+                      void navigate({ to: '/deposit' });
+                    }}>
                     {t('trade.depositToman')}
                   </Button>
                 }
               >
-                {fillMessage(t('trade.shortfall'), { amount: formatTomanFromRial(error.shortIrr) })}
+                {fillMessage(t('trade.shortfall'), { amount: formatToman(rialToTomanCeil(asRial(error.shortIrr))) })}
               </ShortfallNotice>
             ) : null}
           </TradePanelBody>
@@ -538,7 +547,7 @@ function TradeFlow({ side, instrument }: { side: TradeSide; instrument: Instrume
           variant={side === 'BUY' ? 'buy' : 'primary'}
           size="lg"
           fullWidth
-          isDisabled={!preview.request}
+          isDisabled={!preview.request || !online}
           loading={quote.isPending && !sheet}
           onPress={() => askQuote()}
         >
@@ -640,6 +649,7 @@ function ConfirmSheet(props: {
   onSubmit: () => void;
 }) {
   const { side, instrument, sheet, holdings } = props;
+  const online = useOnline();
   const q = sheet.quote;
   const now = useTick(true);
   const left = msLeft(q.expiresAt, q.now, sheet.receivedAt, now);
@@ -671,6 +681,7 @@ function ConfirmSheet(props: {
   return (
     <ActionSheet
       isOpen
+      busy={props.submitting}
       title={tDynamic(`trade.confirm.${side}`)}
       closeLabel={t('trade.close')}
       onClose={props.onCancel}
@@ -683,7 +694,7 @@ function ConfirmSheet(props: {
             variant={side === 'BUY' ? 'buy' : 'primary'}
             size="lg"
             loading={props.submitting}
-            isDisabled={expired || props.submitting}
+            isDisabled={expired || props.submitting || !online}
             onPress={props.onSubmit}
           >
             {tDynamic(`trade.submit.${side}`)}
@@ -728,6 +739,7 @@ function PriceChangedDialog(props: {
   onCancel: () => void;
 }) {
   const { oldPrice, newPrice, valid } = props.change;
+  const online = useOnline();
   const diff = newPrice - oldPrice;
   const abs = diff < 0n ? -diff : diff;
   const sign = diff >= 0n ? '+' : '−';
@@ -743,7 +755,7 @@ function PriceChangedDialog(props: {
       actions={
         <>
           {valid ? (
-            <Button variant="primary" size="lg" fullWidth loading={props.renewing} isDisabled={props.renewing} onPress={props.onRenew}>
+            <Button variant="primary" size="lg" fullWidth loading={props.renewing} isDisabled={props.renewing || !online} onPress={props.onRenew}>
               {t('trade.continueNewPrice')}
             </Button>
           ) : (
@@ -874,11 +886,14 @@ function OrderOutcome(props: {
   useCustomerStream({ order: [['order', props.orderId]] });
   const status = order.data?.order.status;
   useEffect(() => {
-    if (status && !WAITING.has(status)) void queryClient.invalidateQueries({ queryKey: ['wallet'] });
+    if (!status || WAITING.has(status)) return;
+    haptic(status === 'FAILED' ? 'error' : 'success');
+    void queryClient.invalidateQueries({ queryKey: ['wallet'] });
   }, [status, queryClient]);
   const now = useTick(status !== undefined && WAITING.has(status));
-  const home = () => void navigate({ to: '/' });
+  const home = () => void navigate({ to: '/', replace: true });
   const { side, instrument } = props;
+  const copy = useCopy(flash.show);
 
   if (order.isError) {
     return (
@@ -1019,10 +1034,7 @@ function OrderOutcome(props: {
               label={t('trade.trackingCode')}
               code={o.humanCode}
               copyLabel={t('tx.copyCode')}
-              onCopy={() => {
-                void navigator.clipboard?.writeText(o.humanCode).catch(() => undefined);
-                flash.show(t('tx.copied'));
-              }}
+              onCopy={() => copy(o.humanCode, t('tx.copied'))}
             />
             <div className="sg-fact">
               <span>{t('trade.time')}</span>

@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.js';
-import { msLeft } from './api.js';
+import { msLeft, useMoneyMutation } from './api.js';
 import { gramsToMg } from './pages/trade.js';
 import { createAppRouter } from './router.js';
 
@@ -144,8 +145,51 @@ async function buyThroughConfirm() {
 
 describe('trade shell', () => {
   afterEach(() => {
+    onlineManager.setOnline(true);
     cleanup();
     vi.unstubAllGlobals();
+  });
+
+  it('offline: says so on the screen and offers no trade until the connection is back', async () => {
+    const calls = stubApi({ open: true });
+    await enterBuyAmount('10000000');
+    const buy = () => screen.getByRole('button', { name: 'ادامه خرید طلا' });
+    expect(buy().hasAttribute('disabled')).toBe(false);
+    expect(screen.getByText('لحظه‌ای')).toBeTruthy();
+    act(() => onlineManager.setOnline(false));
+    expect(screen.getByText('اتصال اینترنت برقرار نیست.')).toBeTruthy();
+    expect(buy().hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByText('لحظه‌ای')).toBeNull();
+    fireEvent.click(buy());
+    act(() => onlineManager.setOnline(true));
+    expect(screen.queryByText('اتصال اینترنت برقرار نیست.')).toBeNull();
+    expect(buy().hasAttribute('disabled')).toBe(false);
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+
+  it('a money request made offline fails at once and is never sent later', async () => {
+    const run = vi.fn(async (_vars: string, _key: string) => {
+      throw new TypeError('Failed to fetch');
+    });
+    function Probe() {
+      const m = useMoneyMutation(run);
+      return <button onClick={() => m.mutate('x')}>{m.status}</button>;
+    }
+    onlineManager.setOnline(false);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Probe />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole('button'));
+    await screen.findByText('error');
+    act(() => onlineManager.setOnline(true));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    expect(run).toHaveBeenCalledOnce();
+    // the customer's own retry is the same operation: same idempotency key
+    fireEvent.click(screen.getByRole('button'));
+    await waitFor(() => expect(run).toHaveBeenCalledTimes(2));
+    expect(run.mock.calls[1]![1]).toBe(run.mock.calls[0]![1]);
   });
 
   it('shows TradeClosed when the market is closed', async () => {

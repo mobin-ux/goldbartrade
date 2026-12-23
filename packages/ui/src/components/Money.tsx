@@ -3,7 +3,7 @@ import { Button as AriaButton, Dialog as AriaDialog, Heading, Modal, ModalOverla
 import { CheckCircleIcon, CheckIcon, ChevronIcon, CopyIcon, ReceiptIcon, TrashIcon } from '../icons.js';
 import { cx } from '../utils.js';
 import { Button } from './Button.js';
-import { formatAmountDisplay, useAmountTyping } from './Trade.js';
+import { fitChars, formatAmountDisplay, useAmountTyping } from './Trade.js';
 
 /* Blocks of Deposit / DepositResult / Withdraw / WithdrawStatus / BankAccounts / BankAdd.dc.html. */
 
@@ -218,6 +218,7 @@ export function MoneyAmountBox({
         aria-invalid={invalid}
         {...(describedBy ? { 'aria-describedby': describedBy } : {})}
         className={cx('sg-field-box__input', size === 'lg' ? 'sg-field-box__input--amount' : 'sg-field-box__input--figure')}
+        style={fitChars(formatAmountDisplay(value))}
       />
       <span className="sg-field-box__unit">{unit}</span>
     </FieldBox>

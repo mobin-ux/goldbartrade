@@ -1,3 +1,4 @@
+import './admin.js';
 import { describe, expect, it } from 'vitest';
 import {
   bankNameFa,

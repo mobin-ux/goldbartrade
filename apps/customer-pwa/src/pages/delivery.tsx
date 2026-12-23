@@ -35,6 +35,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { ApiError, api, useApiQuery, useMoneyMutation } from '../api.js';
+import { useOnline } from '../online.js';
+import { haptic } from '../haptics.js';
 import { BackHeader, CloseHeader, ErrorState, Screen, useFlash } from './common.js';
 
 /* Delivery.dc.html (booking) and DeliveryDone.dc.html (the booked delivery). */
@@ -272,6 +274,7 @@ export function DeliveryPage() {
 }
 
 function BookingForm({ options: o, header, deliveries }: { options: DeliveryOptions; header: ReactNode; deliveries: readonly DeliveryView[] }) {
+  const online = useOnline();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const goldMg = BigInt(o.gold.availableMg);
@@ -352,7 +355,8 @@ function BookingForm({ options: o, header, deliveries }: { options: DeliveryOpti
         void queryClient.invalidateQueries({ queryKey: ['wallet'] });
         void queryClient.invalidateQueries({ queryKey: ['deliveries'] });
         void queryClient.invalidateQueries({ queryKey: ['delivery-options'] });
-        void navigate({ to: '/delivery/$id', params: { id: res.delivery.id } });
+        haptic('success');
+        void navigate({ to: '/delivery/$id', params: { id: res.delivery.id }, replace: true });
       },
       onError: (err) => {
         if (err instanceof ApiError && (err.code === 'DELIVERY_SLOT_FULL' || err.code === 'DELIVERY_SLOT_INVALID')) {
@@ -365,7 +369,7 @@ function BookingForm({ options: o, header, deliveries }: { options: DeliveryOpti
   const footer = (
     <ScreenFooter gap={8}>
       {book.isError ? <FieldError id="delivery-error">{deliveryErrorText(book.error)}</FieldError> : null}
-      <Button variant="primary" size="lg" fullWidth isDisabled={!canSubmit || book.isPending} onPress={submit}>
+      <Button variant="primary" size="lg" fullWidth isDisabled={!canSubmit || book.isPending || !online} onPress={submit}>
         {t('delivery.submit')}
       </Button>
     </ScreenFooter>
@@ -528,7 +532,7 @@ export function DeliveryDonePage() {
 
   const footer = (
     <ScreenFooter gap={4}>
-      <Button variant="primary" size="lg" fullWidth onPress={() => void navigate({ to: '/' })}>
+      <Button variant="primary" size="lg" fullWidth onPress={() => void navigate({ to: '/', replace: true })}>
         {t('delivery.done.home')}
       </Button>
       {open ? (

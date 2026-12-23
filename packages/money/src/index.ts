@@ -44,6 +44,11 @@ export function rialToTomanFloor(rial: Rial): bigint {
   return rial / 10n;
 }
 
+/** The fewest whole Toman that cover a Rial amount (what is missing from a wallet). */
+export function rialToTomanCeil(rial: Rial): bigint {
+  return (rial + 9n) / 10n;
+}
+
 /**
  * Convert a Toman amount into milligrams of 750-equivalent gold at a Toman-per-gram price.
  * Rounds down to 1 mg (conservative for backing / customer quantity).

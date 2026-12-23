@@ -1,7 +1,6 @@
 import {
   customerPreferencesResponseSchema,
   newIdempotencyKey,
-  passcodeWrongDetailsSchema,
   securityViewSchema,
   withdrawOtpResponseSchema,
   type BuyUnit,
@@ -12,8 +11,6 @@ import {
 import { fillMessage, formatTehranJalali, t, tDynamic, toPersianDigits } from '@sharghi/i18n';
 import {
   Alert,
-  AlertCircleIcon,
-  BackIcon,
   BottomSheet,
   Button,
   CheckCircleIcon,
@@ -26,14 +23,13 @@ import {
 } from '@sharghi/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ApiError, api, errorText, passcodeLock, useApiQuery, useMoneyMutation } from '../api.js';
+import { useEffect, useState, type ReactNode } from 'react';
+import { api, errorText, useApiQuery, useMoneyMutation } from '../api.js';
+import { useGoBack } from '../nav.js';
 import { BackHeader, BoardSwitch, ErrorState, Loading, Screen, Segments, useFlash } from './common.js';
+import { PIN_LENGTH, PinPad } from './lock.js';
 
 /* Settings.dc.html, Security.dc.html, Passcode.dc.html and the lock screen built from Passcode's keypad (P6-4). */
-
-const PIN_LENGTH = 4;
-const DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 
 /* ───────── shared parts ───────── */
 
@@ -69,82 +65,6 @@ function Row({ title, sub, end, onPress, tall = false }: { title: string; sub?: 
     );
   }
   return <div className="menu-row set-row--static">{body}</div>;
-}
-
-/**
- * Passcode.dc.html's keypad: title, four dots, an error line, then the 3×4 keys pinned to the
- * bottom. Digits travel as ASCII; keys show Persian. A hardware keyboard works too.
- */
-function PinPad({
-  title,
-  sub,
-  length,
-  error,
-  busy,
-  onDigit,
-  onBack,
-  extra,
-}: {
-  title: string;
-  sub: string;
-  length: number;
-  error: string | null;
-  busy: boolean;
-  onDigit: (d: string) => void;
-  onBack: () => void;
-  extra?: ReactNode;
-}) {
-  const handlers = useRef({ onDigit, onBack, busy });
-  handlers.current = { onDigit, onBack, busy };
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (handlers.current.busy || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (/^[0-9]$/.test(e.key)) handlers.current.onDigit(e.key);
-      else if (/^[۰-۹]$/.test(e.key)) handlers.current.onDigit(String(e.key.charCodeAt(0) - 0x06f0));
-      else if (e.key === 'Backspace') handlers.current.onBack();
-      else return;
-      e.preventDefault();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-  return (
-    <div className="pin">
-      <div className="pin__head">
-        <h2 className="pin__title">{title}</h2>
-        <p className="pin__sub">{sub}</p>
-      </div>
-      <div role="img" aria-label={fillMessage(t('passcode.filled'), { n: toPersianDigits(length) })} dir="ltr" className="pin__dots">
-        {Array.from({ length: PIN_LENGTH }, (_, i) => (
-          <span key={i} className={`pin__dot${i < length ? ' pin__dot--on' : ''}`} />
-        ))}
-      </div>
-      {error ? (
-        <div role="alert" className="pin__error">
-          <AlertCircleIcon size={16} />
-          <span>{error}</span>
-        </div>
-      ) : null}
-      {extra}
-      <div className="pin__pad-wrap">
-        <div dir="ltr" className="pin__pad">
-          {DIGITS.map((d) => (
-            <button key={d} type="button" className="pin__key sg-focusable" disabled={busy} onClick={() => onDigit(d)}>
-              {toPersianDigits(d)}
-            </button>
-          ))}
-          <span />
-          <button type="button" className="pin__key sg-focusable" disabled={busy} onClick={() => onDigit('0')}>
-            {toPersianDigits('0')}
-          </button>
-          <button type="button" className="pin__key pin__key--back sg-focusable" aria-label={t('passcode.backspace')} disabled={busy} onClick={onBack}>
-            <BackIcon size={24} />
-          </button>
-        </div>
-      </div>
-    </div>
-  );
 }
 
 /** The SMS step-up sheet (same as the withdrawal one): six digits, then confirm. */
@@ -186,93 +106,12 @@ export function deviceName(d: Pick<CustomerDeviceView, 'browser' | 'system'>): s
   });
 }
 
-/* ───────── the lock screen ───────── */
-
-/**
- * Shown by the shell while the server says this session waits for the passcode. A right passcode
- * lifts the lock and refreshes every screen; too many wrong ones sign the device out (the server
- * decides both). "Forgot" signs out, so the customer comes back in by SMS.
- */
-export function LockScreen() {
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const [pin, setPin] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  function signedOut() {
-    passcodeLock.set(false);
-    queryClient.clear();
-    void navigate({ to: '/login' });
-  }
-
-  async function submit(passcode: string) {
-    setBusy(true);
-    try {
-      await api('/v1/security/unlock', { method: 'POST', body: { passcode }, idempotencyKey: newIdempotencyKey() });
-      setError(null);
-      passcodeLock.set(false);
-      void queryClient.invalidateQueries();
-    } catch (err) {
-      if (err instanceof ApiError && err.code === 'PASSCODE_WRONG') {
-        const left = passcodeWrongDetailsSchema.safeParse(err.details);
-        setError(fillMessage(t('lock.wrong'), { n: toPersianDigits(left.success ? left.data.attemptsLeft : 0) }));
-      } else if (err instanceof ApiError && err.status === 401) {
-        signedOut();
-      } else {
-        setError(errorText(err, t('common.error')));
-      }
-    } finally {
-      setPin('');
-      setBusy(false);
-    }
-  }
-
-  async function forgot() {
-    setBusy(true);
-    try {
-      await api('/v1/auth/logout', { method: 'POST', body: {}, idempotencyKey: newIdempotencyKey() });
-    } catch {
-      // Signed out on the server when reachable; the app forgets the session either way.
-    } finally {
-      setBusy(false);
-      signedOut();
-    }
-  }
-
-  return (
-    <Screen
-      footer={
-        <ScreenFooter>
-          <Button variant="ghost" fullWidth iconStart={<LogoutIcon size={20} />} isDisabled={busy} onPress={() => void forgot()}>
-            {t('lock.forgot')}
-          </Button>
-        </ScreenFooter>
-      }
-    >
-      <PinPad
-        title={t('lock.title')}
-        sub={t('lock.sub')}
-        length={pin.length}
-        error={error}
-        busy={busy}
-        onDigit={(d) => {
-          const next = (pin + d).slice(0, PIN_LENGTH);
-          setPin(next);
-          if (next.length === PIN_LENGTH) void submit(next);
-        }}
-        onBack={() => setPin((p) => p.slice(0, -1))}
-      />
-    </Screen>
-  );
-}
-
 /* ───────── /passcode (Passcode.dc.html) ───────── */
 
 type PasscodeStep = 'new' | 'repeat' | 'done';
 
 export function PasscodePage() {
-  const navigate = useNavigate();
+  const toSecurity = useGoBack('/security');
   const queryClient = useQueryClient();
   const security = useApiQuery(['security'], '/v1/security', securityViewSchema);
   const [step, setStep] = useState<PasscodeStep>('new');
@@ -343,7 +182,7 @@ export function PasscodePage() {
       void queryClient.invalidateQueries({ queryKey: ['security'] });
     };
     if (intent === 'off') {
-      off.mutate({ challengeId: challenge, code }, { onSuccess: () => { done(); void navigate({ to: '/security' }); } });
+      off.mutate({ challengeId: challenge, code }, { onSuccess: () => { done(); toSecurity(); } });
     } else {
       save.mutate({ challengeId: challenge, code, passcode: first }, { onSuccess: () => { done(); setStep('done'); } });
     }
@@ -371,7 +210,7 @@ export function PasscodePage() {
         gap={24}
         footer={
           <ScreenFooter>
-            <Button variant="primary" size="lg" fullWidth onPress={() => void navigate({ to: '/security' })}>
+            <Button variant="primary" size="lg" fullWidth onPress={toSecurity}>
               {t('passcode.back')}
             </Button>
           </ScreenFooter>

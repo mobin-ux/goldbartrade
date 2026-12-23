@@ -19,10 +19,13 @@ import {
   ShieldCheckIcon,
   TapButton,
 } from '@sharghi/ui';
-import { useNavigate } from '@tanstack/react-router';
+import { useQueryClient } from '@tanstack/react-query';
+import { useNavigate, useRouter } from '@tanstack/react-router';
 import { useEffect, useState, type KeyboardEvent } from 'react';
-import { api, ApiError, deviceId, errorText, passcodeLock, toE164, type Parser } from '../api.js';
-import { BackHeader, Screen, useFlash } from './common.js';
+import { api, ApiError, deviceId, errorText, passcodeLock, session, toE164, type Parser } from '../api.js';
+import { haptic } from '../haptics.js';
+import { useGoBack } from '../nav.js';
+import { BackHeader, Screen, showFirstProblem, useFlash } from './common.js';
 
 /** Mobile number between the two sign-in steps, kept in memory only (never in the URL or storage). */
 let pendingMobile: string | null = null;
@@ -61,17 +64,24 @@ const onEnter = (action: () => void) => (e: KeyboardEvent<HTMLInputElement>) => 
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const [mobile, setMobile] = useState('');
-  const [accepted, setAccepted] = useState(false);
+  // Back from the code to correct the number: it is still there, and the terms were accepted.
+  const [mobile, setMobile] = useState(() => pendingMobile?.replace(/^\+98/, '0') ?? '');
+  const [accepted, setAccepted] = useState(pendingMobile !== null);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const e164 = toE164(normaliseDigits(mobile));
+  const back = useGoBack('/');
+  useEffect(() => {
+    if (session.signedIn) back();
+    // only on arrival: "back" from the app must not end on a sign-in form
+  }, []);
   const mobileError = tried && !e164 ? t('login.mobileInvalid') : null;
 
   async function submit() {
     setTried(true);
-    if (!e164 || !accepted || busy) return;
+    if (!e164) return showFirstProblem();
+    if (!accepted || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -168,6 +178,9 @@ const mmss = (s: number) => toPersianDigits(`${String(Math.floor(s / 60)).padSta
 
 export function OtpPage() {
   const navigate = useNavigate();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const toLogin = useGoBack('/login');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -206,9 +219,17 @@ export function OtpPage() {
       pendingMobile = null;
       // A fresh session starts unlocked (a lock left from the old one must not cover the new one).
       passcodeLock.set(false);
+      // Whoever used this phone before, their figures are not this customer's.
+      queryClient.clear();
       const kyc = await api('/v1/kyc', {}, kycStatusSchema);
-      void navigate({ to: kyc.level === 'L0' ? '/kyc' : '/' });
+      const wanted = session.wanted;
+      session.wanted = null;
+      session.signedIn = true;
+      // Back to the screen that asked for the sign-in, in place of this one.
+      if (kyc.level === 'L0') void navigate({ to: '/kyc', replace: true });
+      else router.history.replace(wanted ?? '/');
     } catch (err) {
+      haptic('error');
       setCode('');
       setError(err instanceof ApiError ? errorText(err, t('common.error')) : t('common.offline'));
     } finally {
@@ -250,7 +271,7 @@ export function OtpPage() {
           <span className="auth__sent-label">{t('otp.sentTo')}</span>
           <span dir="ltr" className="auth__sent-number">{formatMobile(mobile)}</span>
         </div>
-        <TapButton aria-label={t('otp.editLabel')} onPress={() => void navigate({ to: '/login' })} className="auth__edit sg-focusable">
+        <TapButton aria-label={t('otp.editLabel')} onPress={toLogin} className="auth__edit sg-focusable">
           <PencilIcon size={18} />
           {t('otp.edit')}
         </TapButton>
