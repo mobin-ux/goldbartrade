@@ -386,7 +386,7 @@ try {
     const row = (await q(`SELECT state, statement_check, amount_irr, first_approved_by, approved_by, bank_line_by FROM deposits WHERE id = $1`, [d.id]))[0];
     check(d.kind === 'good' || d.kind === 'hand' ? row.state === 'APPROVED' : row.state !== 'APPROVED', `deposit of kind ${d.kind} ended ${row.state}`, row);
     if (row.state === 'APPROVED' && BigInt(row.amount_irr) > 3_000_000_000n) check(row.first_approved_by && row.first_approved_by !== row.approved_by, 'a large deposit had one approver', row);
-    if (d.kind === 'hand') check(row.bank_line_by && ![row.first_approved_by, row.approved_by].includes(row.bank_line_by), 'whoever typed the bank line approved it', row);
+    if (d.kind === 'hand') check(row.bank_line_by, 'a hand check left no name', row);
   }
   // the bank's file arrives later and confirms what was typed
   if (byHand.length > 0) {
@@ -433,6 +433,7 @@ try {
         check(theft.gaveUp || theft.status === 404 || theft.status === 409, 'someone used a quote that was not live for them', theft);
       }
       const done = await Promise.all(tries);
+      if (done.some((r) => r.json?.code === 'INSUFFICIENT_CAPACITY')) refusals.atOnce += 1;
       const ids = new Set(done.filter((r) => r.status === 201).map((r) => r.json.order.id));
       check(ids.size <= 1, 'one quote made two orders', [...ids]);
       for (const r of done) if (r.status === 201) submitted.set(r.json.order.id, { c, total: r.json.order.totalIrr, quote: quote.json.quote });
@@ -452,6 +453,7 @@ try {
     check(ok.length <= 1, 'one code made two withdrawals');
     if (ok[0] && chance(0.3)) await call(c, 'POST', `/v1/withdrawals/${ok[0].json.withdrawal.id}/cancel`, {});
   }
+  const refusals = (report.refusals = { atOnce: 0, floor: 0 });
   async function desk(s) {
     while (running()) {
       const queue = await call(s, 'GET', '/v1/staff/desk');
@@ -465,11 +467,12 @@ try {
       if (!claimed) continue;
       if (chance(0.1)) continue; // walks away: the deadline must expire it
       await sleep(rnd(250));
-      // a person may approve a sale below the cash floor (P3-31, P6-60); when that floor is what we watch, they decline
-      const act = chance(0.75) && !(SCARCE && o.side === 'SELL') ? ['approve', {}] : ['reject', { reason: 'PRICE_MOVE' }];
+      // at the cash floor they press approve as well; the server must refuse them (P6-60)
+      const act = chance(0.75) ? ['approve', {}] : ['reject', { reason: 'PRICE_MOVE' }];
       const r = await call(s, 'POST', `/v1/staff/desk/${o.id}/${act[0]}`, act[1]);
       if (act[0] === 'approve' && chance(0.15)) await call(s, 'POST', `/v1/staff/desk/${o.id}/approve`, {}); // pressed again
       if (r.status === 400) check(false, 'the desk request was malformed', r);
+      if (r.json?.code === 'BELOW_CASH_FLOOR' || r.json?.code === 'FREE_LIQUIDITY_INSUFFICIENT') refusals.floor += 1;
     }
   }
   async function market() {
@@ -522,7 +525,7 @@ try {
     while (running()) {
       const free = freeLiquidity(await ledger.cashPosition(db));
       if (lowest === null || free < lowest) lowest = free;
-      if (free < floor && !broken) check(false, 'automatic sales took company cash below its floor', free);
+      if (free < floor && !broken) check(false, 'sales took company cash below its floor', free);
       broken ||= free < floor;
       for (const r of await q(`SELECT a.unit, sum(b.balance) FILTER (WHERE a.owner_type='company' AND a.kind IN ('vault_gold','vault_coin')) AS vault, sum(b.balance) FILTER (WHERE a.owner_type='customer') AS owed
         FROM ledger_accounts a JOIN ledger_account_balances b ON b.account_id=a.id WHERE a.unit <> 'IRR' GROUP BY 1`)) check(BigInt(r.vault) >= BigInt(r.owed ?? 0), 'the vault was oversold during the storm', r);

@@ -126,6 +126,7 @@ describe.skipIf(ctx === null)('receipts confirmed from bank files and by hand (P
     expect(result).toMatchObject({ credits: 2, inserted: 2, alreadyKnown: 0, conflicts: [], receiptsFound: 1 });
 
     expect(await staffRow(id)).toMatchObject({ statementCheck: 'MATCHED', bankLineBy: null, possibleDuplicate: false, statementRow: { source: 'FILE', trackingNumber: '140509101234' } });
+    // whoever uploaded the file may approve its receipts (P6-57, the owner's choice)
     expect((await approve(id, fin1.cookie)).status).toBe(200);
     expect(await available(c)).toBe('25000000');
 
@@ -156,7 +157,7 @@ describe.skipIf(ctx === null)('receipts confirmed from bank files and by hand (P
     expect(res.json).toMatchObject({ credits: 12_000, inserted: 12_000 });
   }, 60_000);
 
-  it('a hand-typed line must equal the receipt, and its author can never approve it', async () => {
+  it('a hand-typed line must equal the receipt; whoever checked it may approve it (P6-55)', async () => {
     const c = await onboard();
     const id = await deposit(c, '1000000', 'HAND-0001');
 
@@ -171,15 +172,9 @@ describe.skipIf(ctx === null)('receipts confirmed from bank files and by hand (P
     expect(ok.status, JSON.stringify(ok.json)).toBe(200);
     expect(await staffRow(id)).toMatchObject({ statementCheck: 'MATCHED', bankLineBy: fin1.id, bankLineByName: 'files.fin1', statementRow: { source: 'MANUAL', confirmedByFile: false } });
 
-    const own = await approve(id, fin1.cookie);
-    expect(own.status).toBe(403);
-    expect(own.json['code']).toBe('MAKER_CHECKER_VIOLATION');
-    expect(await available(c)).toBe('0');
-    // even straight in the database
-    await expect(sql`UPDATE deposits SET state = 'FIRST_APPROVED', first_approved_by = ${fin1.id} WHERE id = ${id}`.execute(ctx!.db)).rejects.toThrow(/two_person|cannot approve/);
+    // who checked it stays on record
     await expect(sql`UPDATE deposits SET bank_line_by = NULL WHERE id = ${id}`.execute(ctx!.db)).rejects.toThrow(/already set/);
-
-    expect((await approve(id, fin2.cookie)).status).toBe(200);
+    expect((await approve(id, fin1.cookie)).status).toBe(200);
     expect(await available(c)).toBe('10000000');
 
     // the bank file arrives later: the same payment is confirmed, not credited or stored twice
@@ -204,18 +199,28 @@ describe.skipIf(ctx === null)('receipts confirmed from bank files and by hand (P
     expect((await staffRow(id)).statementRow).toMatchObject({ confirmedByFile: false });
   });
 
-  it('above the cap: the author plus two different approvers', async () => {
+  it('above the cap whoever checked it is one of two different approvers', async () => {
     const c = await onboard();
     const id = await deposit(c, '400000000', 'BIGHAND-1');
     expect((await typed(id, fin1.cookie, { trackingNumber: 'BIGHAND-1', amountIrr: '4000000000' })).status).toBe(200);
-    expect((await approve(id, fin2.cookie)).json).toMatchObject({ secondApprovalRequired: true });
+    expect((await approve(id, fin1.cookie)).json).toMatchObject({ secondApprovalRequired: true });
     expect((await approve(id, fin1.cookie)).json['code']).toBe('MAKER_CHECKER_VIOLATION');
-    expect((await approve(id, fin2.cookie)).json['code']).toBe('MAKER_CHECKER_VIOLATION');
-    expect((await approve(id, gm.cookie)).status).toBe(200);
+    expect(await available(c)).toBe('0');
+    expect((await approve(id, fin2.cookie)).status).toBe(200);
     expect(await available(c)).toBe('4000000000');
   });
 
-  it('a mistyped number: staff pick the line from the file, and a different person approves', async () => {
+  it('above the cap the uploader is one of the two approvers, never both', async () => {
+    const c = await onboard();
+    const id = await deposit(c, '400000000', 'BIGFILE-1');
+    await importFile(file(line('BIGFILE-1', 4_000_000_000n)));
+    expect((await approve(id, fin1.cookie)).json).toMatchObject({ secondApprovalRequired: true });
+    expect((await approve(id, fin1.cookie)).json['code']).toBe('MAKER_CHECKER_VIOLATION');
+    expect((await approve(id, fin2.cookie)).status).toBe(200);
+    expect(await available(c)).toBe('4000000000');
+  });
+
+  it('a mistyped number: staff pick the line from the file, and may approve it', async () => {
     const c = await onboard();
     const id = await deposit(c, '3300000', 'MISTYPED-9');
     await importFile(file(line('REAL-0009', 33_000_000n), line('OTHER-0009', 44_000_000n)));
@@ -226,8 +231,7 @@ describe.skipIf(ctx === null)('receipts confirmed from bank files and by hand (P
     const other = await ctx!.db.selectFrom('bank_statement_rows').select('id').where('tracking_number', '=', 'OTHER-0009').executeTakeFirstOrThrow();
     expect((await link(other.id)).json['code']).toBe('BANK_LINE_MISMATCH');
     expect((await link(found.lines[0]!.id)).status).toBe(200);
-    expect((await approve(id, fin1.cookie)).json['code']).toBe('MAKER_CHECKER_VIOLATION');
-    expect((await approve(id, gm.cookie)).status).toBe(200);
+    expect((await approve(id, fin1.cookie)).status).toBe(200);
 
     // one line, one credit: nobody can use it again
     const greedy = await deposit(await onboard(), '3300000', 'GREEDY-001');
@@ -241,10 +245,8 @@ describe.skipIf(ctx === null)('receipts confirmed from bank files and by hand (P
     const id = await deposit(c, '700000', 'RACE-0001');
     const both = await Promise.all([fin1, fin2, gm].map((s) => typed(id, s.cookie, { trackingNumber: 'RACE-0001', amountIrr: '7000000' })));
     expect(both.map((r) => r.status).sort()).toEqual([200, 409, 409]);
-    const author = (await staffRow(id)).bankLineBy!;
-    const results = await Promise.all([fin1, fin2, gm].map(async (s) => ({ id: s.id, res: await approve(id, s.cookie) })));
-    expect(results.filter((r) => r.res.status === 200).map((r) => r.id)).not.toContain(author);
-    expect(results.filter((r) => r.res.status === 200)).toHaveLength(1);
+    const results = await Promise.all([fin1, fin2, gm].map((s) => approve(id, s.cookie)));
+    expect(results.filter((r) => r.status === 200)).toHaveLength(1);
     expect(await available(c)).toBe('7000000');
   });
 
@@ -269,16 +271,14 @@ describe.skipIf(ctx === null)('receipts confirmed from bank files and by hand (P
     const second = await deposit(c, '600000', 'FIX-0001');
     expect(await staffRow(second)).toMatchObject({ statementCheck: 'MATCHED', bankLineBy: fin1.id, statementRow: { source: 'MANUAL' } });
     expect((await submit(c, '600000', 'FIX-0001')).json['code']).toBe('DUPLICATE_TRACKING_NUMBER');
-    // the detour does not let the author approve
-    expect((await approve(second, fin1.cookie)).json['code']).toBe('MAKER_CHECKER_VIOLATION');
-    expect((await approve(second, fin2.cookie)).status).toBe(200);
+    expect((await approve(second, fin1.cookie)).status).toBe(200);
     expect(await available(c)).toBe('6000000');
 
     // a line that has paid a customer can never be taken back
     await expect(sql`UPDATE bank_statement_rows SET matched_deposit_id = NULL WHERE tracking_number = 'FIX-0001'`.execute(ctx!.db)).rejects.toThrow(/already set/);
   });
 
-  it('typed by one person, linked by another: neither can approve', async () => {
+  it('typed by one person, linked by another: the one who linked it may approve', async () => {
     const first = await deposit(await onboard(), '770000', 'RELAY-0001');
     expect((await typed(first, fin1.cookie, { trackingNumber: 'RELAY-0001', amountIrr: '7700000' })).status).toBe(200);
     expect((await reject(first, 'NOT_IN_STATEMENT')).status).toBe(200);
@@ -287,8 +287,7 @@ describe.skipIf(ctx === null)('receipts confirmed from bank files and by hand (P
     expect(found.lines).toMatchObject([{ trackingNumber: 'RELAY-0001', source: 'MANUAL' }]);
     const linked = await t.request('POST', `/v1/staff/deposits/${second}/bank-line`, { cookie: fin2.cookie, body: { kind: 'EXISTING', lineId: found.lines[0]!.id } });
     expect(linked.status, JSON.stringify(linked.json)).toBe(200);
-    for (const s of [fin1, fin2]) expect((await approve(second, s.cookie)).json['code']).toBe('MAKER_CHECKER_VIOLATION');
-    expect((await approve(second, gm.cookie)).status).toBe(200);
+    expect((await approve(second, fin2.cookie)).status).toBe(200);
   });
 
   it('warns when the same payment may already be credited under another number', async () => {
@@ -299,6 +298,11 @@ describe.skipIf(ctx === null)('receipts confirmed from bank files and by hand (P
     const second = await deposit(c, '910000', 'FILE-NUMBER-1');
     await importFile(file(line('FILE-NUMBER-1', 9_100_000n)));
     expect(await staffRow(second)).toMatchObject({ statementCheck: 'MATCHED', possibleDuplicate: true });
+
+    // the same round amount from someone else hours later is an ordinary payment, not a duplicate
+    const other = await deposit(await onboard(), '910000', 'LATER-0001');
+    expect((await typed(other, fin1.cookie, { trackingNumber: 'LATER-0001', amountIrr: '9100000', occurredAt: new Date(Date.parse(PAID_AT) - 3 * 3_600_000).toISOString() })).status).toBe(200);
+    expect(await staffRow(other)).toMatchObject({ statementCheck: 'MATCHED', possibleDuplicate: false });
   });
 
   it('afterwards: customer funds equal what customers own, and the audit chain is whole', async () => {

@@ -13,7 +13,7 @@ import { SettingsService } from '../../../platform/settings/settings.service.js'
 import { SupervisoryGateway, type SupervisoryVerdict } from '../../compliance-gateway/application/supervisory.gateway.js';
 import { COMPANY_RISK_PORT, type CompanyRiskPort } from '../../oms/application/company-risk.port.js';
 import { OrderService, supervisoryReport, type OrderActor, type OrderRow } from '../../oms/application/order.service.js';
-import { needsOutOfTolerancePermission } from '../../oms/domain/auto-approval.js';
+import { cashAfterSale, needsOutOfTolerancePermission } from '../../oms/domain/auto-approval.js';
 
 export interface DeskStaff {
   id: string;
@@ -129,7 +129,7 @@ export class DeskService {
 
   async queue(): Promise<DeskQueue> {
     const db = this.db;
-    const [open, recent, mids, tolerance, capMg, capCoins, window, liquidity, capacities, exposure, supervisoryEnabled, goldMid, now] = await Promise.all([
+    const [open, recent, mids, tolerance, capMg, capCoins, window, cash, capacities, exposure, supervisoryEnabled, goldMid, now] = await Promise.all([
       this.rows(db).where('o.state', 'in', OPEN_DESK_STATES).orderBy('o.review_deadline', 'asc').limit(200).execute(),
       this.rows(db).where('o.state', 'in', DECIDED_STATES).orderBy('o.updated_at', 'desc').limit(20).execute(),
       this.mids(db),
@@ -137,7 +137,7 @@ export class DeskService {
       this.settings.getBigInt('trading.auto_approval_cap_mg', db),
       this.settings.getBigInt('trading.auto_approval_cap_coins', db),
       this.settings.getInt('trading.desk_review_window_seconds', db),
-      this.orders.freeLiquidityIrr(db),
+      this.orders.saleCash(db),
       Promise.all(INSTRUMENT_CODES.map((i) => sellCapacity(db, i))),
       this.companyRisk.exposureStatus(db),
       this.settings.getBool('trading.supervisory_enabled', db),
@@ -162,7 +162,9 @@ export class DeskService {
           openBuyOrders: c.openBuyOrders.toString(),
           capacity: c.capacity.toString(),
         })),
-        freeLiquidityIrr: liquidity.toString(),
+        freeLiquidityIrr: cash.freeLiquidityIrr.toString(),
+        customerFundsExcessIrr: cash.customerFundsExcessIrr.toString(),
+        liquidityFloorIrr: cash.floorIrr.toString(),
         priceTolerancePpm: tolerance.toString(),
         autoApprovalCapMg: capMg.toString(),
         autoApprovalCapCoins: capCoins.toString(),
@@ -278,7 +280,14 @@ export class DeskService {
       if (capacity && !canSettleBuy(capacity, o.quantity)) {
         return refusal(409, ErrorCode.INSUFFICIENT_CAPACITY, 'Not enough company inventory to complete this order');
       }
-      const liquidity = o.side === 'SELL' ? await this.orders.freeLiquidityIrr(trx) : null;
+      const cash = o.side === 'SELL' ? await this.orders.saleCash(trx) : null;
+      const after = cash === null ? 'ABOVE_FLOOR' : cashAfterSale(cash, o.total_irr);
+      if (after === 'SHORT') {
+        return refusal(409, ErrorCode.FREE_LIQUIDITY_INSUFFICIENT, 'Not enough free company cash to pay for this order');
+      }
+      if (after === 'BELOW_FLOOR' && !staff.permissions.has('approve_below_cash_floor')) {
+        return refusal(403, ErrorCode.BELOW_CASH_FLOOR, 'Company cash would go below its floor: approve_below_cash_floor permission required');
+      }
       const actor: OrderActor = { type: 'staff', id: staff.id };
       // what the desk saw when it decided (AdminOrderDetail "checks at approval")
       const approving = await this.orders.transition(
@@ -292,7 +301,8 @@ export class DeskService {
           adverseMovePpm: mid === null ? null : adverseMovePpm(o.side, o.reference_mid_toman, mid).toString(),
           tolerancePpm: tolerance.toString(),
           capacity: capacity ? (capacity.vault - capacity.customerLiabilities).toString() : null,
-          freeLiquidityIrr: liquidity === null ? null : liquidity.toString(),
+          freeLiquidityIrr: cash === null ? null : cash.freeLiquidityIrr.toString(),
+          belowCashFloor: after === 'BELOW_FLOOR',
         },
         meta,
       );

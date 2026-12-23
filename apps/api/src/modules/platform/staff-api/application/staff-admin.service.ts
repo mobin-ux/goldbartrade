@@ -57,6 +57,7 @@ const PERMISSION_ORDER = [
   'view_dashboard_reports',
   'decide_orders',
   'approve_out_of_tolerance',
+  'approve_below_cash_floor',
   'submit_price_fee_changes',
   'second_approval_money_price',
   'approve_deposits',

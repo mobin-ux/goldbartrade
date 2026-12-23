@@ -61,11 +61,15 @@ export class StaffDepositsView {
         's.source as statement_source',
         's.confirmed_at as statement_confirmed_at',
         'lb.display_name as bank_line_name',
-        // the same payment under another number? (a hand-recorded line no bank file has shown yet)
+        // the same payment under another number? A hand-recorded line of this amount within an hour of
+        // this one, or within a day when it is the same customer's. Many customers pay round amounts,
+        // so the amount alone says nothing (P6-58).
         sql<boolean>`d.state <> 'REJECTED' AND EXISTS (
           SELECT 1 FROM bank_statement_rows m
-           WHERE m.source = 'MANUAL' AND m.confirmed_at IS NULL AND m.company_iban = a.iban
-             AND m.amount_irr = d.amount_irr AND m.id IS DISTINCT FROM d.statement_row_id AND m.matched_deposit_id IS DISTINCT FROM d.id)`.as('possible_duplicate'),
+           WHERE m.source = 'MANUAL' AND m.direction = 'CREDIT' AND m.confirmed_at IS NULL AND m.company_iban = a.iban
+             AND m.amount_irr = d.amount_irr AND m.id IS DISTINCT FROM d.statement_row_id AND m.matched_deposit_id IS DISTINCT FROM d.id
+             AND abs(extract(epoch FROM m.occurred_at - coalesce(s.occurred_at, d.paid_at))) <=
+                 CASE WHEN EXISTS (SELECT 1 FROM deposits o WHERE o.id = m.matched_deposit_id AND o.customer_id = d.customer_id) THEN 86400 ELSE 3600 END)`.as('possible_duplicate'),
         'f.display_name as first_name_staff',
         'ap.display_name as approved_name_staff',
       ])

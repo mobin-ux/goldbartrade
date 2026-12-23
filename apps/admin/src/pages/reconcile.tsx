@@ -35,6 +35,7 @@ import {
   useFlash,
   type StatusDotTone,
 } from './common.js';
+import { DayBalanceDialog } from './day-balance.js';
 import { Glance } from './orders.js';
 
 /** Every reconciliation query sits under this prefix, so any action refreshes the whole screen. */
@@ -199,7 +200,7 @@ function DayScreen({
           />
           <PastDays days={days.filter((x) => x.businessDate < date)} onPick={onPick} />
         </div>
-        <StatementsCard onFlash={flash.show} />
+        <StatementsCard day={d.day} onFlash={flash.show} />
       </div>
       <Flash message={flash.message} />
     </>
@@ -538,7 +539,8 @@ function caseTitle(c: ReconciliationCaseView): string {
   const base = tDynamic(`admin.reconcile.kind.${c.kind}`);
   if (c.kind === 'BANK_UNMATCHED_JOURNAL' && s.journalType)
     return `${tDynamic(`admin.reconcile.journal.${s.journalType}`)} ${base}`;
-  if (c.kind === 'BANK_UNMATCHED_LINE' && s.trackingNumber)
+  // `HAND-…` is our own label for a line mobile banking showed without a number (P6-63)
+  if (c.kind === 'BANK_UNMATCHED_LINE' && s.trackingNumber && !s.trackingNumber.startsWith('HAND-'))
     return `${base} · ${toPersianDigits(s.trackingNumber)}`;
   if (s.counterpartyName) return `${base} · ${s.counterpartyName}`;
   if (s.iban) return `${base} · ${s.iban}`;
@@ -647,7 +649,7 @@ function OpenCases({
   );
 }
 
-type Act = 'correct' | 'match' | 'carry' | 'transfer' | 'statement';
+type Act = 'balance' | 'correct' | 'match' | 'carry' | 'transfer' | 'statement';
 
 function CaseActions({
   c,
@@ -663,6 +665,7 @@ function CaseActions({
   const [open, setOpen] = useState<Act | null>(null);
   const unattributed = c.refKey.startsWith('unattributed:');
   const acts: Act[] = [];
+  if (c.kind === 'BANK_STATEMENT_MISSING') acts.push('balance');
   if (c.kind === 'BANK_UNMATCHED_LINE' || c.kind === 'BANK_BALANCE_DIFF') acts.push('correct');
   if (c.kind === 'BANK_UNMATCHED_LINE') acts.push('match');
   if (c.kind === 'SEGREGATION_SHORTFALL' || c.kind === 'SEGREGATION_EXCESS') acts.push('transfer');
@@ -694,11 +697,22 @@ function CaseActions({
         >
           {a === 'statement'
             ? t('admin.reconcile.enterStatement')
-            : tDynamic(`admin.reconcile.action.${a}`)}
+            : a === 'balance'
+              ? t('admin.balance.open')
+              : tDynamic(`admin.reconcile.action.${a}`)}
         </button>
       ))}
       {acts.length === 0 && tDynamic(hint) !== hint ? (
         <span className="adm-caption">{tDynamic(hint)}</span>
+      ) : null}
+      {open === 'balance' ? (
+        <DayBalanceDialog
+          date={date}
+          dayLabel={jalaliDay(date)}
+          iban={c.subject.iban ?? c.refKey}
+          onClose={close}
+          onDone={() => onFlash(t('admin.balance.saved'))}
+        />
       ) : null}
       {open === 'correct' ? <CorrectDialog c={c} onClose={close} onDone={sent} /> : null}
       {open === 'match' ? <MatchDialog c={c} onClose={close} /> : null}
@@ -1053,7 +1067,8 @@ function PastDays({ days, onPick }: { days: BusinessDayView[]; onPick: (d: strin
   );
 }
 
-function StatementsCard({ onFlash }: { onFlash: (m: string) => void }) {
+function StatementsCard({ day, onFlash }: { day: BusinessDayView; onFlash: (m: string) => void }) {
+  const date = day.businessDate;
   const seg = useStaffQuery<{ segregation: SegregationView }>(
     [...KEY, 'segregation'],
     '/v1/staff/treasury/segregation',
@@ -1063,6 +1078,7 @@ function StatementsCard({ onFlash }: { onFlash: (m: string) => void }) {
     '/v1/staff/bank-statements',
   );
   const [uploading, setUploading] = useState(false);
+  const [balancing, setBalancing] = useState(false);
   if (seg.isPending || list.isPending) return <TableSkeleton />;
   if (seg.isError || list.isError) return <LoadError />;
   const accounts = [
@@ -1077,10 +1093,20 @@ function StatementsCard({ onFlash }: { onFlash: (m: string) => void }) {
           const latest = list.data.statements
             .filter((s) => s.companyIban === a.iban)
             .sort((x, y) => y.createdAt.localeCompare(x.createdAt))[0];
+          // what was recorded for this day: whoever approves the close compares it with the bank
+          const cutoff = Date.parse(day.cutoffTo);
+          const ended = list.data.statements.find(
+            (s) => s.companyIban === a.iban && Date.parse(s.periodTo) === cutoff,
+          );
           return (
             <div key={a.id} className="adm-rec__account">
               {accounts.length > 1 ? <p className="adm-caption">{a.bankNameFa}</p> : null}
               <dl className="adm-glance">
+                {ended ? (
+                  <Glance label={t('admin.balance.recorded')}>
+                    {quantity('IRR', ended.closingBalanceIrr)}
+                  </Glance>
+                ) : null}
                 <Glance label={t('admin.reconcile.lastUpload')}>
                   {latest
                     ? `${formatDayLabel(new Date(latest.createdAt), now)} ${hm(latest.createdAt)} · ${count(latest.lineCount)} ${t('admin.reconcile.rowsUnit')}`
@@ -1102,6 +1128,15 @@ function StatementsCard({ onFlash }: { onFlash: (m: string) => void }) {
         })}
         <button
           type="button"
+          className="adm-btn adm-btn--primary adm-rec__wide"
+          disabled={accounts.length === 0 || day.state === 'CLOSED'}
+          onClick={() => setBalancing(true)}
+        >
+          <I.BankIcon size={18} />
+          {t('admin.balance.open')}
+        </button>
+        <button
+          type="button"
           className="adm-btn adm-btn--secondary adm-rec__wide"
           disabled={accounts.length === 0}
           onClick={() => setUploading(true)}
@@ -1110,6 +1145,14 @@ function StatementsCard({ onFlash }: { onFlash: (m: string) => void }) {
           {t('admin.reconcile.upload')}
         </button>
       </div>
+      {balancing ? (
+        <DayBalanceDialog
+          date={date}
+          dayLabel={jalaliDay(date)}
+          onClose={() => setBalancing(false)}
+          onDone={() => onFlash(t('admin.balance.saved'))}
+        />
+      ) : null}
       {uploading ? (
         <UploadDialog
           accounts={accounts}

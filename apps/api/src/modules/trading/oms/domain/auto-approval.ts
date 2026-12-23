@@ -93,6 +93,28 @@ export function evaluateAutoApproval(input: AutoApprovalInput): AutoApprovalDeci
   return { approve: failed.length === 0, flags };
 }
 
+/** What a customer's sale is paid from: free company cash (P5-1), and company money still in the customer-funds account. */
+export interface SaleCash {
+  freeLiquidityIrr: bigint;
+  /** Customers' purchases leave company money there until it is swept; a sale uses it up first. */
+  customerFundsExcessIrr: bigint;
+  floorIrr: bigint;
+}
+
+/**
+ * What settling a customer's sale would do to free company cash (P6-60). `SHORT`: the company does
+ * not have the money, so nobody may settle it. `BELOW_FLOOR`: it has, but less than the liquidity
+ * floor would remain, so a person with `approve_below_cash_floor` decides. The automatic gate above
+ * stays stricter: it counts the whole sale against free cash.
+ */
+export function cashAfterSale(cash: SaleCash, totalIrr: bigint): 'ABOVE_FLOOR' | 'BELOW_FLOOR' | 'SHORT' {
+  const cost = totalIrr - cash.customerFundsExcessIrr;
+  if (cost <= 0n) return 'ABOVE_FLOOR'; // free cash is not touched
+  const left = cash.freeLiquidityIrr - cost;
+  if (left < 0n) return 'SHORT';
+  return left < cash.floorIrr ? 'BELOW_FLOOR' : 'ABOVE_FLOOR';
+}
+
 /** Desk approval needs `approve_out_of_tolerance` when the adverse move exceeds tolerance. */
 export function needsOutOfTolerancePermission(side: TradeSide, referenceMid: bigint, currentMid: bigint | null, tolerancePpm: bigint): boolean {
   if (currentMid === null) return true;

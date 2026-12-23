@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { OrderState } from '../../../../db/types.js';
 import { IllegalTransitionError } from '../../../customer-access/common/state-machine.js';
-import { evaluateAutoApproval, needsOutOfTolerancePermission, type AutoApprovalInput } from './auto-approval.js';
+import { cashAfterSale, evaluateAutoApproval, needsOutOfTolerancePermission, type AutoApprovalInput } from './auto-approval.js';
 import {
   customerOutcomeReason,
   customerStatus,
@@ -148,6 +148,20 @@ describe('auto-approval gates', () => {
     const sell = { ...base, side: 'SELL' as const, capacity: -5n };
     expect(evaluateAutoApproval(sell).flags).toMatchObject({ LIQUIDITY: true });
     expect(evaluateAutoApproval({ ...sell, freeLiquidityIrr: 10_500_000_000n }).approve).toBe(true);
+  });
+
+  it('cash after a sale: exactly at the floor is fine, one Rial less is not, and no one spends cash that is not there', () => {
+    const after = (freeLiquidityIrr: bigint, total: bigint, customerFundsExcessIrr = 0n, floorIrr = 100n) => cashAfterSale({ freeLiquidityIrr, customerFundsExcessIrr, floorIrr }, total);
+    expect(after(110n, 10n)).toBe('ABOVE_FLOOR');
+    expect(after(109n, 10n)).toBe('BELOW_FLOOR');
+    expect(after(10n, 10n)).toBe('BELOW_FLOOR');
+    expect(after(9n, 10n)).toBe('SHORT');
+    expect(after(-5n, 10n, 0n, 0n)).toBe('SHORT');
+    // company money still in the customer-funds account pays first
+    expect(after(0n, 10n, 10n)).toBe('ABOVE_FLOOR');
+    expect(after(0n, 10n, 9n)).toBe('SHORT');
+    expect(after(105n, 10n, 5n)).toBe('ABOVE_FLOOR');
+    expect(after(104n, 10n, 5n)).toBe('BELOW_FLOOR');
   });
 
   it('price tolerance: mid up hurts a BUY, mid down hurts a SELL', () => {

@@ -5,7 +5,6 @@ import {
   type StaffDepositGroup,
   type StaffDepositList,
   type StaffDepositRow,
-  type StaffShell,
 } from '@sharghi/contracts';
 import { fillMessage, formatDayLabel, formatTehranJalali, formatToman, t, tDynamic, toPersianDigits, type MessageKey } from '@sharghi/i18n';
 import { Alert, Dialog } from '@sharghi/ui';
@@ -61,12 +60,15 @@ export function DepositsPage() {
   const [picked, setPicked] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const list = useStaffQuery<StaffDepositList>([...KEY, group], `/v1/staff/deposits?group=${group}`, { refetchIntervalMs: 15_000 });
-  const shell = useStaffQuery<{ shell: StaffShell }>(['staff-shell'], '/v1/staff/dashboard/shell', { refetchIntervalMs: 30_000 });
-  const me = shell.data?.shell.staff.id ?? null;
   const flash = useFlash();
   const d = list.data;
   const rows = d?.deposits ?? [];
   const current = rows.find((r) => r.id === picked) ?? rows[0] ?? null;
+  // stay on this receipt when a newer one arrives: the panel must not change customer under a hand check
+  const currentId = current?.id ?? null;
+  useEffect(() => {
+    if (currentId !== null) setPicked(currentId);
+  }, [currentId]);
 
   return (
     <>
@@ -144,7 +146,7 @@ export function DepositsPage() {
         </section>
         <div className="adm-stack">
           {current && d ? (
-            <ReviewPanel key={current.id} d={current} me={me} capToman={d.singleApproverCapToman} onFlash={flash.show} />
+            <ReviewPanel key={current.id} d={current} capToman={d.singleApproverCapToman} onFlash={flash.show} />
           ) : d && rows.length > 0 ? (
             <p className="adm-empty adm-card adm-card__body">{t('admin.dep.pick')}</p>
           ) : null}
@@ -235,7 +237,7 @@ function foundLine(d: StaffDepositRow): { tone: 'ok' | 'wait'; title: string; su
   const line = d.statementRow;
   if (!line) return { tone: 'ok', title: t('admin.dep.check.statementFound'), sub: t('admin.dep.check.auto') };
   const who = { name: d.bankLineByName ?? t('admin.dep.system'), time: when(line.occurredAt) };
-  if (line.source === 'MANUAL' && !line.confirmedByFile) return { tone: 'wait', title: t('admin.bank.checkHand'), sub: fillMessage(t('admin.bank.checkHandSub'), who) };
+  if (line.source === 'MANUAL' && !line.confirmedByFile) return { tone: 'ok', title: t('admin.bank.checkHand'), sub: fillMessage(t('admin.bank.checkHandSub'), who) };
   return { tone: 'ok', title: t('admin.dep.check.statementFound'), sub: d.bankLineByName ? fillMessage(t('admin.bank.checkLinkedSub'), who) : who.time };
 }
 
@@ -276,7 +278,7 @@ function ReceiptLine({ label, children }: { label: string; children: ReactNode }
   );
 }
 
-function ReviewPanel({ d, me, capToman, onFlash }: { d: StaffDepositRow; me: string | null; capToman: string; onFlash: (m: string) => void }) {
+function ReviewPanel({ d, capToman, onFlash }: { d: StaffDepositRow; capToman: string; onFlash: (m: string) => void }) {
   const action = useStaffAction(KEY);
   const [dialog, setDialog] = useState<'approve' | 'reject' | 'bank' | null>(null);
   const [viewer, setViewer] = useState<{ url: string | null; turn: number } | null>(null);
@@ -318,9 +320,12 @@ function ReviewPanel({ d, me, capToman, onFlash }: { d: StaffDepositRow; me: str
   async function recheck() {
     if ((await action.run(`/v1/staff/deposits/${d.id}/recheck`)) !== null) onFlash(t('admin.dep.rechecked'));
   }
+  // decided elsewhere, or the payer turned out to be someone else: nothing left to approve
+  const closed = !open(d);
+  useEffect(() => {
+    if (closed) setDialog(null);
+  }, [closed]);
   const first = d.state === 'AWAITING_STATEMENT' && needsSecond(d, capToman);
-  // whoever vouched for the bank line cannot approve it (the server refuses too)
-  const mine = open(d) && d.bankLineBy !== null && d.bankLineBy === me;
   const otherNumber = open(d) && d.statementRow !== null && d.statementRow.trackingNumber !== d.trackingNumber;
 
   return (
@@ -400,7 +405,6 @@ function ReviewPanel({ d, me, capToman, onFlash }: { d: StaffDepositRow; me: str
           <bdi>{toPersianDigits(d.statementRow!.trackingNumber)}</bdi>
         </Alert>
       ) : null}
-      {mine ? <Alert tone="info" title={t('admin.bank.notYou')} /> : null}
 
       {action.error && dialog === null ? <Alert tone="danger" title={action.error} /> : null}
       {open(d) ? (
@@ -409,7 +413,7 @@ function ReviewPanel({ d, me, capToman, onFlash }: { d: StaffDepositRow; me: str
             <I.CloseIcon size={18} />
             <span>{t('admin.dep.reject')}</span>
           </button>
-          <button type="button" className="adm-btn adm-btn--primary adm-btn--lg" disabled={action.busy || !approvable(d) || mine} onClick={() => setDialog('approve')}>
+          <button type="button" className="adm-btn adm-btn--primary adm-btn--lg" disabled={action.busy || !approvable(d)} onClick={() => setDialog('approve')}>
             <I.CheckIcon size={18} />
             <span>{t(first ? 'admin.dep.approveFirst' : d.state === 'FIRST_APPROVED' ? 'admin.dep.approveSecond' : 'admin.dep.approve')}</span>
           </button>
@@ -423,7 +427,7 @@ function ReviewPanel({ d, me, capToman, onFlash }: { d: StaffDepositRow; me: str
         </p>
       )}
 
-      {dialog === 'approve' ? (
+      {dialog === 'approve' && approvable(d) ? (
         <ApproveDialog
           d={d}
           first={first}
@@ -441,9 +445,11 @@ function ReviewPanel({ d, me, capToman, onFlash }: { d: StaffDepositRow; me: str
       {dialog === 'bank' ? (
         <BankLineDialog
           d={d}
+          capText={needsSecond(d, capToman) ? capText(capToman) : null}
           onClose={() => setDialog(null)}
           onDone={() => {
-            setDialog(null);
+            // straight on to the approval, if the checks allow it
+            setDialog('approve');
             onFlash(t('admin.bank.handFlash'));
           }}
         />

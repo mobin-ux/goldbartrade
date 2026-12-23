@@ -303,7 +303,7 @@ export class DepositService {
       await this.patch(trx, d, { statement_check: 'AMOUNT_MISMATCH' });
       return;
     }
-    // a line someone typed by hand keeps its author, so they can never approve what it supports
+    // a line someone typed by hand keeps its author, so every reviewer sees whose word it is
     await this.linkLine(trx, d, row.id, row.source === 'MANUAL' && row.confirmed_at === null ? row.imported_by : null);
     await this.audit.append(
       { actorType: 'system', action: 'deposit.statement_matched', entityType: 'deposit', entityId: d.id, after: { statementRowId: row.id } },
@@ -332,29 +332,15 @@ export class DepositService {
       if (!depositChecksPassed({ cardCheck: d.card_check, statementCheck: d.statement_check, statementRowId: d.statement_row_id })) {
         return refusal(422, ErrorCode.CHECKS_NOT_PASSED, 'Every check must pass, including a matched statement row');
       }
-      if (d.bank_line_by !== null) {
-        // the line may have been typed by one person and linked by another: neither approves
-        const typed = await trx
-          .selectFrom('bank_statement_rows')
-          .select('imported_by')
-          .where('id', '=', d.statement_row_id)
-          .where('source', '=', 'MANUAL')
-          .executeTakeFirst();
-        if (d.bank_line_by === staff.id || typed?.imported_by === staff.id) {
-          await this.audit.append(
-            { actorType: 'staff', actorId: staff.id, action: 'deposit.own_bank_line_approval_denied', entityType: 'deposit', entityId: d.id, ip: meta.ip, userAgent: meta.userAgent },
-            trx,
-          );
-          return refusal(403, ErrorCode.MAKER_CHECKER_VIOLATION, 'You recorded the bank line by hand: a different person must approve');
-        }
-        if (!staff.permissions.has('second_approval_money_price')) {
-          return refusal(403, ErrorCode.FORBIDDEN, 'Second approval permission required');
-        }
+      const single = d.state === 'AWAITING_STATEMENT' && !requiresSecondApproval(d.amount_irr, await this.settings.getBigInt('payments.single_approver_cap_toman', trx));
+      // Whoever checked the payment in mobile banking, or uploaded a bank file, may approve it up to the
+      // single-approver cap; above it they are one of two different approvers (P6-55, P6-57: the owner's choice).
+      if (d.bank_line_by !== null && !staff.permissions.has('second_approval_money_price')) {
+        return refusal(403, ErrorCode.FORBIDDEN, 'Second approval permission required');
       }
       const actor = { type: 'staff' as const, id: staff.id };
       if (d.state === 'AWAITING_STATEMENT') {
-        const cap = await this.settings.getBigInt('payments.single_approver_cap_toman', trx);
-        if (requiresSecondApproval(d.amount_irr, cap)) {
+        if (!single) {
           const first = await this.transition(trx, d, 'firstApprove', { first_approved_by: staff.id }, actor, meta);
           return okResult(200, { deposit: depositView(first, null), secondApprovalRequired: true });
         }

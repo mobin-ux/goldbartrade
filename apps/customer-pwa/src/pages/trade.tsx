@@ -644,6 +644,7 @@ function ConfirmSheet(props: {
   const now = useTick(true);
   const left = msLeft(q.expiresAt, q.now, sheet.receivedAt, now);
   const expiredOnServer = props.error instanceof ApiError && props.error.code === 'QUOTE_EXPIRED';
+  const notCovered = props.error instanceof ApiError && props.error.code === 'INSUFFICIENT_CAPACITY';
   const expired = left === 0 || expiredOnServer;
   const total = Math.max(1, Math.round((Date.parse(q.expiresAt) - Date.parse(q.createdAt)) / 1000));
   const seconds = Math.ceil(left / 1000);
@@ -712,7 +713,7 @@ function ConfirmSheet(props: {
         <ClockIcon size={16} />
         <span>{fillMessage(t('trade.reviewNote'), { window: durationText(props.terms.reviewWindowSeconds), held })}</span>
       </p>
-      {props.error && !expiredOnServer ? <InlineNotice tone="danger">{errorText(props.error, t('common.error'))}</InlineNotice> : null}
+      {props.error && !expiredOnServer ? <InlineNotice tone="danger">{notCovered ? t('trade.notCovered') : errorText(props.error, t('common.error'))}</InlineNotice> : null}
     </ActionSheet>
   );
 }

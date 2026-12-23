@@ -151,6 +151,59 @@ describe('AdminReconcile', () => {
     });
   });
 
+  describe('the day balance from mobile banking (P6-63)', () => {
+    const IBAN = 'IR760170000000000000000001';
+    const line = (n: number, over: Record<string, unknown> = {}) => ({ ref: `line:${ID(n)}`, kind: 'deposit', direction: 'CREDIT', amountIrr: '500000000', trackingNumber: `7721${n}`, at: '2026-11-14T08:12:00.000Z', later: false, ...over });
+    const missing = (draft: Record<string, unknown>) => {
+      const r = routes() as Record<string, { cases?: unknown[] }>;
+      r[`/v1/staff/reconciliation/days/${DATE}`]!.cases = [{ ...baseCase, id: ID(6), kind: 'BANK_STATEMENT_MISSING', refKey: IBAN, amount: '0', state: 'OPEN', subject: { ...subject, iban: IBAN } }];
+      return { ...r, '/v1/staff/bank-statements/by-hand': { draft: { companyIban: IBAN, periodFrom: day.cutoffFrom, periodTo: day.cutoffTo, openingBalanceIrr: '1000000000', lines: [], ...draft } } };
+    };
+    const posts = () =>
+      (fetch as unknown as { mock: { calls: Array<[string, RequestInit | undefined]> } }).mock.calls.filter(([, init]) => init?.method === 'POST').map(([url, init]) => [new URL(url).pathname, JSON.parse(String(init!.body))]);
+    async function openDialog(draft: Record<string, unknown>) {
+      stubApi(missing(draft));
+      render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/reconciliation'] }))} />);
+      const row = (await screen.findByText(/مانده‌ی بانک این روز ثبت نشده/)).closest('tr')!;
+      fireEvent.click(within(row).getByRole('button', { name: 'ثبت مانده‌ی روز' }));
+      return within(await screen.findByRole('alertdialog'));
+    }
+    const type = (dialog: ReturnType<typeof within>, label: string, value: string) => fireEvent.change(dialog.getByLabelText(label), { target: { value } });
+    const save = (dialog: ReturnType<typeof within>) => dialog.getByRole('button', { name: 'ثبت مانده' }) as HTMLButtonElement;
+
+    it('records nothing until the balance adds up, sends no figures of ours, then checks the day again', async () => {
+      const dialog = await openDialog({ lines: [line(21), line(22), line(23, { kind: 'withdrawal', direction: 'DEBIT', amountIrr: '200000000', later: true, ref: `withdrawal:${ID(23)}` })] });
+      const boxes = (await dialog.findAllByRole('checkbox')) as HTMLInputElement[];
+      expect(boxes.map((b) => b.checked)).toEqual([true, true, false]);
+      expect(save(dialog).disabled).toBe(true);
+      // one receipt is not in the bank, and the bank took a 5,000 Rial fee
+      type(dialog, 'مانده‌ی پایان روز در موبایل‌بانک (ریال)', '۱٬۴۹۹٬۹۹۵٬۰۰۰');
+      expect(dialog.getByText('بانک ۵۰۰٬۰۰۵٬۰۰۰ ریال کمتر نشان می‌دهد')).toBeTruthy();
+      fireEvent.click(boxes[1]!);
+      expect(dialog.getByText('بانک ۵٬۰۰۰ ریال کمتر نشان می‌دهد')).toBeTruthy();
+      expect(save(dialog).disabled).toBe(true);
+      fireEvent.click(dialog.getByRole('button', { name: 'ردیفی که فقط بانک دارد' }));
+      type(dialog, 'مبلغ در بانک (ریال)', '5000');
+      expect(dialog.getByText('مانده با ردیف‌ها می‌خواند.')).toBeTruthy();
+      fireEvent.click(save(dialog));
+      await waitFor(() => expect(posts()).toHaveLength(2));
+      expect(posts()[0]).toEqual([
+        '/v1/staff/bank-statements/by-hand',
+        { companyIban: IBAN, date: DATE, openingBalanceIrr: null, closingBalanceIrr: '1499995000', lines: [`line:${ID(21)}`], otherLines: [{ direction: 'DEBIT', amountIrr: '5000', trackingNumber: null }] },
+      ]);
+      expect(posts()[1]![0]).toBe(`/v1/staff/reconciliation/days/${DATE}/run`);
+    });
+
+    it("asks for the opening balance only at an account's first record", async () => {
+      const dialog = await openDialog({ openingBalanceIrr: null });
+      expect(await dialog.findByText('در این روز حرکتی برای این حساب ثبت نشده است.')).toBeTruthy();
+      type(dialog, 'مانده‌ی پایان روز در موبایل‌بانک (ریال)', '70');
+      expect(save(dialog).disabled).toBe(true);
+      type(dialog, 'مانده‌ی اول روز (ریال)', '70');
+      expect(save(dialog).disabled).toBe(false);
+    });
+  });
+
   it('says so when no day has been reconciled yet', async () => {
     stubApi(routes({ '/v1/staff/reconciliation/days': { days: [] } }));
     render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/reconciliation'] }))} />);

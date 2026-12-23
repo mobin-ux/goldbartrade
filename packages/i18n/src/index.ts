@@ -824,6 +824,7 @@ export const messages = {
   'admin.audit.act.reconciliation.case.settled_by_transfer': 'تسویه مورد با انتقال',
   'admin.audit.act.business_day.close_requested': 'درخواست بستن روز',
   'admin.audit.act.business_day.closed': 'بستن روز',
+  'admin.audit.act.bank_statement.recorded_by_hand': 'ثبت مانده‌ی روز از موبایل‌بانک',
   'admin.audit.act.bank_statement.imported': 'بارگذاری صورت‌حساب بانک',
   'admin.audit.act.bank_statement.rematched': 'تطبیق دوباره صورت‌حساب',
   'admin.audit.act.ledger.check.completed': 'بررسی دفتر کل',
@@ -1507,7 +1508,7 @@ export const messages = {
   'admin.dep.check.cardFail': 'صاحب کارت خود مشتری نیست',
   'admin.dep.check.statementFound': 'در صورت‌حساب بانک پیدا شد',
   'admin.dep.check.statementPending': 'هنوز در صورت‌حساب بانک دیده نشده',
-  'admin.dep.check.statementPendingSub': 'با ورود صورت‌حساب، خودکار تطبیق می‌شود',
+  'admin.dep.check.statementPendingSub': 'واریز را در موبایل‌بانک پیدا و ثبت کنید',
   'admin.dep.check.statementMismatch': 'مبلغ با صورت‌حساب بانک یکی نیست',
   'admin.dep.check.tracking': 'کد پیگیری تکراری نیست',
   'admin.dep.check.auto': 'بررسی خودکار',
@@ -1593,10 +1594,10 @@ export const messages = {
   'admin.bank.inFile': 'در فایل بانک (تومان)',
   'admin.bank.recorded': 'ثبت‌شده (تومان)',
   'admin.bank.byHand': 'ثبت دستی',
-  'admin.bank.hand': 'بررسی دستی در بانک',
-  'admin.bank.handText': 'در سایت یا برنامه بانک، واریز {amount} تومان در {time} را پیدا کنید. شماره پیگیری رسید:',
+  'admin.bank.hand': 'بررسی در موبایل‌بانک',
+  'admin.bank.handText': 'در موبایل‌بانک یا سایت بانک، واریز {amount} تومان در {time} را پیدا کنید. شماره پیگیری رسید:',
   'admin.bank.handConfirm': 'ثبت ردیف بانک',
-  'admin.bank.handFlash': 'ردیف بانک ثبت شد؛ نفر دیگری باید تأیید کند',
+  'admin.bank.handFlash': 'بررسی بانک ثبت شد',
   'admin.bank.lines': 'ردیف بانک',
   'admin.bank.otherAmount': 'مبلغ با رسید یکی نیست',
   'admin.bank.type': 'ردیف را خودم از بانک وارد می‌کنم',
@@ -1609,16 +1610,22 @@ export const messages = {
   'admin.bank.payerOptional': 'کارت یا شبای واریزکننده (اختیاری)',
   'admin.bank.payerHint': 'اگر بانک کامل نشان می‌دهد؛ با نام مشتری مقایسه می‌شود',
   'admin.bank.payerBad': 'شماره کارت ۱۶ رقم است و شبا با IR و ۲۴ رقم',
-  'admin.bank.twoPeople': 'پس از ثبت شما، همکار دیگری باید بررسی و تأیید کند. خودتان نمی‌توانید این رسید را تأیید کنید.',
-  'admin.bank.notYou': 'ردیف بانک را شما ثبت کرده‌اید؛ تأیید این رسید با همکار دیگری است',
-  'admin.bank.checkHand': 'در بانک دستی بررسی شد؛ هنوز در فایل بانک دیده نشده',
+  'admin.bank.afterOne': 'پس از ثبت، می‌توانید همین رسید را تأیید کنید. نام شما کنار این بررسی می‌ماند.',
+  /** PROVISIONAL */
+  'admin.bank.afterTwo': 'این مبلغ بیشتر از {cap} است؛ جز شما، همکار دیگری هم باید آن را تأیید کند.',
+  /** PROVISIONAL */
+  'admin.bank.tomanSlip': 'این عدد به تومان است. مبلغ را به ریال بنویسید؛ یک صفر بیشتر.',
+  /** PROVISIONAL */
+  'admin.bank.differs': 'برابر {amount} تومان؛ با مبلغ رسید ({receipt} تومان) یکی نیست',
+  'admin.bank.checkHand': 'در موبایل‌بانک دیده و ثبت شد',
   'admin.bank.checkHandSub': 'ثبت: {name} · {time}',
   'admin.bank.checkLinkedSub': 'پیوند دستی: {name} · {time}',
   'admin.bank.duplicate': 'شاید این واریز قبلاً حساب شده باشد',
-  'admin.bank.duplicateText': 'واریز دیگری با همین مبلغ، دستی و با شماره پیگیری دیگری ثبت شده و هنوز در فایل بانک دیده نشده. پیش از تأیید، هر دو را در بانک ببینید.',
+  'admin.bank.duplicateText': 'در زمانی نزدیک، واریز دیگری با همین مبلغ و شماره پیگیری دیگری دستی ثبت شده است. پیش از تأیید، هر دو را در بانک ببینید.',
   'admin.bank.otherNumber': 'شماره پیگیری بانک با رسید فرق دارد',
   'admin.bank.err.NETWORK': 'ارتباط برقرار نشد. دوباره بزنید؛ کار دوبار ثبت نمی‌شود.',
   'admin.bank.err.BANK_LINE_MISMATCH': 'مبلغ بانک با مبلغ رسید یکی نیست؛ چیزی ثبت نشد. واحد ریال را بررسی کنید؛ اگر مبلغ واقعاً فرق دارد، رسید را با همین دلیل رد کنید.',
+  'admin.bank.err.BANK_DAY_RECORDED': 'مانده‌ی بانک آن روز ثبت شده و این ردیف در آن نیست. ردیف درست را از فهرست انتخاب کنید یا ساعت را اصلاح کنید.',
   'admin.bank.err.BANK_LINE_TAKEN': 'این ردیف بانک قبلاً برای واریز دیگری استفاده شده است.',
   'admin.bank.err.DUPLICATE_TRACKING_NUMBER': 'رسید دیگری با همین شماره پیگیری ثبت شده است. اول آن را بررسی کنید.',
   'admin.bank.err.ILLEGAL_STATE': 'وضعیت این رسید عوض شده است. صفحه را تازه کنید.',
@@ -1843,6 +1850,8 @@ export const messages = {
   'admin.staff.perm.view_dashboard_reports': 'دیدن داشبورد و گزارش‌ها',
   'admin.staff.perm.decide_orders': 'تصمیم روی سفارش',
   'admin.staff.perm.approve_out_of_tolerance': 'تأیید خارج از محدوده قیمت',
+  /** PROVISIONAL */
+  'admin.staff.perm.approve_below_cash_floor': 'تأیید کمتر از کف نقدینگی',
   'admin.staff.perm.submit_price_fee_changes': 'تغییر قیمت و کارمزد (ثبت)',
   'admin.staff.perm.second_approval_money_price': 'تأیید دوم پول و قیمت',
   'admin.staff.perm.approve_deposits': 'تأیید واریز',
@@ -2089,6 +2098,8 @@ export const messages = {
   'trade.time': 'زمان',
   'trade.backHome': 'بازگشت به خانه',
   'trade.newPriceOrder': 'سفارش با قیمت جدید',
+  /** PROVISIONAL: the company cannot cover the order (P6-59); nothing was held */
+  'trade.notCovered': 'این سفارش الان انجام‌شدنی نیست و چیزی از موجودی شما کم یا رزرو نشد. مقدار کمتری را امتحان کنید یا کمی بعد دوباره سفارش دهید.',
   'trade.priceChanged': 'قیمت تغییر کرد',
   'trade.continueNewPrice': 'ادامه با قیمت جدید',
   'trade.editAmount': 'ویرایش مقدار',
@@ -2404,6 +2415,20 @@ export const messages = {
   'admin.desk.valueLocked': 'ارزش به قیمت قفل‌شده',
   'admin.desk.checks': 'بررسی‌های پیش از تأیید',
   'admin.desk.moveSinceLock': 'جابه‌جایی قیمت از لحظه قفل',
+  /** PROVISIONAL */
+  'admin.desk.belowFloor': 'کمتر از کف می‌ماند',
+  /** PROVISIONAL */
+  'admin.desk.belowFloorNote': 'با این سفارش، نقدینگی آزاد شرکت از کف {floor} کمتر می‌شود. تأیید آن فقط با مدیر کل است.',
+  /** PROVISIONAL */
+  'admin.desk.shortNote': 'نقدینگی آزاد شرکت برای پرداخت این سفارش کافی نیست. تا وقتی نقدینگی اضافه نشود، کسی نمی‌تواند آن را تأیید کند.',
+  /** PROVISIONAL */
+  'admin.desk.approveBelowFloor': 'تأیید کمتر از کف نقدینگی',
+  /** PROVISIONAL */
+  'admin.err.BELOW_CASH_FLOOR': 'نقدینگی شرکت از کف کمتر می‌شود؛ تأیید این سفارش فقط با مدیر کل است.',
+  /** PROVISIONAL */
+  'admin.err.FREE_LIQUIDITY_INSUFFICIENT': 'نقدینگی آزاد شرکت برای این کار کافی نیست.',
+  /** PROVISIONAL */
+  'admin.err.INSUFFICIENT_CAPACITY': 'موجودی آزاد خزانه برای این کار کافی نیست.',
   'admin.desk.outOfToleranceNote': 'قیمت بازار بیش از حد مجاز به زیان شرکت جابه‌جا شده است. تأیید این سفارش مجوز «تأیید خارج از محدوده» می‌خواهد.',
   'admin.desk.claim': 'برداشتن سفارش برای بررسی',
   'admin.desk.claimNote': 'تا وقتی سفارش در دست شماست، دیگران نمی‌توانند روی آن تصمیم بگیرند. برداشتن سفارش مهلت را تمدید نمی‌کند.',
@@ -3205,7 +3230,87 @@ export const messages = {
   /** PROVISIONAL */
   'admin.reconcile.noTransfers': 'انتقال اجراشده مناسبی پس از این روز نیست.',
   /** PROVISIONAL */
-  'admin.reconcile.hint.BANK_STATEMENT_MISSING': 'صورت‌حساب را بارگذاری کنید',
+  'admin.balance.title': 'مانده‌ی بانک در پایان {day}',
+  /** PROVISIONAL */
+  'admin.balance.text': 'موبایل‌بانک را باز کنید و گردش این روز را ببینید. ردیف‌هایی که بانک نشان می‌دهد علامت‌دار بماند؛ بقیه را بردارید.',
+  /** PROVISIONAL */
+  'admin.balance.save': 'ثبت مانده',
+  /** PROVISIONAL */
+  'admin.balance.saved': 'مانده‌ی روز ثبت شد.',
+  /** PROVISIONAL */
+  'admin.balance.open': 'ثبت مانده‌ی روز',
+  /** PROVISIONAL */
+  'admin.balance.recorded': 'مانده‌ی بانک در پایان این روز',
+  /** PROVISIONAL */
+  'admin.balance.rial': 'ریال',
+  /** PROVISIONAL */
+  'admin.balance.opening': 'مانده‌ی اول روز (ریال)',
+  /** PROVISIONAL */
+  'admin.balance.openingHint': 'فقط برای بار اول؛ از روز بعد، مانده‌ی ثبت‌شده‌ی قبلی استفاده می‌شود.',
+  /** PROVISIONAL */
+  'admin.balance.from': 'مانده‌ی قبلی: {amount} · {time}',
+  /** PROVISIONAL */
+  'admin.balance.none': 'در این روز حرکتی برای این حساب ثبت نشده است.',
+  /** PROVISIONAL */
+  'admin.balance.lines': 'ثبت‌شده در این روز',
+  /** PROVISIONAL */
+  'admin.balance.later': 'بعد از این روز ثبت شده؛ فقط اگر بانک در همین روز نشان می‌دهد',
+  /** PROVISIONAL */
+  'admin.balance.in': 'ورود',
+  /** PROVISIONAL */
+  'admin.balance.out': 'خروج',
+  /** PROVISIONAL */
+  'admin.balance.kind.deposit': 'واریز مشتری',
+  /** PROVISIONAL */
+  'admin.balance.kind.withdrawal': 'برداشت مشتری',
+  /** PROVISIONAL */
+  'admin.balance.kind.treasury_transfer': 'انتقال بین حساب‌ها',
+  /** PROVISIONAL */
+  'admin.balance.kind.expense': 'هزینه',
+  /** PROVISIONAL */
+  'admin.balance.kind.capital_movement': 'سرمایه',
+  /** PROVISIONAL */
+  'admin.balance.kind.hedge_cash_leg': 'تسویه با همکار',
+  /** PROVISIONAL */
+  'admin.balance.kind.bank_line': 'واریز بدون رسید',
+  /** PROVISIONAL */
+  'admin.balance.addOther': 'ردیفی که فقط بانک دارد',
+  /** PROVISIONAL */
+  'admin.balance.other': 'ردیف بانک {n}',
+  /** PROVISIONAL */
+  'admin.balance.otherHint': 'مثل کارمزد یا واریز ناشناس. این ردیف‌ها مغایرت می‌شوند تا نفر دوم سند اصلاحی را تأیید کند.',
+  /** PROVISIONAL */
+  'admin.balance.direction': 'ورود یا خروج',
+  /** PROVISIONAL */
+  'admin.balance.tracking': 'پیگیری (اختیاری)',
+  /** PROVISIONAL */
+  'admin.balance.remove': 'حذف این ردیف',
+  /** PROVISIONAL */
+  'admin.balance.closing': 'مانده‌ی پایان روز در موبایل‌بانک (ریال)',
+  /** PROVISIONAL */
+  'admin.balance.closingHint': 'مانده‌ی بعد از آخرین تراکنش همان روز، نه موجودی الان.',
+  /** PROVISIONAL */
+  'admin.balance.agrees': 'مانده با ردیف‌ها می‌خواند.',
+  /** PROVISIONAL */
+  'admin.balance.more': 'بانک {amount} بیشتر نشان می‌دهد',
+  /** PROVISIONAL */
+  'admin.balance.less': 'بانک {amount} کمتر نشان می‌دهد',
+  /** PROVISIONAL */
+  'admin.balance.expected': 'با ردیف‌های علامت‌دار باید {amount} باشد.',
+  /** PROVISIONAL */
+  'admin.balance.moreHint': 'شاید واریزی هنوز ثبت نشده یا برداشتی در بانک انجام نشده است.',
+  /** PROVISIONAL */
+  'admin.balance.lessHint': 'شاید واریزی که تأیید شده به بانک نرسیده یا کارمزدی کم شده است.',
+  /** PROVISIONAL */
+  'admin.balance.err.STATEMENT_PERIOD_OVERLAP': 'مانده‌ی این حساب برای این روز قبلاً ثبت شده است.',
+  /** PROVISIONAL */
+  'admin.balance.err.RECONCILIATION_TOO_EARLY': 'این روز هنوز تمام نشده است.',
+  /** PROVISIONAL */
+  'admin.balance.err.STATEMENT_INVALID': 'مانده با ردیف‌ها نمی‌خواند. چیزی ثبت نشد.',
+  /** PROVISIONAL */
+  'admin.balance.err.DUPLICATE_TRACKING_NUMBER': 'شماره پیگیری یکی از ردیف‌ها قبلاً برای این حساب ثبت شده است.',
+  /** PROVISIONAL */
+  'admin.balance.err.ILLEGAL_STATE': 'در این فاصله حرکت‌ها تغییر کرده است. پنجره را ببندید و دوباره باز کنید.',
   /** PROVISIONAL */
   'admin.reconcile.hint.VAULT_COUNT_MISSING': 'شمارش را در خزانه ثبت کنید',
   /** PROVISIONAL */
@@ -3223,7 +3328,7 @@ export const messages = {
   /** PROVISIONAL */
   'admin.reconcile.kind.BANK_BALANCE_DIFF': 'اختلاف مانده بانک با دفتر کل',
   /** PROVISIONAL */
-  'admin.reconcile.kind.BANK_STATEMENT_MISSING': 'صورت‌حساب این روز نیست',
+  'admin.reconcile.kind.BANK_STATEMENT_MISSING': 'مانده‌ی بانک این روز ثبت نشده',
   /** PROVISIONAL */
   'admin.reconcile.kind.SEGREGATION_SHORTFALL': 'کسری حساب وجوه مشتریان',
   /** PROVISIONAL */

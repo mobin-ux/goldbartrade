@@ -873,6 +873,8 @@ const staffDesk = {
         { instrument: 'EMAMI_COIN', unit: 'EMAMI_PC', vault: '20', customerLiabilities: '7', openBuyOrders: '0', capacity: '13' },
       ],
       freeLiquidityIrr: '21400000000',
+      customerFundsExcessIrr: '0',
+      liquidityFloorIrr: '10000000000',
       priceTolerancePpm: '5500',
       autoApprovalCapMg: '5000',
       autoApprovalCapCoins: '1',
@@ -1652,11 +1654,12 @@ const recDetail = {
       { journalType: 'DEPOSIT' },
       'واریز پایا؛ سیکل بعدی ۱۰:۴۵ فردا',
     ),
+    recCase(3, 'BANK_STATEMENT_MISSING', 'IRR', '0', { iban: 'IR760120000000000000000001' }, null),
   ],
   runs: [],
   openLedgerFindings: 0,
   openInventoryItems: 0,
-  blocking: { openCases: 2, overdueCarried: 0, ledgerFindings: 0, inventoryItems: 0, total: 2 },
+  blocking: { openCases: 3, overdueCarried: 0, ledgerFindings: 0, inventoryItems: 0, total: 3 },
   vault: {
     goldLedgerMg: '1248420',
     coinsLedger: '64',
@@ -1693,6 +1696,28 @@ const recSegregation = {
     },
     transfers: [],
   },
+};
+// a day without a bank file (P6-63): 1,250,000,000 + 480,000,000 − 95,000,000 Rial is expected
+const recBalanceLine = (n, kind, direction, amountIrr, trackingNumber, time, later = false) => ({
+  ref: `${kind}:${id(1660 + n)}`,
+  kind,
+  direction,
+  amountIrr,
+  trackingNumber,
+  at: `2026-11-14T${time}:00.000Z`,
+  later,
+});
+const recBalanceDraft = {
+  companyIban: 'IR760120000000000000000001',
+  periodFrom: '2026-11-13T20:30:00.000Z',
+  periodTo: '2026-11-14T20:30:00.000Z',
+  openingBalanceIrr: '1250000000',
+  lines: [
+    recBalanceLine(1, 'deposit', 'CREDIT', '300000000', '140508231022', '06:52'),
+    recBalanceLine(2, 'deposit', 'CREDIT', '180000000', '772140091', '09:15'),
+    recBalanceLine(3, 'withdrawal', 'DEBIT', '95000000', 'PAYA-20418', '12:40'),
+    recBalanceLine(4, 'withdrawal', 'DEBIT', '40000000', 'PAYA-20431', '21:05', true),
+  ],
 };
 const recStatements = {
   statements: [
@@ -1819,7 +1844,7 @@ const staffMember = (id, username, displayName, roleCode, roleName, over = {}) =
   ...over,
 });
 const ALL_PERMS = [
-  'view_dashboard_reports', 'decide_orders', 'approve_out_of_tolerance', 'submit_price_fee_changes', 'second_approval_money_price',
+  'view_dashboard_reports', 'decide_orders', 'approve_out_of_tolerance', 'approve_below_cash_floor', 'submit_price_fee_changes', 'second_approval_money_price',
   'approve_deposits', 'pay_withdrawals', 'trade_counterparties', 'open_safe', 'manage_block_customers', 'kyc_review', 'answer_tickets',
   'send_broadcasts', 'settings_staff',
 ];
@@ -2126,7 +2151,7 @@ function staffGet(path, q) {
         username: 'elham',
         displayName: staffNames.elham,
         role: 'GENERAL_MANAGER',
-        permissions: ['decide_orders', 'settings_staff', 'answer_tickets', 'send_broadcasts'],
+        permissions: ['decide_orders', 'approve_below_cash_floor', 'settings_staff', 'answer_tickets', 'send_broadcasts'],
       },
     };
   if (path === '/v1/staff/reports/customer-growth')
@@ -2168,6 +2193,7 @@ function staffGet(path, q) {
       day: recDays.days.find((d) => d.businessDate === path.split('/')[5]) ?? recDetail.day,
     };
   if (path === '/v1/staff/treasury/segregation') return recSegregation;
+  if (path === '/v1/staff/bank-statements/by-hand') return { draft: recBalanceDraft };
   if (path === '/v1/staff/bank-statements') return recStatements;
   if (path === '/v1/staff/finance') return staffFinance;
   if (path === '/v1/staff/ledger/journals') return staffJournals;

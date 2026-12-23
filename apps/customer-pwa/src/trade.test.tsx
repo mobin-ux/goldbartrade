@@ -80,7 +80,7 @@ const order = (status: string, outcomeReason: string | null = null) => ({
   },
 });
 
-function stubApi(opts: { open: boolean; orderResult?: unknown; quote?: () => unknown }) {
+function stubApi(opts: { open: boolean; orderResult?: unknown; orderStatus?: number; quote?: () => unknown }) {
   const calls: Array<{ method: string; path: string; body: unknown; headers: Record<string, string> }> = [];
   vi.stubGlobal(
     'fetch',
@@ -115,7 +115,7 @@ function stubApi(opts: { open: boolean; orderResult?: unknown; quote?: () => unk
         });
       }
       if (path === '/v1/quotes' && method === 'POST') return Response.json({ quote: (opts.quote ?? freshQuote)() }, { status: 201 });
-      if (path === '/v1/orders' && method === 'POST') return Response.json(opts.orderResult, { status: 201 });
+      if (path === '/v1/orders' && method === 'POST') return Response.json(opts.orderResult, { status: opts.orderStatus ?? 201 });
       if (path === `/v1/orders/${ORDER_ID}`) return Response.json(opts.orderResult);
       // Slice 6c: home and the buy screen read the customer's settings (defaults here).
       if (path === '/v1/preferences') return Response.json({ preferences: { notifyTransactions: true, notifyPriceAlerts: true, notifyNews: true, hideBalances: false, buyUnit: 'TOMAN' } });
@@ -166,6 +166,13 @@ describe('trade shell', () => {
     const orderCall = calls.find((c) => c.path === '/v1/orders' && c.method === 'POST')!;
     expect(orderCall.body).toEqual({ quoteId: QUOTE_ID });
     expect(orderCall.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('an order the company cannot cover is refused at once, in plain words', async () => {
+    stubApi({ open: true, orderStatus: 409, orderResult: { code: 'INSUFFICIENT_CAPACITY', message: 'The company cannot cover this order right now' } });
+    await buyThroughConfirm();
+    const notice = await screen.findByText(/این سفارش الان انجام‌شدنی نیست و چیزی از موجودی شما کم یا رزرو نشد/);
+    expect(notice.textContent).not.toContain('INSUFFICIENT_CAPACITY');
   });
 
   it('pending order waits for the desk with the notify note', async () => {

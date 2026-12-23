@@ -459,6 +459,8 @@ export interface BankStatementsTable {
   file_sha256: string;
   imported_by: string;
   created_at: Generated<Date>;
+  /** 037: `MANUAL` = recorded by hand from mobile banking. */
+  source: Generated<'FILE' | 'MANUAL'>;
 }
 
 export interface PayoutBatchesTable {

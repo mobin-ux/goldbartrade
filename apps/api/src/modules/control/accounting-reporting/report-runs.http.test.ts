@@ -124,7 +124,9 @@ describe.skipIf(ctx === null)('report files (P5-32)', () => {
     expect(ready.map((r) => r.kind)).toEqual(['DAILY_TRADES', 'FEES', 'INVENTORY_COVERAGE', 'DEPOSITS_WITHDRAWALS', 'STAFF_ACTIVITY']);
     expect(ready.every((r) => r.latest !== null)).toBe(true);
     expect(ready.find((r) => r.kind === 'DAILY_TRADES')!.latest).toMatchObject({ trigger: 'SCHEDULE', requestedByName: null, period: { from: today, to: today } });
-    expect(ready.find((r) => r.kind === 'FEES')!.latest).toMatchObject({ trigger: 'SCHEDULE', period: { from: '2026-10-23', to: '2026-11-21' } });
+    // on the last day of a Jalali month the run for `today` makes a newer one
+    const fees = ready.find((r) => r.kind === 'FEES')!.latest;
+    expect(fees).toMatchObject({ trigger: 'SCHEDULE', period: first.made.includes('FEES') ? { to: today } : { from: '2026-10-23', to: '2026-11-21' } });
 
     // the record cannot be changed afterwards
     await expect(sql`UPDATE report_runs SET row_count = 0`.execute(ctx!.db)).rejects.toThrow();

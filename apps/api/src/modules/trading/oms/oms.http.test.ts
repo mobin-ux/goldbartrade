@@ -4,7 +4,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setupTestDb, type TestDb } from '../../../test-support/test-db.js';
 import { createTestApp, type TestApp } from '../../../test-support/test-app.js';
 import { TradingFixture, type OrderJson } from '../../../test-support/trading-fixture.js';
+import { sellCapacity } from '../../money-core/pricing/application/sell-capacity.js';
 import { OutboxDispatcher } from '../../platform/outbox/outbox-dispatcher.service.js';
+import { OrderService } from './application/order.service.js';
 
 /**
  * Phase 3 slice 3: order submit, holds and auto-approval on real PostgreSQL (skips without one).
@@ -140,6 +142,47 @@ describe.skipIf(ctx === null)('Phase 3 slice 3: OMS submit on real PostgreSQL', 
   });
 
   describe('refusals leave no order and no hold', () => {
+    it('what the company cannot cover is refused at once, the same way for metal and for cash (P6-59)', async () => {
+      const db = ctx!.db;
+      const orders = t.app.get(OrderService);
+      await f.fundMetal(other.id, 'XAU750_MG', 4000n);
+      const goldBefore = await f.balance(other.id, 'available', 'XAU750_MG');
+      // money customers paid for their purchases is still in the customer-funds account: it pays for a
+      // sale even when the operating account is empty
+      const before = await orders.freeLiquidityIrr(db);
+      expect((await orders.saleCash(db)).customerFundsExcessIrr).toBeGreaterThan(300_000_000n);
+      await f.drainCompany('operating_bank', 'IRR', before);
+      const paidFromPurchases = await f.order(other.cookie, GOLD_SELL('1000'));
+      expect(paidFromPurchases.status).toBe('PENDING'); // under the floor, so a person decides
+      await f.fundCompany('operating_bank', 'IRR', before);
+
+      await f.sweepExcess();
+      const cash = await orders.freeLiquidityIrr(db);
+      await f.drainCompany('operating_bank', 'IRR', cash - 1_000_000n);
+      const sale = await f.quote(other.cookie, GOLD_SELL('1000'));
+      const noCash = await f.submit(other.cookie, sale.id);
+      expect(noCash.status).toBe(409);
+      expect(await f.balance(other.id, 'available', 'XAU750_MG')).toBe(goldBefore - 1000n); // only the first sale is held
+      expect(await db.selectFrom('orders').select('id').where('quote_id', '=', sale.id).executeTakeFirst()).toBeUndefined();
+      await f.fundCompany('operating_bank', 'IRR', cash - 1_000_000n);
+      // the same quote works once the company can pay
+      expect((await f.submit(other.cookie, sale.id)).status).toBe(201);
+
+      const c = await sellCapacity(db, 'GOLD_750');
+      const spare = c.vault - c.customerLiabilities - 400n;
+      await f.drainCompany('vault_gold', 'XAU750_MG', spare);
+      const irrBefore = await f.balance(buyer.id, 'available', 'IRR');
+      const noGold = await f.submit(buyer.cookie, (await f.quote(buyer.cookie, GOLD_BUY('500'))).id);
+      expect(noGold.status).toBe(409);
+      expect(noGold.json).toMatchObject({ code: 'INSUFFICIENT_CAPACITY', message: noCash.json['message'] });
+      expect(await f.balance(buyer.id, 'available', 'IRR')).toBe(irrBefore);
+      // enough metal but under the gold reserve: still a person's decision
+      const small = await f.order(buyer.cookie, GOLD_BUY('400'));
+      expect(small.status).toBe('PENDING');
+      await f.fundCompany('vault_gold', 'XAU750_MG', spare);
+      await f.assertLedgerSound();
+    });
+
     it('insufficient funds: 422, quote still unused', async () => {
       const q = await f.quote(other.cookie, GOLD_BUY('1000'));
       const res = await f.submit(other.cookie, q.id);

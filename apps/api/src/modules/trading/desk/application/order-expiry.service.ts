@@ -7,7 +7,7 @@ import { canSettleBuy, lockTradeGuard, sellCapacity } from '../../../money-core/
 import { SettingsService } from '../../../platform/settings/settings.service.js';
 import { SupervisoryGateway, type SupervisoryVerdict } from '../../compliance-gateway/application/supervisory.gateway.js';
 import { OrderService, supervisoryReport, type OrderRow } from '../../oms/application/order.service.js';
-import { needsOutOfTolerancePermission } from '../../oms/domain/auto-approval.js';
+import { cashAfterSale, needsOutOfTolerancePermission } from '../../oms/domain/auto-approval.js';
 import { parseExpiryAction } from '../../oms/domain/order.state-machine.js';
 
 export interface SweepResult {
@@ -96,15 +96,15 @@ export class OrderExpiryService {
     await this.orders.expireOrder(trx, order);
   }
 
-  /** In tolerance against the current mid and, for BUY, enough capacity (size caps do not apply). */
+  /** In tolerance, with enough metal (BUY) or free cash above its floor (SELL). Size caps do not apply. */
   private async mayAutoApprove(trx: Db, order: OrderRow): Promise<boolean> {
     const [mid, tolerance] = await Promise.all([
       this.orders.currentMid(trx, order.instrument_code),
       this.settings.getBigInt('trading.price_tolerance_ppm', trx),
     ]);
     if (needsOutOfTolerancePermission(order.side, order.reference_mid_toman, mid, tolerance)) return false;
-    if (order.side === 'SELL') return true;
     await lockTradeGuard(trx, order.instrument_code, order.side);
+    if (order.side === 'SELL') return cashAfterSale(await this.orders.saleCash(trx), order.total_irr) === 'ABOVE_FLOOR';
     return canSettleBuy(await sellCapacity(trx, order.instrument_code), order.quantity);
   }
 }

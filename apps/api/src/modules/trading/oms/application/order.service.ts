@@ -12,7 +12,7 @@ import { concurrentModification, iso, mapDomainErrors, okResult, refusal } from 
 import { KycService } from '../../../customer-access/kyc-aml/application/kyc.service.js';
 import { LedgerVerificationService } from '../../../money-core/ledger/application/ledger-verification.service.js';
 import { LedgerService } from '../../../money-core/ledger/application/ledger.service.js';
-import { freeLiquidity } from '../../../money-core/ledger/domain/cash-position.js';
+import { freeLiquidity, segregationExcess } from '../../../money-core/ledger/domain/cash-position.js';
 import { CoverageBreachError, type JournalLine } from '../../../money-core/ledger/domain/ledger.domain.js';
 import { PricingService } from '../../../money-core/pricing/application/pricing.service.js';
 import { canSettleBuy, lockTradeGuard, sellCapacity } from '../../../money-core/pricing/application/sell-capacity.js';
@@ -25,7 +25,7 @@ import { CustomerWatchService } from '../../../customer-access/kyc-aml/applicati
 import { SupervisoryGateway, type SupervisoryVerdict } from '../../compliance-gateway/application/supervisory.gateway.js';
 import { MarketService } from '../../market-calendar/application/market.service.js';
 import { QuoteService } from '../../quotes/application/quote.service.js';
-import { evaluateAutoApproval, type AutoApprovalDecision } from '../domain/auto-approval.js';
+import { cashAfterSale, evaluateAutoApproval, type AutoApprovalDecision, type SaleCash } from '../domain/auto-approval.js';
 import { COMPANY_RISK_PORT, type CompanyRiskPort } from './company-risk.port.js';
 import {
   customerOutcomeReason,
@@ -181,6 +181,11 @@ export class OrderService {
         alreadyCounted: false,
         customerWatched: await this.watch.isWatched(customer.id, trx),
       });
+      // P6-59: no one at the desk could settle this, so say so now instead of holding the customer's
+      // money or metal until the deadline. One answer for both sides: it never tells what is short.
+      if (!decision.coverable) {
+        return refusal(409, ErrorCode.INSUFFICIENT_CAPACITY, 'The company cannot cover this order right now');
+      }
 
       const windowSeconds = await this.settings.getInt('trading.desk_review_window_seconds', trx);
       let order: OrderRow | undefined;
@@ -321,21 +326,21 @@ export class OrderService {
       alreadyCounted: boolean;
       customerWatched: boolean;
     },
-  ): Promise<AutoApprovalDecision> {
-    const [capMg, capCoins, tolerance, floors, currentMid, capacity, liquidity, countOpenDiff, ledgerOpenDiff, exposure] = await Promise.all([
+  ): Promise<AutoApprovalDecision & { coverable: boolean }> {
+    const [capMg, capCoins, tolerance, cash, floors, currentMid, capacity, countOpenDiff, ledgerOpenDiff, exposure] = await Promise.all([
       this.settings.getBigInt('trading.auto_approval_cap_mg', trx),
       this.settings.getBigInt('trading.auto_approval_cap_coins', trx),
       this.settings.getBigInt('trading.price_tolerance_ppm', trx),
+      this.saleCash(trx),
       this.settings.getJson('treasury.floors', trx),
       this.currentMid(trx, o.instrument),
       sellCapacity(trx, o.instrument),
-      this.freeLiquidityIrr(trx),
       this.companyRisk.hasOpenCountDiff(trx),
       this.ledgerChecks.hasOpenFinding(trx),
       this.companyRisk.exposureStatus(trx),
     ]);
     const ownBuy = o.side === 'BUY' && !o.alreadyCounted ? o.quantity : 0n;
-    return evaluateAutoApproval({
+    const decision = evaluateAutoApproval({
       instrument: o.instrument,
       side: o.side,
       quantity: o.quantity,
@@ -348,13 +353,25 @@ export class OrderService {
       currentMid,
       capacity: capacity.capacity - ownBuy,
       minCompanyGoldMg: floorSetting(floors, 'minCompanyGoldMg'),
-      freeLiquidityIrr: liquidity,
-      liquidityFloorIrr: tomanToRial(floorSetting(floors, 'freeLiquidityToman')),
+      freeLiquidityIrr: cash.freeLiquidityIrr,
+      liquidityFloorIrr: cash.floorIrr,
       customerWatched: o.customerWatched,
       countOpenDiff,
       ledgerOpenDiff,
       exposureBreached: exposure.breached,
     });
+    const coverable = o.side === 'BUY' ? canSettleBuy(capacity, o.quantity) : cashAfterSale(cash, o.totalIrr) !== 'SHORT';
+    return { ...decision, coverable };
+  }
+
+  /** The cash behind customers' sales and its floor (`treasury.floors.freeLiquidityToman`, in Rial). */
+  async saleCash(trx: Db): Promise<SaleCash> {
+    const [position, floors] = await Promise.all([this.ledger.cashPosition(trx), this.settings.getJson('treasury.floors', trx)]);
+    return {
+      freeLiquidityIrr: freeLiquidity(position),
+      customerFundsExcessIrr: segregationExcess(position),
+      floorIrr: tomanToRial(floorSetting(floors, 'freeLiquidityToman')),
+    };
   }
 
   /** Latest known market mid: the newer of the last feed tick and the last published price. */
@@ -379,7 +396,7 @@ export class OrderService {
   /**
    * APPROVING → COMPLETED: posts the settlement journal from the reserved account in the same
    * transaction. Re-checks capacity under the capacity guard and throws (rolling everything back)
-   * if a BUY would oversell the vault; callers pre-check to answer with a clean refusal.
+   * if a BUY would oversell the vault or a SELL would spend cash the company does not have; callers pre-check to answer with a clean refusal.
    *
    * Supervisory gate (P3-8), before any journal: with `trading.supervisory_enabled` on, anything
    * but an `OK` verdict (checked by the caller before the transaction) parks the order in
@@ -406,6 +423,9 @@ export class OrderService {
     await lockTradeGuard(trx, order.instrument_code, order.side);
     if (order.side === 'BUY' && !canSettleBuy(await sellCapacity(trx, order.instrument_code), order.quantity)) {
       throw new ApiException(409, ErrorCode.INSUFFICIENT_CAPACITY, 'Not enough company inventory to complete this order');
+    }
+    if (order.side === 'SELL' && cashAfterSale(await this.saleCash(trx), order.total_irr) === 'SHORT') {
+      throw new ApiException(409, ErrorCode.FREE_LIQUIDITY_INSUFFICIENT, 'Not enough free company cash to pay for this order');
     }
     const lines = await this.settlementLines(trx, order);
     let journalId: string;

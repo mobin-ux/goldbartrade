@@ -225,6 +225,15 @@ function DeskStrip({ d, serverNow }: { d: DeskQueue; serverNow: number }) {
   );
 }
 
+/** The server's rule for a customer's sale: what paying it leaves of the company's free cash. */
+function cashAfter(o: DeskOrderView, strip: DeskQueue['strip']): 'ABOVE_FLOOR' | 'BELOW_FLOOR' | 'SHORT' {
+  const cost = BigInt(o.totalIrr) - BigInt(strip.customerFundsExcessIrr);
+  if (cost <= 0n) return 'ABOVE_FLOOR';
+  const left = BigInt(strip.freeLiquidityIrr) - cost;
+  if (left < 0n) return 'SHORT';
+  return left < BigInt(strip.liquidityFloorIrr) ? 'BELOW_FLOOR' : 'ABOVE_FLOOR';
+}
+
 function flagChip(o: DeskOrderView): { label: string; danger: boolean } | null {
   const f = o.riskFlags;
   if (o.withinTolerance === false) {
@@ -396,6 +405,8 @@ function DetailPanel({
   const tol = formatPpmPercent(d.strip.priceTolerancePpm);
   const no = o.humanCode;
 
+  const cash = o.side === 'SELL' ? cashAfter(o, d.strip) : 'ABOVE_FLOOR';
+
   const cap = (() => {
     if (o.side === 'BUY') {
       const c = d.strip.capacity.find((x) => x.instrument === o.instrument);
@@ -404,9 +415,10 @@ function DetailPanel({
       const ok = BigInt(c.capacity) >= 0n;
       return { ok, text: `${t('admin.desk.capSell')}: ${qty} · ${ok ? t('admin.desk.enough') : t('admin.desk.notEnough')}` };
     }
-    const ok = BigInt(d.strip.freeLiquidityIrr) >= BigInt(o.totalIrr);
-    return { ok, text: `${t('admin.desk.capLiquidity')}: ${tomanText(d.strip.freeLiquidityIrr)} · ${ok ? t('admin.desk.enough') : t('admin.desk.notEnough')}` };
+    const word = cash === 'SHORT' ? t('admin.desk.notEnough') : cash === 'BELOW_FLOOR' ? t('admin.desk.belowFloor') : t('admin.desk.enough');
+    return { ok: cash === 'ABOVE_FLOOR', text: `${t('admin.desk.capLiquidity')}: ${tomanText(d.strip.freeLiquidityIrr)} · ${word}` };
   })();
+  const blocked = cash === 'SHORT' || (cash === 'BELOW_FLOOR' && !me?.permissions.includes('approve_below_cash_floor'));
 
   async function approve() {
     if (await action.run(`/v1/staff/desk/${o.id}/approve`)) onFlash(fillMessage(t('admin.desk.approvedToast'), { no }));
@@ -503,6 +515,12 @@ function DetailPanel({
           <span>{t('admin.desk.outOfToleranceNote')}</span>
         </div>
       ) : null}
+      {cash !== 'ABOVE_FLOOR' && !done ? (
+        <div role="alert" className="adm-dp__note adm-dp__note--danger">
+          <I.AlertCircleIcon />
+          <span>{cash === 'SHORT' ? t('admin.desk.shortNote') : fillMessage(t('admin.desk.belowFloorNote'), { floor: tomanText(d.strip.liquidityFloorIrr) })}</span>
+        </div>
+      ) : null}
 
       {o.state === 'PENDING_REVIEW' ? (
         <div className="adm-dp__claim">
@@ -525,9 +543,9 @@ function DetailPanel({
             <I.CloseIcon />
             <span>{t('admin.desk.reject')}</span>
           </button>
-          <button type="button" className="adm-btn adm-btn--primary adm-btn--lg adm-btn--block" disabled={action.busy} onClick={() => void approve()}>
-            {breach ? <I.StaffIcon size={18} /> : <I.CheckIcon />}
-            <span>{breach ? t('admin.desk.approveOutOfTolerance') : t('admin.desk.approve')}</span>
+          <button type="button" className="adm-btn adm-btn--primary adm-btn--lg adm-btn--block" disabled={action.busy || blocked} onClick={() => void approve()}>
+            {breach || cash === 'BELOW_FLOOR' ? <I.StaffIcon size={18} /> : <I.CheckIcon />}
+            <span>{breach ? t('admin.desk.approveOutOfTolerance') : cash === 'BELOW_FLOOR' ? t('admin.desk.approveBelowFloor') : t('admin.desk.approve')}</span>
           </button>
         </div>
       ) : null}
