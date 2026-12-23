@@ -75,7 +75,7 @@ const LINES = {
   ],
 };
 
-async function openPage({ deposit = row(), lines = LINES, post = () => [200, {}] }: { deposit?: unknown; lines?: unknown; post?: (call: Call) => [number, unknown] }): Promise<Call[]> {
+async function openPage({ deposit = row(), lines = LINES, post = () => [200, {}] }: { deposit?: unknown | (() => unknown); lines?: unknown; post?: (call: Call) => [number, unknown] }): Promise<Call[]> {
   const calls: Call[] = [];
   vi.stubGlobal(
     'fetch',
@@ -96,7 +96,7 @@ async function openPage({ deposit = row(), lines = LINES, post = () => [200, {}]
       if (path.endsWith('/bank-lines')) return Response.json(lines);
       if (path === '/v1/staff/deposits')
         return Response.json({
-          deposits: [deposit],
+          deposits: typeof deposit === 'function' ? (deposit as () => unknown[])() : [deposit],
           counts: { pending: 1, approved: 0, rejected: 0 },
           kpis: { pendingCount: 1, pendingIrr: '1500000000', approvedTodayCount: 0, approvedTodayIrr: '0', rejectedTodayCount: 0, topRejectReasonToday: null, avgReviewSeconds: null },
           singleApproverCapToman: '300000000',
@@ -199,7 +199,7 @@ describe('checking one receipt by hand', () => {
 
   it('picks a line from the bank file; a line with another amount cannot be picked', async () => {
     const calls = await openPage({});
-    fireEvent.click(screen.getByRole('button', { name: 'بررسی دستی در بانک' }));
+    fireEvent.click(screen.getByRole('button', { name: 'بررسی در موبایل‌بانک' }));
     const dialog = await screen.findByRole('alertdialog');
     const [same, other] = (await within(dialog).findAllByRole('radio')) as HTMLInputElement[];
     expect(other!.disabled).toBe(true);
@@ -207,20 +207,27 @@ describe('checking one receipt by hand', () => {
     expect(isDisabled(confirm)).toBe(true);
     fireEvent.click(same!);
     fireEvent.click(confirm);
-    expect(await screen.findByText('ردیف بانک ثبت شد؛ نفر دیگری باید تأیید کند')).toBeTruthy();
+    expect(await screen.findByText('بررسی بانک ثبت شد')).toBeTruthy();
     expect(posts(calls)[0]).toMatchObject({ path: `/v1/staff/deposits/${ID(1)}/bank-line`, body: { kind: 'EXISTING', lineId: ID(70) } });
     expect(posts(calls)[0]!.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it('types the line in Rial with Persian digits, and explains a refusal', async () => {
     const calls = await openPage({ lines: { lines: [] }, post: () => [422, { code: 'BANK_LINE_MISMATCH', message: 'x' }] });
-    fireEvent.click(screen.getByRole('button', { name: 'بررسی دستی در بانک' }));
+    fireEvent.click(screen.getByRole('button', { name: 'بررسی در موبایل‌بانک' }));
     const dialog = await screen.findByRole('alertdialog');
     await within(dialog).findByLabelText('زمان در بانک');
     const confirm = within(dialog).getByRole('button', { name: 'ثبت ردیف بانک' });
     type('شماره پیگیری', '۱۱۴۶۵۵۸۱');
     type('مبلغ در بانک (ریال)', '۱٬۵۰۰٬۰۰۰٬۰۰۰');
     expect(within(dialog).getByText('برابر ۱۵۰٬۰۰۰٬۰۰۰ تومان')).toBeTruthy();
+    type('مبلغ در بانک (ریال)', '150000000');
+    expect(within(dialog).getByText(/این عدد به تومان است/)).toBeTruthy();
+    type('مبلغ در بانک (ریال)', '1490000000');
+    expect(within(dialog).getByText('برابر ۱۴۹٬۰۰۰٬۰۰۰ تومان؛ با مبلغ رسید (۱۵۰٬۰۰۰٬۰۰۰ تومان) یکی نیست')).toBeTruthy();
+    type('مبلغ در بانک (ریال)', '۱٬۵۰۰٬۰۰۰٬۰۰۰');
+    // the receipt's day is already there; only the time is missing
+    expect((within(dialog).getByLabelText('زمان در بانک') as HTMLInputElement).value).toBe('۱۴۰۵/۰۸/۳۰ ');
     type('زمان در بانک', '۱۴۰۵/۱۳/۰۱ ۱۰:۰۰');
     expect(isDisabled(confirm)).toBe(true);
     type('زمان در بانک', '۱۴۰۵/۰۸/۳۰ ۱۲:۰۱');
@@ -232,19 +239,51 @@ describe('checking one receipt by hand', () => {
     expect(posts(calls)[0]!.body).toEqual({ kind: 'TYPED', trackingNumber: '11465581', amountIrr: '1500000000', occurredAt: '2026-11-21T08:31:00.000Z', payerRef: '6104337788994218' });
   });
 
-  it('the person who recorded the line cannot approve; a colleague can, and sees who it was', async () => {
-    await openPage({ deposit: row({ statementCheck: 'MATCHED', statementRow: LINE, bankLineBy: ME, bankLineByName: 'الهام رستمی' }) });
-    expect(await screen.findByText('ردیف بانک را شما ثبت کرده‌اید؛ تأیید این رسید با همکار دیگری است')).toBeTruthy();
-    expect(isDisabled(screen.getByRole('button', { name: 'تأیید و افزودن به کیف پول' }))).toBe(true);
+  it('after the check it goes straight to the approval, and stays on this receipt when a newer one arrives', async () => {
+    let checked = false;
+    const newer = row({ id: ID(2), customerName: 'رضا حسینی', trackingNumber: '222222' });
+    const calls = await openPage({
+      deposit: () => (checked ? [newer, row({ statementCheck: 'MATCHED', statementRow: LINE, bankLineBy: ME, bankLineByName: 'الهام رستمی' })] : [row()]),
+      post: () => {
+        checked = true;
+        return [200, {}];
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'بررسی در موبایل‌بانک' }));
+    const check = await screen.findByRole('alertdialog');
+    expect(within(check).getByText(/می‌توانید همین رسید را تأیید کنید/)).toBeTruthy();
+    fireEvent.click((await within(check).findAllByRole('radio'))[0]!);
+    fireEvent.click(within(check).getByRole('button', { name: 'ثبت ردیف بانک' }));
+    const approve = await screen.findByText(/سارا محمدی.*کیف پول|کیف پول.*سارا محمدی/);
+    fireEvent.click(within(approve.closest('[role=alertdialog]') as HTMLElement).getByRole('button', { name: 'تأیید و افزودن به کیف پول' }));
+    await waitFor(() => expect(posts(calls)).toHaveLength(2));
+    expect(posts(calls)[1]!.path).toBe(`/v1/staff/deposits/${ID(1)}/approve`);
+  });
+
+  it('above the cap it says a colleague must approve as well', async () => {
+    await openPage({ deposit: row({ amountIrr: '4000000000', amountToman: '400000000' }) });
+    fireEvent.click(screen.getByRole('button', { name: 'بررسی در موبایل‌بانک' }));
+    expect(await screen.findByText(/بیشتر از ۳۰۰ میلیون.*همکار دیگری هم/)).toBeTruthy();
+  });
+
+  it('whoever checked the payment or uploaded the file may approve it, and sees who recorded the line', async () => {
+    const approveBtn = () => screen.getByRole('button', { name: 'تأیید و افزودن به کیف پول' });
+    await openPage({ deposit: row({ statementCheck: 'MATCHED', statementRow: { ...LINE, source: 'FILE' } }) });
+    expect(isDisabled(approveBtn())).toBe(false);
+    cleanup();
+
+    await openPage({ deposit: row({ statementCheck: 'MATCHED', statementRow: { ...LINE }, bankLineBy: ME, bankLineByName: 'الهام رستمی' }) });
+    expect(screen.queryByText(/با همکار دیگری است/)).toBeNull();
+    expect(isDisabled(approveBtn())).toBe(false);
     cleanup();
 
     await openPage({
       deposit: row({ statementCheck: 'MATCHED', statementRow: { ...LINE, trackingNumber: '777001' }, bankLineBy: ID(90), bankLineByName: 'نیما احمدی', possibleDuplicate: true }),
     });
-    expect(screen.getByText('در بانک دستی بررسی شد؛ هنوز در فایل بانک دیده نشده')).toBeTruthy();
+    expect(screen.getByText('در موبایل‌بانک دیده و ثبت شد')).toBeTruthy();
     expect(screen.getByText(/ثبت: نیما احمدی/)).toBeTruthy();
     expect(screen.getByText('شاید این واریز قبلاً حساب شده باشد')).toBeTruthy();
     expect(screen.getByText('شماره پیگیری بانک با رسید فرق دارد')).toBeTruthy();
-    expect(isDisabled(screen.getByRole('button', { name: 'تأیید و افزودن به کیف پول' }))).toBe(false);
+    expect(isDisabled(approveBtn())).toBe(false);
   });
 });

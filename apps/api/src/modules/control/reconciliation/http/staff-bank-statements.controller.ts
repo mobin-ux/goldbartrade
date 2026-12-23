@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Inject, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
-import { bankStatementImportSchema, bankStatementListQuerySchema } from '@sharghi/contracts';
+import { bankStatementImportSchema, bankStatementListQuerySchema, handStatementQuerySchema, handStatementSchema } from '@sharghi/contracts';
 import type { FastifyReply } from 'fastify';
 import { getRequestMeta, parseBody } from '../../../../common/http.js';
 import type { JsonValue } from '../../../../db/types.js';
@@ -8,6 +8,7 @@ import { IdempotencyService } from '../../../platform/idempotency/idempotency.se
 import type { AuthedRequest, StaffPrincipal } from '../../../platform/identity-access/domain/principal.js';
 import { CurrentStaff, RequirePermission, StaffGuard } from '../../../platform/identity-access/http/auth.guards.js';
 import { BankStatementService } from '../application/bank-statement.service.js';
+import { HandStatementService } from '../application/hand-statement.service.js';
 
 /**
  * Bank statements v2 (P5-20). Read for any dashboard viewer; finance or the general manager imports
@@ -18,6 +19,7 @@ import { BankStatementService } from '../application/bank-statement.service.js';
 export class StaffBankStatementsController {
   constructor(
     @Inject(BankStatementService) private readonly statements: BankStatementService,
+    @Inject(HandStatementService) private readonly byHand: HandStatementService,
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
   ) {}
 
@@ -26,6 +28,24 @@ export class StaffBankStatementsController {
   async list(@Query() raw: unknown): Promise<JsonValue> {
     const q = parseBody(bankStatementListQuerySchema, raw);
     return { statements: await this.statements.list(q.companyIban) } as unknown as JsonValue;
+  }
+
+  /** What a day recorded by hand would contain (P6-63). Declared before `:id`. */
+  @Get('by-hand')
+  @RequirePermission('second_approval_money_price')
+  async handDraft(@Query() raw: unknown): Promise<JsonValue> {
+    const q = parseBody(handStatementQuerySchema, raw);
+    return { draft: await this.byHand.draft(q.companyIban, q.date) } as unknown as JsonValue;
+  }
+
+  @Post('by-hand')
+  @RequirePermission('second_approval_money_price')
+  async recordByHand(@Req() req: AuthedRequest, @Res({ passthrough: true }) reply: FastifyReply, @CurrentStaff() staff: StaffPrincipal, @Body() raw: unknown): Promise<JsonValue> {
+    const body = parseBody(handStatementSchema, raw);
+    const meta = getRequestMeta(req);
+    return idempotent({ idempotency: this.idempotency, req, reply, actor: { type: 'staff', id: staff.id }, endpoint: 'POST /v1/staff/bank-statements/by-hand', request: body }, (trx) =>
+      this.byHand.record(trx, staff, body, meta),
+    );
   }
 
   @Get(':id')

@@ -25,6 +25,7 @@ and vault cover are also checked about eight times a second.
 | 80 customers, 40 s, faults, before any fix | 387 | Both API processes crashed (problem 1). Money stayed correct. |
 | 80 customers, 40 s, faults, after fix 1 | 634 (15.8 a second) | Every balance explained, 1,518 journals, 0 deadlocks |
 | Scarcity: 50 customers who hold metal and mostly sell, 120 g and 12 coins free, cash 1 bn Rial above its floor, 30 s, faults | 764 (25.5 a second) | Every balance explained, 1,815 journals, 0 deadlocks. Automatic sales brought free cash down to 10,004,799,755 Rial, never below the 10 bn floor; the vault always covered what customers own |
+| Scarcity again, after the rules of 2026-12-21 (P6-57, P6-59, P6-60); desk staff also press approve at the floor | 826 (27.5 a second) | Every balance explained, 1,951 journals, 0 deadlocks. 4 desk approvals were refused at the floor; free cash never fell below 10,014,033,402 Rial. Most orders still expired: they touched a limit, so they waited for a person |
 | Final: 80 customers, 40 s, faults, all fixes, bank-format files and hand-typed lines | 814 (20.4 a second) | Every balance explained, 1,903 journals, 0 deadlocks |
 
 ## Problems found
@@ -42,11 +43,13 @@ and vault cover are also checked about eight times a second.
 
 - **At the company's limits, orders are accepted and then mostly expire.** Under the 100 g gold reserve or at the cash
   floor every order waits for a person. In the scarcity run 730 of 764 orders expired: three desk staff cannot
-  keep up with 25 orders a second. Money and metal always came back, but the customer waited for nothing: P6-59.
-- **A person at the desk can approve a sale that takes company cash below its floor.** The desk shows the free cash but does not
+  keep up with 25 orders a second. Money and metal always came back, but the customer waited for nothing: P6-59
+  (since changed only in part: an order nobody could settle is refused at once; one that touches a limit still waits).
+- **A person at the desk could approve a sale that takes company cash below its floor.** (Since changed: only the
+  general manager can, and never more than the company has.) The desk shows the free cash but does not
   stop them (P3-31). In a run where they did, free cash fell to 5.6 bn Rial against a floor of 10 bn: P6-60.
 - Under this extreme load an order took 1.2 s in the middle and 2.5 s at the 95th percentile. The audit chain is
   written one row at a time by design, and the pool has 10 connections. Far above the expected traffic; nothing to do now.
-- `auto_approve_in_tolerance` (not the default) does not check the cash floor either when it settles a sale: P6-60.
+- `auto_approve_in_tolerance` (not the default) did not check the cash floor either when it settled a sale: P6-60 (since changed).
 - Card ownership, identity inquiry and the price feed are still fakes. Until real providers are connected, a green
   "صاحب کارت" check proves nothing.

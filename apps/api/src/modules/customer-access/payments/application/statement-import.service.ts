@@ -233,6 +233,22 @@ export class StatementImportService {
     return this.insertLine(trx, uuidv7(), staffId, null, line, 'MANUAL');
   }
 
+  /**
+   * The lines of a statement recorded by hand (P6-63): lines already on file join it, the others are
+   * inserted. Answers the open receipts that claim a new line, or the first number already in use.
+   */
+  async storeHandLines(trx: Db, staffId: string, statementId: string, adopt: readonly string[], lines: readonly StatementLine[]): Promise<{ ok: true; ids: string[]; candidateDepositIds: string[] } | { ok: false; trackingNumber: string }> {
+    if (adopt.length > 0) await trx.updateTable('bank_statement_rows').set({ statement_id: statementId }).where('id', 'in', [...adopt]).execute();
+    const ids: string[] = [];
+    for (const line of lines) {
+      const id = await this.insertLine(trx, statementId, staffId, statementId, line, 'MANUAL');
+      if (!id) return { ok: false, trackingNumber: line.trackingNumber };
+      ids.push(id);
+    }
+    const credits = lines.filter((l) => l.direction === 'CREDIT').map((l) => ({ bankCode: ibanBankCode(l.companyIban), trackingNumber: l.trackingNumber }));
+    return { ok: true, ids, candidateDepositIds: await this.candidateDeposits(trx, credits) };
+  }
+
   private rowOf(importId: string, staffId: string, statementId: string | null, line: StatementLine) {
     const ref = line.counterpartyRef;
     return {

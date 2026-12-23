@@ -5725,3 +5725,13 @@ body {
 .adm-bank__read { display: flex; flex-direction: column; gap: 4px; min-inline-size: 0; }
 .adm-bank__sum { margin: 0; font-size: 15px; line-height: 24px; font-weight: 700; color: var(--text-primary); }
 .adm-bank__line-sub { display: block; font-size: 12px; line-height: 18px; font-weight: 400; color: var(--text-tertiary); }
+
+/* The day balance from mobile banking (P6-63) */
+.adm-balance__lines { display: flex; flex-direction: column; gap: 8px; max-block-size: 260px; overflow-y: auto; }
+.adm-balance__lines:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.adm-balance__other { display: grid; grid-template-columns: 104px minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+@media (max-width: 760px) {
+  .adm-balance__other { grid-template-columns: minmax(0, 1fr) auto; }
+  .adm-balance__other > .adm-inp { grid-column: 1; }
+  .adm-balance__other > button { grid-column: 2; grid-row: 1; }
+}

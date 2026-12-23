@@ -14,9 +14,9 @@ const FUTURE_SLACK_MS = 10 * 60_000;
 
 /**
  * Confirming one receipt by hand (P6-54), for when there is no bank file yet or the customer
- * mistyped the number: a person points at an imported line, or types the line as the bank's
- * website shows it. That only fills in the evidence. The figures must equal the receipt, and a
- * different person has to approve the credit (P6-55; also enforced by migration 035).
+ * mistyped the number: a person points at a line already on file, or types the line as mobile
+ * banking shows it. That only fills in the evidence, with their name on it: the figures must equal
+ * the receipt, and the credit is still a separate approval (who may give it: P6-55).
  */
 @Injectable()
 export class BankLineService {
@@ -89,6 +89,9 @@ export class BankLineService {
         if (BigInt(body.amountIrr) !== d.amount_irr) return mismatch(BigInt(body.amountIrr));
         if (Date.parse(body.occurredAt) > Date.now() + FUTURE_SLACK_MS) return refusal(400, ErrorCode.VALIDATION, 'The time is in the future');
         if (await this.claimedByAnother(trx, d.bank_code, body.trackingNumber, d.id)) return this.claimed();
+        if (await this.dayRecorded(trx, account.iban, new Date(body.occurredAt), body.trackingNumber)) {
+          return refusal(409, ErrorCode.BANK_DAY_RECORDED, 'The bank balance of that day is already recorded: pick the line from the list, or correct the time');
+        }
         await this.statements.insertManualLine(trx, staffId, {
           trackingNumber: body.trackingNumber,
           direction: 'CREDIT',
@@ -128,6 +131,18 @@ export class BankLineService {
       // the paying card on the line may be someone else's: the ownership check runs again
       return okResult(200, { deposit: depositView(linked, null) }, () => this.deposits.runChecks(d.id));
     });
+  }
+
+  /**
+   * A recorded statement holds every movement of its period, to the Rial (P6-63): a line it does not
+   * have was not in the bank then, or stands there under another number. Same lock as recording one.
+   */
+  private async dayRecorded(trx: Db, iban: string, at: Date, trackingNumber: string): Promise<boolean> {
+    await sql`SELECT pg_advisory_xact_lock(hashtext(${'bank_statements:' + iban}))`.execute(trx);
+    const { rows } = await sql<{ recorded: boolean }>`
+      SELECT EXISTS (SELECT 1 FROM bank_statements WHERE company_iban = ${iban} AND period_from <= ${at} AND period_to > ${at})
+         AND NOT EXISTS (SELECT 1 FROM bank_statement_rows WHERE company_iban = ${iban} AND tracking_number = ${trackingNumber}) AS recorded`.execute(trx);
+    return rows[0]!.recorded;
   }
 
   /** Another receipt that still counts claims this number: a person must look at that one first. */

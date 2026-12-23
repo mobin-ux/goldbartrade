@@ -152,6 +152,23 @@ export class TradingFixture {
     });
   }
 
+  /** Moves the company's money out of the customer-funds account, as an executed treasury transfer does. */
+  async sweepExcess(): Promise<void> {
+    const p = await this.ledger.cashPosition();
+    const amount = p.customerFundsBank - p.customerLiabilities;
+    if (amount <= 0n) return;
+    const [operating, customerFunds] = await Promise.all([this.ledger.getCompanyAccountId('operating_bank', 'IRR'), this.ledger.getCompanyAccountId('customer_funds_bank', 'IRR')]);
+    await this.ledger.postJournal({
+      idempotencyKey: uuidv7(),
+      type: 'TREASURY_TRANSFER',
+      actor: { type: 'system' },
+      lines: [
+        { accountId: operating, unit: 'IRR', side: 'debit', amount },
+        { accountId: customerFunds, unit: 'IRR', side: 'credit', amount },
+      ],
+    });
+  }
+
   /** Every journal caused by an order, oldest first (types only). */
   async orderJournals(orderId: string): Promise<string[]> {
     const rows = await this.db

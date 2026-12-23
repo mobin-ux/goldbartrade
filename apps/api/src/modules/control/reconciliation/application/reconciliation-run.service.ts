@@ -470,14 +470,16 @@ export class ReconciliationRunService {
       }
     }
 
-    // 2. Every statement line of the day is matched.
+    // 2. Every statement line of the day is matched. A line recorded by hand can join a later
+    // statement than its own time (the bank showed it only then, P6-63): it counts from there on.
+    const shownAt = sql<Date>`GREATEST(r.occurred_at, s.period_from)`;
     const lines = await trx
-      .selectFrom('bank_statement_rows')
-      .select(['id', 'direction', 'amount_irr'])
-      .where('statement_id', 'is not', null)
-      .where('matched_journal_id', 'is', null)
-      .where('occurred_at', '>=', day.cutoff_from)
-      .where('occurred_at', '<', day.cutoff_to)
+      .selectFrom('bank_statement_rows as r')
+      .innerJoin('bank_statements as s', 's.id', 'r.statement_id')
+      .select(['r.id', 'r.direction', 'r.amount_irr'])
+      .where('r.matched_journal_id', 'is', null)
+      .where(shownAt, '>=', day.cutoff_from)
+      .where(shownAt, '<', day.cutoff_to)
       .execute();
     for (const l of lines) findings.push({ kind: 'BANK_UNMATCHED_LINE', refKey: l.id, unit: 'IRR', amount: signed(l.direction, l.amount_irr) });
 
@@ -526,7 +528,7 @@ export class ReconciliationRunService {
              FROM bank_statement_rows r
              JOIN bank_statements s ON s.id = r.statement_id
              LEFT JOIN ledger_journals j ON j.id = r.matched_journal_id
-            WHERE s.ledger_kind = ${kind} AND r.occurred_at < ${day.cutoff_to}
+            WHERE s.ledger_kind = ${kind} AND ${shownAt} < ${day.cutoff_to}
               AND (j.id IS NULL OR j.created_at >= ${day.cutoff_to}))::bigint AS ul,
           (SELECT COALESCE(SUM(m.net), 0) FROM (
              SELECT j.id, SUM(CASE WHEN e.side = 'debit' THEN e.amount ELSE -e.amount END) AS net
@@ -539,8 +541,8 @@ export class ReconciliationRunService {
               GROUP BY j.id) m
             WHERE m.net <> 0
               AND NOT EXISTS (
-                    SELECT 1 FROM bank_statement_rows r
-                     WHERE r.matched_journal_id = m.id AND r.statement_id IS NOT NULL AND r.occurred_at < ${day.cutoff_to}
+                    SELECT 1 FROM bank_statement_rows r JOIN bank_statements s ON s.id = r.statement_id
+                     WHERE r.matched_journal_id = m.id AND ${shownAt} < ${day.cutoff_to}
                        AND r.direction = CASE WHEN m.net > 0 THEN 'CREDIT' ELSE 'DEBIT' END))::bigint AS uj`.execute(trx);
       const parts = unexplainedParts[0]!;
       const unexplained = bankUnexplained({ bankIrr, ledgerIrr, unmatchedLinesIrr: parts.ul, unmatchedJournalsIrr: parts.uj });

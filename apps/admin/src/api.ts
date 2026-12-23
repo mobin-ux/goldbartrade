@@ -1,4 +1,5 @@
 import { apiErrorSchema, createSseParser, newIdempotencyKey } from '@sharghi/contracts';
+import { t } from '@sharghi/i18n';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
@@ -125,6 +126,12 @@ export function useStaffStream(invalidate: Partial<Record<'price' | 'desk' | 're
   }, [queryClient]);
 }
 
+/** What staff read when the server refuses; other codes stay as the server words them. */
+function refusalText(err: ApiError): string {
+  if (err.code === 'BELOW_CASH_FLOOR' || err.code === 'FREE_LIQUIDITY_INSUFFICIENT' || err.code === 'INSUFFICIENT_CAPACITY') return t(`admin.err.${err.code}`);
+  return `${err.code}: ${err.message}`;
+}
+
 /**
  * Money action (approve, pay, return …): one idempotency key per opened confirmation, reused on
  * a network retry so the server answers with the stored outcome instead of acting twice.
@@ -150,7 +157,7 @@ export function useStaffAction(invalidate: readonly unknown[]) {
     } catch (err) {
       if (err instanceof ApiError) {
         keyRef.current = newIdempotencyKey();
-        setError(`${err.code}: ${err.message}`);
+        setError(refusalText(err));
       } else {
         setError('NETWORK');
       }

@@ -323,7 +323,7 @@ export class BankStatementService {
   }
 
   /** Matches every unmatched line of the statement that has exactly one fitting movement; returns how many. */
-  private async matchLines(trx: Db, statement: StatementRow): Promise<number> {
+  async matchLines(trx: Db, statement: StatementRow): Promise<number> {
     await MATCH_LOCK.execute(trx);
     const rows = await trx
       .selectFrom('bank_statement_rows')
@@ -392,8 +392,8 @@ export class BankStatementService {
     const deposits = await db
       .selectFrom('deposits')
       .select(['id', 'journal_id', 'statement_row_id'])
-      .where('bank_code', '=', row.bank_code)
-      .where('tracking_number', '=', row.tracking_number)
+      // a line linked by hand may carry another number than the receipt (P6-54)
+      .where((eb) => eb.or([eb('statement_row_id', '=', row.id), eb.and([eb('bank_code', '=', row.bank_code), eb('tracking_number', '=', row.tracking_number)])]))
       .execute();
     for (const d of deposits) {
       // Only the line that confirmed the deposit can carry it (the 019 row check enforces this too).
@@ -516,7 +516,7 @@ export class BankStatementService {
     });
   }
 
-  private async companyAccount(db: Db, iban: string): Promise<{ kind: BankLedgerKind; bankCode: string } | null> {
+  async companyAccount(db: Db, iban: string): Promise<{ kind: BankLedgerKind; bankCode: string } | null> {
     const cf = await db.selectFrom('company_receiving_accounts').select('bank_code').where('iban', '=', iban).executeTakeFirst();
     if (cf) return { kind: 'customer_funds_bank', bankCode: cf.bank_code };
     const op = await db.selectFrom('company_operating_accounts').select('bank_code').where('iban', '=', iban).executeTakeFirst();
@@ -550,6 +550,7 @@ function statementView(s: StatementRow, matchedCount: number): BankStatementView
     debitTotalIrr: s.debit_total_irr.toString(),
     lineCount: s.line_count,
     matchedCount,
+    source: s.source,
     importedBy: s.imported_by,
     createdAt: s.created_at.toISOString(),
   };

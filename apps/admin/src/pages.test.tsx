@@ -681,6 +681,17 @@ describe('admin staff screens', () => {
               withinTolerance: false,
               adverseMovePpm: '8000',
             },
+            // paying this sale leaves 9.4 bn Rial of free cash, under the floor of 10 bn
+            {
+              ...base,
+              id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f1004',
+              humanCode: 'SG-000000001004',
+              side: 'SELL',
+              totalIrr: '12000000000',
+              state: 'CLAIMED',
+              claimedBy: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f00aa',
+              claimedByName: 'نیما',
+            },
           ],
           recent: [
             {
@@ -702,6 +713,8 @@ describe('admin staff screens', () => {
               { instrument: 'EMAMI_COIN', unit: 'EMAMI_PC', vault: '20', customerLiabilities: '7', openBuyOrders: '0', capacity: '13' },
             ],
             freeLiquidityIrr: '21400000000',
+            customerFundsExcessIrr: '0',
+            liquidityFloorIrr: '10000000000',
             priceTolerancePpm: '5500',
             autoApprovalCapMg: '5000',
             autoApprovalCapCoins: '1',
@@ -719,13 +732,18 @@ describe('admin staff screens', () => {
     expect(await screen.findByText('SG-000000001001')).toBeTruthy();
     // the first order is selected: it is free, so the panel offers to claim it
     expect(screen.getByText('برداشتن سفارش برای بررسی')).toBeTruthy();
-    expect(screen.getByText('۲ سفارش باز')).toBeTruthy();
+    expect(screen.getByText('۳ سفارش باز')).toBeTruthy();
     expect(screen.getByText(/۱۴ معامله در/)).toBeTruthy();
     expect(screen.getByText('ثبت در سامانه ناظر: غیرفعال در تنظیمات')).toBeTruthy();
-    expect(await screen.findByText('در دست شما')).toBeTruthy();
+    expect((await screen.findAllByText('در دست شما')).length).toBe(2);
     expect(screen.getByText('۱۳۴٫۷۰۵ گرم')).toBeTruthy();
     expect(screen.getByText('ظرفیت فروش شرکت: ۱۳۴٫۷۰۵ گرم · کافی')).toBeTruthy();
     expect(screen.getByText(/بیرون از محدوده/)).toBeTruthy();
+    // a sale under the cash floor: this person has no permission for it, so only the refusal is open
+    fireEvent.click(screen.getByText('SG-000000001004').closest('button')!);
+    expect((await screen.findByText(/از کف ۱٬۰۰۰٬۰۰۰٬۰۰۰ تومان کمتر می‌شود/)).textContent).toContain('مدیر کل');
+    expect((screen.getByRole('button', { name: 'تأیید کمتر از کف نقدینگی' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'رد سفارش' }) as HTMLButtonElement).disabled).toBe(false);
     // my claimed order, out of tolerance: reject or approve out of tolerance
     fireEvent.click(screen.getByText('SG-000000001002').closest('button')!);
     expect(await screen.findByText('تأیید خارج از محدوده')).toBeTruthy();

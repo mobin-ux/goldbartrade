@@ -27,6 +27,18 @@ describe.skipIf(ctx === null)('Phase 3 slice 4: desk and sweeper on real Postgre
   let sweeper: OrderExpiryService;
 
   const BIG_BUY = { instrument: 'GOLD_750', side: 'BUY', inputMode: 'QUANTITY', quantity: '6000' };
+  const BIG_SELL = { ...BIG_BUY, side: 'SELL' };
+  /** Leaves the company exactly `free` Rial of free cash, and none in the customer-funds account; the answer puts it back. */
+  async function cashTo(free: bigint): Promise<() => Promise<void>> {
+    await f.sweepExcess();
+    const extra = (await t.app.get(OrderService).freeLiquidityIrr(ctx!.db)) - free;
+    if (extra > 0n) await f.drainCompany('operating_bank', 'IRR', extra);
+    else if (extra < 0n) await f.fundCompany('operating_bank', 'IRR', -extra);
+    return async () => {
+      if (extra > 0n) await f.fundCompany('operating_bank', 'IRR', extra);
+      else if (extra < 0n) await f.drainCompany('operating_bank', 'IRR', -extra);
+    };
+  }
   const view = async (id: string) => (await t.request('GET', `/v1/orders/${id}`, { cookie: trader.cookie })).json['order'] as OrderJson;
 
   beforeAll(async () => {
@@ -174,6 +186,38 @@ describe.skipIf(ctx === null)('Phase 3 slice 4: desk and sweeper on real Postgre
       await f.tick('GOLD_750', 24_700_000n);
     });
 
+    it('a sale below the cash floor needs the general manager; cash the company does not have, nobody spends (P6-60)', async () => {
+      await f.fundMetal(trader.id, 'XAU750_MG', 12_000n);
+      const first = await f.order(trader.cookie, BIG_SELL);
+      const second = await f.order(trader.cookie, BIG_SELL);
+      for (const o of [first, second]) await f.desk(desk1.cookie, o.id, 'claim');
+      const total = (await f.orderRow(first.id)).total_irr;
+      const restore = await cashTo(total + 1_000_000n);
+      try {
+        const strip = ((await t.request('GET', '/v1/staff/desk', { cookie: desk1.cookie })).json['desk'] as { strip: Record<string, unknown> }).strip;
+        expect(strip).toMatchObject({ freeLiquidityIrr: String(total + 1_000_000n), liquidityFloorIrr: '10000000000' });
+        const refused = await f.desk(desk1.cookie, first.id, 'approve');
+        expect(refused.status).toBe(403);
+        expect(refused.json['code']).toBe('BELOW_CASH_FLOOR');
+        expect(await f.orderRow(first.id)).toMatchObject({ state: 'CLAIMED', journal_id: null });
+
+        const byGm = await f.desk(gm.cookie, first.id, 'approve');
+        expect(byGm.status, JSON.stringify(byGm.json)).toBe(200);
+        const event = await ctx!.db.selectFrom('order_events').select('data_json').where('order_id', '=', first.id).where('kind', '=', 'approve').executeTakeFirstOrThrow();
+        expect(event.data_json).toMatchObject({ belowCashFloor: true });
+
+        // one million Rial is left: not even the general manager can settle the second one
+        const short = await f.desk(gm.cookie, second.id, 'approve');
+        expect(short.status).toBe(409);
+        expect(short.json['code']).toBe('FREE_LIQUIDITY_INSUFFICIENT');
+        expect((await f.desk(desk1.cookie, second.id, 'reject', { reason: 'CAPACITY_OR_LIQUIDITY' })).status).toBe(200);
+        expect(await t.app.get(OrderService).freeLiquidityIrr(ctx!.db)).toBe(1_000_000n);
+      } finally {
+        await restore();
+      }
+      await f.assertLedgerSound();
+    });
+
     it('golden sell 8.000 g @ 24,593,000 (order 48217) through the desk approve path', async () => {
       await f.publish('GOLD_750', 24_717_000n);
       await f.fundMetal(trader.id, 'XAU750_MG', 8000n);
@@ -267,6 +311,24 @@ describe.skipIf(ctx === null)('Phase 3 slice 4: desk and sweeper on real Postgre
       await sweeper.sweepOnce();
       expect(await f.orderRow(order.id)).toMatchObject({ state: 'COMPLETED', auto_approved: true, decided_by: null });
       await f.setSetting('trading.expiry_action', '"auto_reject"', 'string');
+      await f.assertLedgerSound();
+    });
+
+    it('auto_approve_in_tolerance never takes company cash below its floor: the sale expires instead (P6-60)', async () => {
+      await f.setSetting('trading.expiry_action', '"auto_approve_in_tolerance"', 'string');
+      await f.fundMetal(trader.id, 'XAU750_MG', 6000n);
+      const goldBefore = await f.balance(trader.id, 'available', 'XAU750_MG');
+      const restore = await cashTo(10_500_000_000n); // 0.5 bn above the floor; the sale costs about 1.47 bn
+      try {
+        const order = await withWindow(1, () => f.order(trader.cookie, BIG_SELL));
+        await new Promise((r) => setTimeout(r, 1_100));
+        await sweeper.sweepOnce();
+        expect((await f.orderRow(order.id)).state).toBe('EXPIRED');
+        expect(await f.balance(trader.id, 'available', 'XAU750_MG')).toBe(goldBefore);
+      } finally {
+        await restore();
+        await f.setSetting('trading.expiry_action', '"auto_reject"', 'string');
+      }
       await f.assertLedgerSound();
     });
 

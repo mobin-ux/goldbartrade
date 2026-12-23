@@ -8,7 +8,7 @@ import {
   type StaffDepositList,
   type StaffDepositRow,
 } from '@sharghi/contracts';
-import { fillMessage, formatToman, normaliseDigits, parseTehranJalali, t, toPersianDigits, type MessageKey } from '@sharghi/i18n';
+import { fillMessage, formatTehranJalali, normaliseDigits, parseTehranJalali, t, toPersianDigits, type MessageKey } from '@sharghi/i18n';
 import { Alert, Dialog } from '@sharghi/ui';
 import { useRef, useState, type ReactNode } from 'react';
 import { ApiError, staffApi, useStaffAction, useStaffQuery } from '../api.js';
@@ -17,7 +17,7 @@ import { LoadError, TableSkeleton, tailMask, toman, when } from './common.js';
 
 /**
  * Confirming receipts without a bank API: the bank's own statement file (P6-53), and one receipt
- * checked by hand in the bank's website or app (P6-54). Whoever confirms by hand cannot approve.
+ * checked by hand in mobile banking (P6-54). Whoever checks may also approve up to the cap (P6-55).
  */
 
 const KEY = ['staff-deposits'] as const;
@@ -27,6 +27,7 @@ const ERRORS: Readonly<Record<string, MessageKey>> = {
   NETWORK: 'admin.bank.err.NETWORK',
   BANK_LINE_MISMATCH: 'admin.bank.err.BANK_LINE_MISMATCH',
   BANK_LINE_TAKEN: 'admin.bank.err.BANK_LINE_TAKEN',
+  BANK_DAY_RECORDED: 'admin.bank.err.BANK_DAY_RECORDED',
   DUPLICATE_TRACKING_NUMBER: 'admin.bank.err.DUPLICATE_TRACKING_NUMBER',
   ILLEGAL_STATE: 'admin.bank.err.ILLEGAL_STATE',
   STATEMENT_INVALID: 'admin.bank.err.STATEMENT_INVALID',
@@ -387,13 +388,15 @@ function ImportResult({ r }: { r: BankFileImportResult }) {
 const TYPED = 'TYPED';
 const digitsOnly = (text: string): string => normaliseDigits(text).replace(/[,٬،\s]/g, '');
 
-export function BankLineDialog({ d, onClose, onDone }: { d: StaffDepositRow; onClose: () => void; onDone: () => void }) {
+/** `capText` is set when the amount needs a second approver. */
+export function BankLineDialog({ d, capText, onClose, onDone }: { d: StaffDepositRow; capText: string | null; onClose: () => void; onDone: () => void }) {
   const action = useStaffAction(KEY);
   const found = useStaffQuery<DepositBankLines>([...KEY, 'lines', d.id], `/v1/staff/deposits/${d.id}/bank-lines`);
   const [choice, setChoice] = useState<string | null>(null);
   const [tracking, setTracking] = useState('');
   const [amount, setAmount] = useState('');
-  const [time, setTime] = useState('');
+  // the receipt's day is filled in; the time is what the bank shows
+  const [time, setTime] = useState(() => formatTehranJalali(new Date(d.paidAt), 'yyyy/MM/dd '));
   const [payer, setPayer] = useState('');
 
   const lines = found.data?.lines ?? [];
@@ -403,6 +406,13 @@ export function BankLineDialog({ d, onClose, onDone }: { d: StaffDepositRow; onC
   const ref = normaliseDigits(payer).replace(/[\s-]/g, '').toUpperCase();
   const trk = normaliseDigits(tracking).trim();
   const amountOk = /^[1-9]\d{0,17}$/.test(rial);
+  const amountHint = !amountOk
+    ? t('admin.bank.amountHint')
+    : BigInt(rial) === BigInt(d.amountIrr)
+      ? fillMessage(t('admin.bank.equals'), { amount: toman(rial) })
+      : BigInt(rial) * 10n === BigInt(d.amountIrr)
+        ? t('admin.bank.tomanSlip')
+        : fillMessage(t('admin.bank.differs'), { amount: toman(rial), receipt: toman(d.amountIrr) });
   const payerOk = ref === '' || /^(\d{16}|IR\d{24})$/.test(ref);
   const typed: DepositBankLine | null =
     at && amountOk && payerOk && trk.length >= 4
@@ -474,7 +484,7 @@ export function BankLineDialog({ d, onClose, onDone }: { d: StaffDepositRow; onC
             <Field
               id="bl-amt"
               label={t('admin.bank.amountRial')}
-              hint={amountOk ? fillMessage(t('admin.bank.equals'), { amount: formatToman(BigInt(rial) / 10n) }) : t('admin.bank.amountHint')}
+              hint={amountHint}
             >
               <input id="bl-amt" dir="ltr" inputMode="numeric" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} />
             </Field>
@@ -488,7 +498,7 @@ export function BankLineDialog({ d, onClose, onDone }: { d: StaffDepositRow; onC
         ) : null}
         <div className="adm-dlg__info">
           <I.InfoIcon size={18} />
-          <span>{t('admin.bank.twoPeople')}</span>
+          <span>{capText === null ? t('admin.bank.afterOne') : fillMessage(t('admin.bank.afterTwo'), { cap: capText })}</span>
         </div>
         {action.error ? <Alert tone="danger" title={explain(action.error)} /> : null}
       </div>

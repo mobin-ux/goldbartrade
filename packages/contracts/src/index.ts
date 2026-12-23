@@ -43,6 +43,8 @@ export const ErrorCode = {
   UPLOAD_REJECTED: 'UPLOAD_REJECTED',
   BANK_LINE_MISMATCH: 'BANK_LINE_MISMATCH',
   BANK_LINE_TAKEN: 'BANK_LINE_TAKEN',
+  /** P6-63: the account's balance of that day is recorded, so its lines are complete. */
+  BANK_DAY_RECORDED: 'BANK_DAY_RECORDED',
   // Phase 3 — trading
   MARKET_CLOSED: 'MARKET_CLOSED',
   SIDE_DISABLED: 'SIDE_DISABLED',
@@ -67,6 +69,8 @@ export const ErrorCode = {
   SWEEP_EXCEEDS_EXCESS: 'SWEEP_EXCEEDS_EXCESS',
   TREASURY_SOURCE_INSUFFICIENT: 'TREASURY_SOURCE_INSUFFICIENT',
   FREE_LIQUIDITY_INSUFFICIENT: 'FREE_LIQUIDITY_INSUFFICIENT',
+  /** Paying for this sale leaves less company cash than its floor; the approver needs `approve_below_cash_floor`. */
+  BELOW_CASH_FLOOR: 'BELOW_CASH_FLOOR',
   STATEMENT_PERIOD_OVERLAP: 'STATEMENT_PERIOD_OVERLAP',
   RECONCILIATION_TOO_EARLY: 'RECONCILIATION_TOO_EARLY',
   /** Something still blocks the business day (open case, overdue carried case, ledger finding, inventory item). */
@@ -1964,6 +1968,10 @@ export const deskQueueSchema = z.object({
   strip: z.object({
     capacity: z.array(sellCapacityViewSchema),
     freeLiquidityIrr: integerStringSchema,
+    /** Company money still in the customer-funds account: a customer's sale is paid from it first. */
+    customerFundsExcessIrr: integerStringSchema,
+    /** Below this, a customer's sale needs `approve_below_cash_floor` (P6-60). */
+    liquidityFloorIrr: integerStringSchema,
     priceTolerancePpm: integerStringSchema,
     autoApprovalCapMg: integerStringSchema,
     autoApprovalCapCoins: integerStringSchema,
@@ -3100,6 +3108,30 @@ export const bankStatementImportSchema = z.object({
 });
 export type BankStatementImport = z.infer<typeof bankStatementImportSchema>;
 
+/**
+ * A day's statement recorded by hand from mobile banking (P6-63). `lines` names the recorded
+ * movements the bank shows, by the `ref` of the draft; the server takes their figures from its own
+ * records. `otherLines` are movements only the bank knows (a fee, an unknown credit).
+ */
+export const handStatementQuerySchema = z.object({ companyIban: ibanSchema, date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) });
+export const handStatementSchema = handStatementQuerySchema.extend({
+  /** Needed only for the account's first statement; afterwards it is the last closing balance. */
+  openingBalanceIrr: z.string().regex(/^-?\d{1,18}$/).nullable(),
+  closingBalanceIrr: z.string().regex(/^-?\d{1,18}$/),
+  lines: z.array(z.string().min(1).max(80)).max(2_000),
+  otherLines: z
+    .array(
+      z.object({
+        direction: z.enum(['CREDIT', 'DEBIT']),
+        amountIrr: z.string().regex(/^[1-9]\d{0,17}$/),
+        /** Mobile banking does not always show a number. */
+        trackingNumber: z.string().regex(/^[A-Za-z0-9-]{4,40}$/).nullable(),
+      }),
+    )
+    .max(50),
+});
+export type HandStatement = z.infer<typeof handStatementSchema>;
+
 export const bankStatementListQuerySchema = z.object({ companyIban: ibanSchema.optional() });
 
 export const BANK_LEDGER_KINDS = ['customer_funds_bank', 'operating_bank'] as const;
@@ -3131,10 +3163,36 @@ export const bankStatementViewSchema = z.object({
   debitTotalIrr: integerStringSchema,
   lineCount: z.number().int(),
   matchedCount: z.number().int(),
+  /** `MANUAL`: recorded by hand from mobile banking (P6-63). */
+  source: z.enum(['FILE', 'MANUAL']),
   importedBy: uuidSchema,
   createdAt: z.string(),
 });
 export type BankStatementView = z.infer<typeof bankStatementViewSchema>;
+
+/** What staff compare with mobile banking before recording a day by hand. */
+export const handStatementDraftSchema = z.object({
+  companyIban: z.string(),
+  /** From the end of the last statement, so days without one are covered too. */
+  periodFrom: z.string(),
+  periodTo: z.string(),
+  /** Null: the account's first statement, so staff type it. */
+  openingBalanceIrr: integerStringSchema.nullable(),
+  lines: z.array(
+    z.object({
+      ref: z.string(),
+      /** `bank_line`: recorded by hand or by file, but no receipt uses it. */
+      kind: z.enum(['deposit', 'withdrawal', 'treasury_transfer', 'expense', 'capital_movement', 'hedge_cash_leg', 'bank_line']),
+      direction: z.enum(['CREDIT', 'DEBIT']),
+      amountIrr: integerStringSchema,
+      trackingNumber: z.string().nullable(),
+      at: z.string(),
+      /** Recorded after the period ended: only if the bank shows it inside the period. */
+      later: z.boolean(),
+    }),
+  ),
+});
+export type HandStatementDraft = z.infer<typeof handStatementDraftSchema>;
 
 export const statementLineViewSchema = z.object({
   id: uuidSchema,
