@@ -1,4 +1,6 @@
 import '@sharghi/ui/polyfills';
+// First: some modules read their labels as they load.
+import '@sharghi/i18n/admin';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.js';

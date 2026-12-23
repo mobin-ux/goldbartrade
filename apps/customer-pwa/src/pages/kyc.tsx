@@ -33,7 +33,8 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
-import { api, errorText, fileToBase64, useApiQuery } from '../api.js';
+import { api, errorText, fileToBase64, useApiQuery, session } from '../api.js';
+import { clearDrafts } from '../drafts.js';
 import { BackHeader, ErrorState, Loading, Page, Screen } from './common.js';
 
 const MONTHS = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'] as const;
@@ -112,7 +113,7 @@ export function KycPage() {
       if (res.level === 'L0') {
         setMessage({ tone: 'info', text: t('kyc.underReview') });
       } else {
-        void navigate({ to: '/bank-accounts/add' });
+        void navigate({ to: '/bank-accounts/add', replace: true });
       }
     } catch (err) {
       setMessage({ tone: 'danger', text: errorText(err, t('common.error')) });
@@ -367,9 +368,11 @@ export function ProfilePage() {
       // The session cookie is cleared server-side when reachable; the app forgets it either way.
     } finally {
       queryClient.clear();
+      clearDrafts();
+      session.end();
       setLeaving(false);
       setConfirming(false);
-      void navigate({ to: '/login' });
+      void navigate({ to: '/login', replace: true });
     }
   }
 

@@ -40,11 +40,14 @@ import {
   SellGoldIcon,
   Skeleton,
   StatusBadge,
+  useChangeFlash,
 } from '@sharghi/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router';
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { api, ApiError, useApiQuery, useCustomerStream } from '../api.js';
+import { useOnline } from '../online.js';
+import { useGoBack } from '../nav.js';
 import { BoardSwitch, ErrorState, Screen, Segments } from './common.js';
 
 /* PriceDetail.dc.html (gold), PriceCoin.dc.html (coin) and PriceAlert.dc.html. */
@@ -295,10 +298,21 @@ function Change24h({ priceToman, change }: { priceToman: bigint; change: bigint 
   );
 }
 
+/** A figure that tints for a moment when it changes. */
+function FlashValue({ value, className }: { value: string; className: string }) {
+  const flash = useChangeFlash(value);
+  return (
+    <span className={className} {...(flash ? { 'data-flash': flash } : {})}>
+      {value}
+    </span>
+  );
+}
+
 export function PriceDetailPage() {
+  const online = useOnline();
   const { instrument: slug } = useParams({ strict: false }) as { instrument?: string };
   const navigate = useNavigate();
-  const router = useRouter();
+  const back = useGoBack('/');
   const instrument: InstrumentCode = slug === 'coin' ? 'EMAMI_COIN' : 'GOLD_750';
   const gold = instrument === 'GOLD_750';
   const price = usePrice(instrument);
@@ -310,10 +324,7 @@ export function PriceDetailPage() {
     <AppBar
       title={title}
       backLabel={t('common.back')}
-      onBack={() => {
-        if (router.history.length > 1) router.history.back();
-        else void navigate({ to: '/' });
-      }}
+      onBack={back}
       end={
         <IconButton
           aria-label={t('prices.makeAlert')}
@@ -395,7 +406,7 @@ export function PriceDetailPage() {
       <section aria-label={t('prices.current')} className="price-hero">
         <div className="price-hero__top">
           <span className="price-hero__label">{t('prices.youBuyAt')}</span>
-          {p?.stale ? (
+          {p?.stale || !online ? (
             <StatusBadge tone="warning">{t('trade.priceStale')}</StatusBadge>
           ) : (
             <span className="price-hero__live">
@@ -408,7 +419,7 @@ export function PriceDetailPage() {
           <>
             <div className="price-hero__figure">
               <span className="price-hero__value-wrap">
-                <span className="price-hero__value">{formatToman(priceToman)}</span>
+                <FlashValue className="price-hero__value" value={formatToman(priceToman)} />
                 <span className="price-hero__unit">{t('common.toman')}</span>
               </span>
               <span className="price-hero__per">{gold ? t('prices.perGram') : t('prices.perCoin')}</span>
@@ -530,8 +541,6 @@ function AlertRow({
 }
 
 export function PriceAlertPage() {
-  const router = useRouter();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const search = useSearch({ from: '/price-alerts' });
   const [instrument, setInstrument] = useState<InstrumentCode>(search.asset === 'coin' ? 'EMAMI_COIN' : 'GOLD_750');
@@ -543,6 +552,7 @@ export function PriceAlertPage() {
   const [newId, setNewId] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const back = useGoBack(`/prices/${SLUG_OF[instrument]}`);
   const price = usePrice(instrument);
   const list = useApiQuery(['price-alerts'], '/v1/price-alerts', priceAlertListResponseSchema);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -621,10 +631,7 @@ export function PriceAlertPage() {
     <AppBar
       title={t('alerts.title')}
       backLabel={t('common.back')}
-      onBack={() => {
-        if (router.history.length > 1) router.history.back();
-        else void navigate({ to: '/prices/$instrument', params: { instrument: SLUG_OF[instrument] } });
-      }}
+      onBack={back}
     />
   );
   const footer = (

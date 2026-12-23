@@ -48,6 +48,15 @@ const BROWSERS = ['chrome87', 'edge88', 'firefox78'];
 const build = {
   target: ['es2020', ...BROWSERS, 'safari14', 'ios14'],
   cssTarget: [...BROWSERS, 'safari14.1', 'ios14.5'],
+  rolldownOptions: {
+    // The contracts package builds every schema of the platform, the staff panel's too. Building one
+    // has no side effect, so the ones this app never reads can go.
+    treeshake: { manualPureFunctions: ['z'] },
+    output: {
+      // Libraries change rarely: in a file of their own, a release does not make customers download them again.
+      codeSplitting: { groups: [{ name: 'vendor', test: /[\\/]node_modules[\\/]/, tags: ['$initial' as const] }] },
+    },
+  },
 };
 
 /**
@@ -69,9 +78,12 @@ export default defineConfig({
     themeColorMeta(chromeColor),
     VitePWA({
       registerType: 'autoUpdate',
-      injectRegister: 'auto',
-      includeAssets: ['icon.svg', 'apple-touch-icon.png'],
+      // main.tsx registers it, after the first screen has its data.
+      injectRegister: null,
+      includeAssets: ['icon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'],
       manifest: {
+        // Fixed identity: changing start_url later must not install a second app.
+        id: '/',
         name: 'شرقی گلد',
         short_name: 'شرقی گلد',
         description: 'خرید و فروش آنلاین طلا',
@@ -80,13 +92,22 @@ export default defineConfig({
         start_url: '/',
         scope: '/',
         display: 'standalone',
-        orientation: 'portrait',
+        // Not locked to portrait (WCAG 1.3.4): a phone in a stand or a wheelchair mount may be sideways.
+        orientation: 'any',
         theme_color: chromeColor,
         background_color: backgroundColor,
         icons: [
-          { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
-          { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' },
-          { src: 'apple-touch-icon.png', sizes: '180x180', type: 'image/png', purpose: 'any' },
+          // PNGs drawn from icon.svg, and no SVG here: Chromium then picks the SVG, finds it has no
+          // pixel size, and refuses to offer the install ("no-acceptable-icon").
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          // The mark scaled into the safe zone, so round and squircle launchers do not cut its corners.
+          { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+        // Long-press on the icon (Android). Names as in the app: `nav.assets`, `nav.transactions`.
+        shortcuts: [
+          { name: 'دارایی‌ها', url: '/assets', icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }] },
+          { name: 'تراکنش‌ها', url: '/transactions', icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }] },
         ],
       },
       workbox: {

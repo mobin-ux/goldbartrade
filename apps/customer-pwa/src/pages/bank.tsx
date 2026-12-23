@@ -52,7 +52,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, errorText, useApiQuery, useMoneyMutation, type Parser } from '../api.js';
-import { BackHeader, Empty, ErrorState, Loading, Screen, useFlash } from './common.js';
+import { useOnline } from '../online.js';
+import { useGoBack } from '../nav.js';
+import { BackHeader, Empty, ErrorState, Loading, Screen, useFlash, showFirstProblem } from './common.js';
 
 /* ───────── /bank-accounts (BankAccounts.dc.html, BankRemove.dc.html) ───────── */
 
@@ -225,7 +227,8 @@ function groupFours(raw: string): string {
 type Saved = { status: BankInstrumentView['status']; holderName: string | null } | null;
 
 export function BankAddPage() {
-  const navigate = useNavigate();
+  const online = useOnline();
+  const back = useGoBack('/bank-accounts');
   const queryClient = useQueryClient();
   const [card, setCard] = useState('');
   const [iban, setIban] = useState('');
@@ -260,7 +263,7 @@ export function BankAddPage() {
     setTried(true);
     const wantCard = card !== '' && cardSaved === null;
     const wantIban = iban !== '' && ibanSaved === null;
-    if ((card === '' && iban === '') || (card !== '' && !cardValid) || (iban !== '' && !ibanValid)) return;
+    if ((card === '' && iban === '') || (card !== '' && !cardValid) || (iban !== '' && !ibanValid)) return showFirstProblem();
     let ok = true;
     if (wantCard) {
       try {
@@ -282,7 +285,9 @@ export function BankAddPage() {
     }
     void queryClient.invalidateQueries({ queryKey: ['bank-accounts'] });
     void queryClient.invalidateQueries({ queryKey: ['kyc'] });
-    if (ok) void navigate({ to: '/bank-accounts' });
+    // Back to whatever needed the account: the deposit, the withdrawal, home or the list.
+    if (ok) back();
+    else showFirstProblem();
   }
 
   return (
@@ -291,7 +296,7 @@ export function BankAddPage() {
       header={<BackHeader title={t('bank.add')} backTo="/bank-accounts" />}
       footer={
         <ScreenFooter>
-          <Button variant="primary" size="lg" fullWidth loading={busy} isDisabled={busy} onPress={() => void save()}>
+          <Button variant="primary" size="lg" fullWidth loading={busy} isDisabled={busy || !online} onPress={() => void save()}>
             {t('bank.save')}
           </Button>
         </ScreenFooter>

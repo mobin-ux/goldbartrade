@@ -139,7 +139,7 @@ describe('price pages', () => {
 
     await screen.findByText('طلای آب‌شده ۱۸ عیار');
     const hero = screen.getByRole('region', { name: 'قیمت فعلی' });
-    expect(within(hero).getByText('۲۴٬۸۴۱٬۰۰۰')).toBeTruthy();
+    expect(await within(hero).findByText('۲۴٬۸۴۱٬۰۰۰')).toBeTruthy();
     expect(within(hero).getByText('۲۰۲٬۰۰۰ تومان گران‌تر از ۲۴ ساعت پیش')).toBeTruthy();
 
     // 10 million: fee 50,000 Toman, 9,950,000 ÷ 24,841,000 = 0.4005 g, cut to the milligram.

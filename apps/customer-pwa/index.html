@@ -2,7 +2,8 @@
 <html lang="fa" dir="rtl">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="color-scheme" content="only light" />
     <meta name="description" content="شرقی گلد — خرید و فروش آنلاین طلا" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <!-- iOS ignores SVG touch icons; 180px PNG drawn from icon.svg. -->
@@ -16,7 +17,8 @@
     <title>شرقی گلد</title>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- First paint, before any script: the wordmark on the page colour. React replaces it. -->
+    <div id="root"><div class="boot" aria-hidden="true"><span class="sg-brand"><span class="sg-brand__name">شرقی</span><span class="sg-brand__accent">گلد</span></span></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

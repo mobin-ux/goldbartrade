@@ -48,19 +48,24 @@ import {
 } from '@sharghi/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { api, errorText, useApiQuery, useMoneyMutation } from '../api.js';
+import { useOnline } from '../online.js';
 import { ReturnedWithdrawalView } from './activity.js';
-import { BackHeader, ErrorState, Screen } from './common.js';
+import { withdrawDraft } from '../drafts.js';
+import { haptic } from '../haptics.js';
+import { BackHeader, ErrorState, Screen, showFirstProblem } from './common.js';
 
 /* ───────── /withdraw (Withdraw.dc.html) ───────── */
 
 export function WithdrawPage() {
+  const online = useOnline();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const wallet = useApiQuery(['wallet'], '/v1/wallet', walletResponseSchema);
   const banks = useApiQuery(['bank-accounts'], '/v1/bank-accounts', bankInstrumentListResponseSchema);
-  const [amount, setAmount] = useState('');
+  const [amount, setAmount] = useState(() => withdrawDraft.peek() ?? '');
+  useEffect(() => withdrawDraft.clear(), []);
   const [ibanId, setIbanId] = useState<string | null>(null);
   const [challenge, setChallenge] = useState<string | null>(null);
   const [code, setCode] = useState('');
@@ -99,7 +104,7 @@ export function WithdrawPage() {
 
   function send() {
     setTried(true);
-    if (selected === null || empty || over) return;
+    if (selected === null || empty || over) return showFirstProblem();
     requestOtp.mutate({ amountToman: amount, ibanId: selected }, { onSuccess: (res) => setChallenge(res.challengeId) });
   }
 
@@ -110,9 +115,13 @@ export function WithdrawPage() {
       {
         onSuccess: (res) => {
           void queryClient.invalidateQueries({ queryKey: ['wallet'] });
-          void navigate({ to: '/withdrawals/$id', params: { id: res.withdrawal.id } });
+          haptic('success');
+          void navigate({ to: '/withdrawals/$id', params: { id: res.withdrawal.id }, replace: true });
         },
-        onError: () => setCode(''),
+        onError: () => {
+          haptic('error');
+          setCode('');
+        },
       },
     );
   }
@@ -123,7 +132,7 @@ export function WithdrawPage() {
       header={header}
       footer={
         <ScreenFooter>
-          <Button variant="primary" size="lg" fullWidth loading={requestOtp.isPending} isDisabled={requestOtp.isPending} onPress={send}>
+          <Button variant="primary" size="lg" fullWidth loading={requestOtp.isPending} isDisabled={requestOtp.isPending || !online} onPress={send}>
             {t('withdraw.submit')}
           </Button>
         </ScreenFooter>
@@ -153,7 +162,13 @@ export function WithdrawPage() {
           titleId="wd-accounts"
           title={t('withdraw.toAccount')}
           action={
-            <TextLink chevron onPress={() => void navigate({ to: '/bank-accounts' })}>
+            <TextLink
+              chevron
+              onPress={() => {
+                withdrawDraft.keep(amount);
+                void navigate({ to: '/bank-accounts/add' });
+              }}
+            >
               {t('withdraw.addAccount')}
             </TextLink>
           }
@@ -182,12 +197,12 @@ export function WithdrawPage() {
       {requestOtp.isError ? <InlineNotice tone="danger">{errorText(requestOtp.error, t('common.error'))}</InlineNotice> : null}
       <NoteLine icon={<InfoIcon size={18} />}>{t('withdraw.ownOnlyNote')}</NoteLine>
 
-      <BottomSheet isOpen={challenge !== null} onOpenChange={(open) => !open && setChallenge(null)} title={t('withdraw.otpTitle')} closeLabel={t('common.cancel')}>
+      <BottomSheet isOpen={challenge !== null} onOpenChange={(open) => !open && setChallenge(null)} title={t('withdraw.otpTitle')} closeLabel={t('common.cancel')} isDismissable={!confirm.isPending}>
         <div className="app__stack">
           <p className="sg-t-body app__muted">{t('otp.subtitle')}</p>
           <OtpInput value={code} onChange={setCode} onComplete={confirmCode} isDisabled={confirm.isPending} isInvalid={confirm.isError} autoFocus />
           {confirm.isError ? <Alert tone="danger" title={errorText(confirm.error, t('common.error'))} /> : null}
-          <Button variant="primary" fullWidth loading={confirm.isPending} isDisabled={code.length !== 6 || confirm.isPending} onPress={() => confirmCode(code)}>
+          <Button variant="primary" fullWidth loading={confirm.isPending} isDisabled={code.length !== 6 || confirm.isPending || !online} onPress={() => confirmCode(code)}>
             {t('otp.submit')}
           </Button>
         </div>
@@ -271,7 +286,7 @@ export function WithdrawStatusPage() {
   }
   const d = w.data.withdrawal;
   if (d.state === 'RETURNED') return <ReturnedWithdrawalView withdrawal={d} />;
-  const home = () => void navigate({ to: '/' });
+  const home = () => void navigate({ to: '/', replace: true });
   const amount = formatTomanFromRial(d.amountIrr);
   const facts = (
     <DetailCard>

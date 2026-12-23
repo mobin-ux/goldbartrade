@@ -22,6 +22,7 @@ import {
 } from './icons.js';
 
 export * from './icons.js';
+export { useChangeFlash } from './motion.js';
 /** Namespace-style access: `<Icons.Home />`. */
 export const Icons = {
   Home: HomeIcon,

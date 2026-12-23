@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import {
   Button as AriaButton,
   Dialog as AriaDialog,
@@ -7,6 +7,7 @@ import {
   ModalOverlay,
 } from 'react-aria-components';
 import { CloseIcon } from '../icons.js';
+import { useSheetDrag } from '../motion.js';
 import { cx } from '../utils.js';
 
 interface OverlayBaseProps {
@@ -40,15 +41,20 @@ export function BottomSheet({
   hideClose = false,
   className,
 }: BottomSheetProps) {
+  const sheet = useRef<HTMLDivElement>(null);
+  const drag = useSheetDrag(sheet, () => onOpenChange?.(false), isDismissable);
   return (
     <ModalOverlay
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       isDismissable={isDismissable}
+      isKeyboardDismissDisabled={!isDismissable}
       className="sg-overlay sg-overlay--sheet"
     >
-      <Modal className="sg-sheet">
-        <div className="sg-sheet__handle" aria-hidden="true" />
+      <Modal ref={sheet} className="sg-sheet">
+        <div className="sg-sheet__drag" aria-hidden="true" {...drag}>
+          <div className="sg-sheet__handle" />
+        </div>
         <AriaDialog className={cx('sg-dialog', className)}>
           {({ close }) => (
             <>
@@ -60,6 +66,7 @@ export function BottomSheet({
                   <AriaButton
                     className="sg-icon-button sg-focusable"
                     aria-label={closeLabel}
+                    isDisabled={!isDismissable}
                     onPress={close}
                   >
                     <CloseIcon />

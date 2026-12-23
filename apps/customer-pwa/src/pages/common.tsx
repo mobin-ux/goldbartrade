@@ -1,8 +1,10 @@
 import { t } from '@sharghi/i18n';
 import { Alert, AppBar, Brand, Button, CloseIcon, IconButton, Skeleton, type StatusTone } from '@sharghi/ui';
-import { useNavigate, useRouter } from '@tanstack/react-router';
+import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { haptic } from '../haptics.js';
 import { HealthAlert } from '../HealthAlert.js';
+import { screenMotion, useGoBack } from '../nav.js';
 
 export type ScreenGap = 16 | 20 | 24 | 32;
 
@@ -19,10 +21,12 @@ export function Screen({
   footer?: ReactNode;
   children: ReactNode;
 }) {
+  const [motion] = useState(screenMotion.current);
+  useEffect(() => screenMotion.done(), []);
   return (
     <>
       {header}
-      <main className={`app__main app__main--gap-${gap}`}>
+      <main className={`app__main app__main--gap-${gap}${motion === 'none' ? '' : ` app__main--${motion}`}`}>
         <HealthAlert />
         {children}
       </main>
@@ -33,17 +37,8 @@ export function Screen({
 
 /** Back arrow + title; back returns to the previous screen, or to `backTo` on a deep link. */
 export function BackHeader({ title, backTo }: { title: string; backTo: string }) {
-  const router = useRouter();
-  return (
-    <AppBar
-      title={title}
-      backLabel={t('common.back')}
-      onBack={() => {
-        if (router.history.length > 1) router.history.back();
-        else void router.navigate({ to: backTo });
-      }}
-    />
-  );
+  const back = useGoBack(backTo);
+  return <AppBar title={title} backLabel={t('common.back')} onBack={back} />;
 }
 
 /** Title + close (X) at the end; closing goes to `to` (outcome and status screens). */
@@ -53,7 +48,7 @@ export function CloseHeader({ title, to = '/' }: { title: string; to?: string })
     <AppBar
       title={title}
       start={<span className="app__bar-gap" />}
-      end={<IconButton aria-label={t('trade.close')} icon={<CloseIcon />} onPress={() => void navigate({ to })} />}
+      end={<IconButton aria-label={t('trade.close')} icon={<CloseIcon />} onPress={() => void navigate({ to, replace: true })} />}
     />
   );
 }
@@ -71,9 +66,47 @@ export function useFlash() {
   return { message, show };
 }
 
-/** Copies text; a refused clipboard is ignored (the toast still confirms the tap). */
-export function copyText(text: string): void {
-  void navigator.clipboard?.writeText(text).catch(() => undefined);
+/** Copies text; false when the phone refused, so nobody pastes an old account number believing it is new. */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Older browsers and in-app web views: select it in a hidden field and copy that.
+    const focused = document.activeElement;
+    const field = document.createElement('textarea');
+    field.value = text;
+    field.readOnly = true;
+    field.className = 'sg-sr-only';
+    document.body.append(field);
+    field.select();
+    const done = typeof document.execCommand === 'function' && document.execCommand('copy');
+    field.remove();
+    if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
+    return done;
+  }
+}
+
+/** A copy button's press: copies, then says so — or says that it failed. */
+export function useCopy(show: (text: string) => void) {
+  return (text: string, done: string) =>
+    void copyText(text).then((ok) => {
+      haptic(ok ? 'tap' : 'error');
+      show(ok ? done : t('common.error'));
+    });
+}
+
+/** After a refused submit: the first field with a problem comes into view and takes the cursor. */
+export function showFirstProblem(): void {
+  requestAnimationFrame(() => {
+    const field = document.querySelector<HTMLElement>('main [aria-invalid="true"]');
+    const place = field ?? document.querySelector<HTMLElement>('main .sg-field-error');
+    if (!place) return;
+    haptic('error');
+    field?.focus({ preventScroll: true });
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    place.scrollIntoView?.({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+  });
 }
 
 export interface PageProps {
@@ -88,11 +121,7 @@ export interface PageProps {
 }
 
 export function Page({ title, header = 'back', backTo = '/', end, gap, children }: PageProps) {
-  const router = useRouter();
-  const back = () => {
-    if (router.history.length > 1) router.history.back();
-    else void router.navigate({ to: backTo });
-  };
+  const back = useGoBack(backTo);
   const bar =
     header === 'none' ? null : header === 'brand' ? (
       <AppBar

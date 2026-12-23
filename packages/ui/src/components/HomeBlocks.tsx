@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Button as AriaButton } from 'react-aria-components';
 import { ChevronIcon, TriangleIcon } from '../icons.js';
+import { useChangeFlash } from '../motion.js';
 import { cx } from '../utils.js';
 
 /* ───────── NoticeRow: one-line status link (e.g. "deposit under review") ───────── */
@@ -131,6 +132,7 @@ export function PriceTile({
   onPress,
   className,
 }: PriceTileProps) {
+  const flash = useChangeFlash(price);
   return (
     <AriaButton
       className={cx('sg-price-tile', 'sg-focusable', className)}
@@ -141,7 +143,7 @@ export function PriceTile({
         <span className="sg-price-tile__name-text">{name}</span>
       </span>
       <span className="sg-price-tile__body">
-        <span className="sg-price-tile__price">{price ?? '—'}</span>
+        <span className="sg-price-tile__price" {...(flash ? { 'data-flash': flash } : {})}>{price ?? '—'}</span>
         <span className="sg-price-tile__meta">
           {status ? (
             <span className="sg-price-tile__status">{status}</span>

@@ -1,4 +1,4 @@
-import { useRef, type ChangeEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useRef, type ChangeEvent, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { Button as AriaButton, Dialog as AriaDialog, Heading, Modal, ModalOverlay } from 'react-aria-components';
 import {
   AlertCircleIcon,
@@ -10,6 +10,7 @@ import {
   SwapIcon,
   WarningIcon,
 } from '../icons.js';
+import { useChangeFlash, useSheetDrag } from '../motion.js';
 import { cx } from '../utils.js';
 import { sanitizeAmount } from './AmountInput.js';
 
@@ -125,13 +126,14 @@ export interface RateTileProps {
 
 /** Dark price tile: icon, "قیمت خرید هر گرم", the price. */
 export function RateTile({ icon, label, value, unit, trailing, variant = 'panel' }: RateTileProps) {
+  const flash = useChangeFlash(typeof value === 'string' ? value : null);
   return (
     <div className={cx('sg-rate-tile', `sg-rate-tile--${variant}`)}>
       <span className="sg-rate-tile__icon">{icon}</span>
       <span className="sg-rate-tile__text">
         <span className="sg-rate-tile__label">{label}</span>
         <span className="sg-rate-tile__figure">
-          <span className="sg-rate-tile__value">{value}</span>
+          <span className="sg-rate-tile__value" {...(flash ? { 'data-flash': flash } : {})}>{value}</span>
           <span className="sg-rate-tile__unit">{unit}</span>
         </span>
       </span>
@@ -231,6 +233,11 @@ export function AvailableButton({
   );
 }
 AvailableButton.displayName = 'AvailableButton';
+
+/** Tells the stylesheet how long the shown amount is, so a long one shrinks instead of being cut off. */
+export function fitChars(shown: string): CSSProperties {
+  return { '--_chars': Math.max(1, shown.length) } as CSSProperties;
+}
 
 /** Groups an ASCII amount for display with Persian digits: "1234.5" → "۱٬۲۳۴٫۵". */
 export function formatAmountDisplay(raw: string): string {
@@ -341,6 +348,7 @@ export function AmountField({
           aria-invalid={invalid}
           aria-describedby={`${wordsId} ${helpId}`}
           className="sg-amount-field__input"
+          style={fitChars(formatAmountDisplay(value))}
         />
         {value !== '' ? (
           <button
@@ -764,33 +772,40 @@ export interface ActionSheetProps {
   closeLabel: string;
   children: ReactNode;
   footer?: ReactNode;
+  /** While a request is on its way: nothing closes the sheet, so it cannot look cancelled when it is not. */
+  busy?: boolean;
   /** confirm: the trade confirm sheet. menu: the trade menu sheet (TradeSheet.dc.html). */
   variant?: 'confirm' | 'menu';
 }
 
 /** Bottom sheet with the boards' header, body and footer spacing. */
-export function ActionSheet({ isOpen, onClose, title, closeLabel, children, footer, variant = 'confirm' }: ActionSheetProps) {
+export function ActionSheet({ isOpen, onClose, title, closeLabel, children, footer, busy = false, variant = 'confirm' }: ActionSheetProps) {
+  const sheet = useRef<HTMLDivElement>(null);
+  const drag = useSheetDrag(sheet, onClose, !busy);
   return (
     <ModalOverlay
       isOpen={isOpen}
       onOpenChange={(open) => !open && onClose()}
-      isDismissable
+      isDismissable={!busy}
+      isKeyboardDismissDisabled={busy}
       className="sg-action-sheet-overlay"
     >
-      <Modal className={cx('sg-action-sheet', `sg-action-sheet--${variant}`)}>
+      <Modal ref={sheet} className={cx('sg-action-sheet', `sg-action-sheet--${variant}`)}>
         <AriaDialog className="sg-action-sheet__dialog">
-          <div className="sg-action-sheet__grip" aria-hidden="true">
-            <span className="sg-action-sheet__handle" />
-          </div>
-          <div className="sg-action-sheet__header">
-            <div className="sg-action-sheet__heading">
-              <Heading slot="title" className="sg-action-sheet__title">
-                {title}
-              </Heading>
+          <div className="sg-action-sheet__drag" {...drag}>
+            <div className="sg-action-sheet__grip" aria-hidden="true">
+              <span className="sg-action-sheet__handle" />
             </div>
-            <AriaButton aria-label={closeLabel} onPress={onClose} className="sg-action-sheet__close sg-focusable">
-              <CloseIcon size={24} />
-            </AriaButton>
+            <div className="sg-action-sheet__header">
+              <div className="sg-action-sheet__heading">
+                <Heading slot="title" className="sg-action-sheet__title">
+                  {title}
+                </Heading>
+              </div>
+              <AriaButton aria-label={closeLabel} onPress={onClose} isDisabled={busy} className="sg-action-sheet__close sg-focusable">
+                <CloseIcon size={24} />
+              </AriaButton>
+            </div>
           </div>
           <div className="sg-action-sheet__body">{children}</div>
           {footer ? <div className="sg-action-sheet__footer">{footer}</div> : null}

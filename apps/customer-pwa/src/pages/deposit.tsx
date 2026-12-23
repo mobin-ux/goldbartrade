@@ -57,21 +57,16 @@ import {
 } from '@sharghi/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { api, errorText, fileToBase64, useApiQuery, useMoneyMutation } from '../api.js';
+import { useOnline } from '../online.js';
 import { accountLine, DepositDetailView } from './activity.js';
-import { BackHeader, CloseHeader, copyText, ErrorState, Screen, useFlash } from './common.js';
+import { depositDraft, type DepositReceipt } from '../drafts.js';
+import { haptic } from '../haptics.js';
+import { BackHeader, CloseHeader, ErrorState, Screen, showFirstProblem, useCopy, useFlash } from './common.js';
 
 const TERMINAL = new Set<string>(['APPROVED', 'REJECTED']);
 const RECEIPT_TYPES = ['image/jpeg', 'image/png'] as const;
-type ReceiptType = (typeof RECEIPT_TYPES)[number];
-
-interface Receipt {
-  name: string;
-  sizeKb: number;
-  contentType: ReceiptType;
-  dataBase64: string;
-}
 
 /** "۱۴۰۵/۰۸/۲۴ ۱۹:۳۵" for a Tehran instant. */
 function paidAtText(date: Date): string {
@@ -91,17 +86,21 @@ function groupIban(iban: string): string {
 /* ───────── /deposit (Deposit.dc.html) ───────── */
 
 export function DepositPage() {
+  const online = useOnline();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const flash = useFlash();
+  const copy = useCopy(flash.show);
   const info = useApiQuery(['deposit-info'], '/v1/deposit/info', depositInfoSchema);
   const banks = useApiQuery(['bank-accounts'], '/v1/bank-accounts', bankInstrumentListResponseSchema);
-  const [amount, setAmount] = useState('');
+  const [kept] = useState(depositDraft.peek);
+  useEffect(() => depositDraft.clear(), []);
+  const [typed, setAmount] = useState<string | null>(kept?.amount ?? null);
   const [cardId, setCardId] = useState<string | null>(null);
-  const [tracking, setTracking] = useState('');
-  const [paidAt, setPaidAt] = useState(() => paidAtText(new Date()));
+  const [tracking, setTracking] = useState(kept?.tracking ?? '');
+  const [paidAt, setPaidAt] = useState(() => kept?.paidAt ?? paidAtText(new Date()));
   const [picking, setPicking] = useState(false);
-  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [receipt, setReceipt] = useState<DepositReceipt | null>(kept?.receipt ?? null);
   const [receiptError, setReceiptError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
 
@@ -128,6 +127,9 @@ export function DepositPage() {
 
   const account = info.data.accounts[0] ?? null;
   const minToman = BigInt(info.data.minToman);
+  // Coming from a purchase that was short: start with what was missing, or the smallest deposit.
+  const short = kept?.shortToman;
+  const amount = typed ?? (short === undefined ? '' : (short > minToman ? short : minToman).toString());
   const cards = banks.data.instruments.filter((i) => i.kind === 'CARD' && i.status === 'VERIFIED');
   const selected = cards.some((c) => c.id === cardId) ? cardId : (cards[0]?.id ?? null);
   const trackingValue = normaliseDigits(tracking).trim();
@@ -165,7 +167,7 @@ export function DepositPage() {
 
   function send() {
     setTried(true);
-    if (!account || selected === null || paidAtDate === null || amount === '') return;
+    if (!account || selected === null || paidAtDate === null || amount === '') return showFirstProblem();
     const body = {
       amountToman: amount,
       sourceCardId: selected,
@@ -174,18 +176,21 @@ export function DepositPage() {
       paidAt: paidAtDate.toISOString(),
       ...(receipt ? { receipt: { contentType: receipt.contentType, dataBase64: receipt.dataBase64 } } : {}),
     };
-    if (amountError || paidAtError || !depositSubmitSchema.safeParse(body).success) return;
+    if (amountError || paidAtError || !depositSubmitSchema.safeParse(body).success) return showFirstProblem();
     submit.mutate(body, {
       onSuccess: (res) => {
         void queryClient.invalidateQueries({ queryKey: ['wallet'] });
-        void navigate({ to: '/deposit/$id', params: { id: res.deposit.id } });
+        void queryClient.invalidateQueries({ queryKey: ['deposits'] });
+        haptic('success');
+        // In place of the form: "back" must not lead to an empty form that asks to be sent again.
+        void navigate({ to: '/deposit/$id', params: { id: res.deposit.id }, replace: true });
       },
     });
   }
 
-  const copy = (value: string, message: string) => {
-    copyText(value);
-    flash.show(message);
+  const addCard = () => {
+    depositDraft.keep({ amount, tracking, paidAt, receipt });
+    void navigate({ to: '/bank-accounts/add' });
   };
 
   return (
@@ -193,7 +198,7 @@ export function DepositPage() {
       header={header}
       footer={
         <ScreenFooter>
-          <Button variant="primary" size="lg" fullWidth loading={submit.isPending} isDisabled={submit.isPending} onPress={send}>
+          <Button variant="primary" size="lg" fullWidth loading={submit.isPending} isDisabled={submit.isPending || !online} onPress={send}>
             {t('deposit.submit')}
           </Button>
         </ScreenFooter>
@@ -248,7 +253,7 @@ export function DepositPage() {
           <FieldHead
             id="dep-card-label"
             label={t('deposit.fromCard')}
-            action={<TextLink onPress={() => void navigate({ to: '/bank-accounts/add' })}>{t('deposit.addCard')}</TextLink>}
+            action={<TextLink onPress={addCard}>{t('deposit.addCard')}</TextLink>}
           />
           {cards.length > 0 ? (
             <ChoiceTiles
@@ -462,7 +467,7 @@ export function DepositResultPage() {
         header={<BackHeader title={t('deposit.status')} backTo="/transactions" />}
         footer={
           <ScreenFooter>
-            <Button variant="primary" size="lg" fullWidth onPress={() => void navigate({ to: '/deposit' })}>
+            <Button variant="primary" size="lg" fullWidth onPress={() => void navigate({ to: '/deposit', replace: true })}>
               {t('deposit.retryOwnCard')}
             </Button>
           </ScreenFooter>
@@ -498,10 +503,10 @@ export function DepositResultPage() {
       header={header}
       footer={
         <ScreenFooter>
-          <Button variant="primary" size="lg" fullWidth onPress={() => void navigate({ to: '/wallet' })}>
+          <Button variant="primary" size="lg" fullWidth onPress={() => void navigate({ to: '/wallet', replace: true })}>
             {t('deposit.backToWallet')}
           </Button>
-          <Button variant="ghost" fullWidth onPress={() => void navigate({ to: '/transactions' })}>
+          <Button variant="ghost" fullWidth onPress={() => void navigate({ to: '/transactions', replace: true })}>
             {t('deposit.viewTransactions')}
           </Button>
         </ScreenFooter>

@@ -50,11 +50,12 @@ function mixLabel(cash: bigint, metal: bigint) {
   return `${t('assets.mixLabelBefore')} ${toPersianDigits(cash)} ${t('assets.percentWord')} ${t('assets.mixCash')}، ${toPersianDigits(metal)} ${t('assets.percentWord')} ${t('assets.mixMetal')}`;
 }
 
+const useBuyPrices = () =>
+  useApiQuery(['prices', 'BUY'], '/v1/prices', publishedPriceListResponseSchema, { refetchInterval: 30_000 });
+
 /** Cash, gold and coins at the published buy prices (OPEN_QUESTIONS UI-1); display only. */
 function useValuation(wallet: Wallet) {
-  const prices = useApiQuery(['prices', 'BUY'], '/v1/prices', publishedPriceListResponseSchema, {
-    refetchInterval: 30_000,
-  });
+  const prices = useBuyPrices();
   const gold = priceOf(prices.data?.prices, 'GOLD_750');
   const coin = priceOf(prices.data?.prices, 'EMAMI_COIN');
   if (gold === null || coin === null) return null;
@@ -227,6 +228,8 @@ function DeliveryRow() {
 /** Assets tab (Wallet.dc.html), ending with the physical delivery row (Phase 6b). */
 export function WalletPage() {
   const wallet = useApiQuery(['wallet'], '/v1/wallet', walletResponseSchema);
+  // Asked for along with the wallet, so the total and its bar do not push the page down a moment later.
+  const prices = useBuyPrices();
   if (wallet.isError) {
     return (
       <Screen header={header} gap={20}>
@@ -234,7 +237,7 @@ export function WalletPage() {
       </Screen>
     );
   }
-  if (!wallet.data) {
+  if (!wallet.data || (prices.isPending && prices.failureCount === 0)) {
     return (
       <Screen header={header} gap={20}>
         <Skeleton height={120} />

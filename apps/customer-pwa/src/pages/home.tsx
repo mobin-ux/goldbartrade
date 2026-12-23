@@ -46,6 +46,7 @@ import {
 import { useNavigate } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { useApiQuery, useCustomerStream } from '../api.js';
+import { useOnline } from '../online.js';
 import { Screen } from './common.js';
 import { HomeBanner } from './news.js';
 
@@ -258,7 +259,8 @@ function GettingStarted({ wallet }: { wallet: Wallet }) {
   const me = useApiQuery(['profile'], '/v1/profile', profileResponseSchema);
   const banks = useApiQuery(['bank-accounts'], '/v1/bank-accounts', bankInstrumentListResponseSchema);
   const deposits = useApiQuery(['deposits'], '/v1/deposits', depositListResponseSchema);
-  if (!me.data || !banks.data || !deposits.data) return null;
+  // Someone new always gets this card, so its place is kept; for the others it may never appear.
+  if (!me.data || !banks.data || !deposits.data) return holdsAnything(wallet) || me.isError || banks.isError || deposits.isError ? null : <Skeleton height={240} />;
 
   const instruments = banks.data.instruments;
   const bankDone = instruments.some((b) => b.status === 'VERIFIED');
@@ -326,11 +328,14 @@ function GettingStarted({ wallet }: { wallet: Wallet }) {
   );
 }
 
-/** Before the first deposit: an empty wallet and no approved deposit yet. */
-function useFirstDepositPending(wallet: Wallet | undefined): boolean {
+/** Before the first deposit: an empty wallet and no approved deposit yet. `known` once that can be told. */
+function useFirstDeposit(wallet: Wallet | undefined): { known: boolean; pending: boolean } {
   const deposits = useApiQuery(['deposits'], '/v1/deposits', depositListResponseSchema);
-  if (!wallet || !deposits.data) return false;
-  return !holdsAnything(wallet) && !deposits.data.deposits.some((d) => d.state === 'APPROVED');
+  // A failed try is not waited for: the balances matter more than the note under them.
+  const known = !deposits.isPending || deposits.failureCount > 0;
+  if (!wallet || !deposits.data) return { known, pending: false };
+  const pending = !holdsAnything(wallet) && !deposits.data.deposits.some((d) => d.state === 'APPROVED');
+  return { known, pending };
 }
 
 function change(p: PublishedPriceView) {
@@ -342,12 +347,13 @@ function change(p: PublishedPriceView) {
 
 /** Published BUY prices (server figures only), live over SSE. */
 export function PriceStrip() {
+  const online = useOnline();
   const navigate = useNavigate();
   const prices = useApiQuery(['prices', 'BUY'], '/v1/prices', publishedPriceListResponseSchema, {
     refetchInterval: 30_000,
   });
   useCustomerStream({ price: [['prices', 'BUY']] });
-  if (prices.isPending) return <Skeleton height={150} />;
+  if (prices.isPending) return <Skeleton height={156} />;
   const list = prices.data?.prices ?? [];
   const latest = list.reduce((a, p) => (p.publishedAt > a ? p.publishedAt : a), '');
   return (
@@ -362,7 +368,7 @@ export function PriceStrip() {
           const p = list.find((x) => x.instrument === instrument);
           // a failed refresh leaves the last prices on screen, but they are no longer live
           const status =
-            prices.isError || p?.stale ? t('home.priceUpdating') : p ? undefined : t('home.noPrice');
+            prices.isError || p?.stale || (p && !online) ? t('home.priceUpdating') : p ? undefined : t('home.noPrice');
           return (
             <PriceTile
               key={instrument}
@@ -395,17 +401,18 @@ export function Home() {
   const prices = useApiQuery(['prices', 'BUY'], '/v1/prices', publishedPriceListResponseSchema, {
     refetchInterval: 30_000,
   });
-  const firstDepositPending = useFirstDepositPending(wallet.data?.wallet);
+  const firstDeposit = useFirstDeposit(wallet.data?.wallet);
   return (
     <Screen header={<HomeHeader />} gap={24}>
-      {wallet.data ? (
+      {/* Shown together with the row for a deposit under review, so nothing moves down after it. */}
+      {wallet.data && firstDeposit.known ? (
         <Holdings
           wallet={wallet.data.wallet}
           prices={prices.data?.prices}
-          firstDepositPending={firstDepositPending}
+          firstDepositPending={firstDeposit.pending}
         />
       ) : (
-        <Skeleton height={228} />
+        <Skeleton height={248} />
       )}
       <HomeBanner />
       <PendingDeposit />

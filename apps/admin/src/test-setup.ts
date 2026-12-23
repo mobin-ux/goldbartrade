@@ -1,3 +1,4 @@
+import '@sharghi/i18n/admin';
 import { configure } from '@testing-library/react';
 
 // CI runs these suites beside the API's database suites; under that load a screen can take more

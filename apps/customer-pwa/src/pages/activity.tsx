@@ -47,7 +47,8 @@ import {
 import { useNavigate, useParams, type NavigateOptions } from '@tanstack/react-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useApiQuery } from '../api.js';
-import { BackHeader, Empty, ErrorState, Loading, Screen } from './common.js';
+import { useEntryFilter } from '../nav.js';
+import { BackHeader, Empty, ErrorState, Loading, Screen, useCopy } from './common.js';
 
 /* ───────── One list of trades, deposits and withdrawals (Transactions.dc.html) ───────── */
 
@@ -190,7 +191,8 @@ export function groupByDay(entries: readonly Entry[], now: Date): { title: strin
 
 export function TransactionsPage() {
   const navigate = useNavigate();
-  const [filter, setFilter] = useState<ActivityFilter>('all');
+  const [kept, setFilter] = useEntryFilter();
+  const filter = ACTIVITY_FILTERS.find((f) => f === kept) ?? 'all';
   const orders = useApiQuery(['orders'], '/v1/orders', orderListResponseSchema);
   const deposits = useApiQuery(['deposits'], '/v1/deposits', depositListResponseSchema);
   const withdrawals = useApiQuery(['withdrawals'], '/v1/withdrawals', withdrawalListResponseSchema);
@@ -224,7 +226,7 @@ export function TransactionsPage() {
       <FilterChips
         label={t('tx.filter')}
         value={filter}
-        onChange={(id) => setFilter(id as ActivityFilter)}
+        onChange={setFilter}
         options={ACTIVITY_FILTERS.map((id) => ({ id, label: t(`tx.filter.${id}`) }))}
       />
       {groups.length === 0 ? (
@@ -294,6 +296,7 @@ function DetailScreen({ footer, children }: { footer?: ReactNode; children: Reac
 
 function CodeRow({ code }: { code: string }) {
   const [flash, setFlash] = useFlash();
+  const copy = useCopy(setFlash);
   return (
     <>
       <DetailCodeRow
@@ -301,10 +304,7 @@ function CodeRow({ code }: { code: string }) {
         code={code}
         copyLabel={t('tx.copyCode')}
         onCopy={() => {
-          void navigator.clipboard?.writeText(code).then(
-            () => setFlash(t('tx.copied')),
-            () => undefined,
-          );
+          copy(code, t('tx.copied'));
         }}
       />
       {flash ? <FlashToast>{flash}</FlashToast> : null}

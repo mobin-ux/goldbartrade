@@ -9,7 +9,7 @@ import {
   type QuoteView,
 } from '@sharghi/contracts';
 import { useMutation, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { useRouter } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
 import { API_URL } from './health.js';
 
@@ -115,9 +115,25 @@ export async function api<T = unknown>(path: string, options: RequestOptions = {
   return schema ? schema.parse(json) : (json as T);
 }
 
+/**
+ * Sign-in as this tab knows it, in memory only. `wanted` is the screen that asked for a sign-in, to go
+ * back to afterwards; `signedIn` keeps "back" from showing the login form to someone signed in.
+ */
+export const session = {
+  wanted: null as string | null,
+  signedIn: false,
+  /** Signed out on purpose, or by the lock: the next sign-in starts at home. */
+  end(): void {
+    session.wanted = null;
+    session.signedIn = false;
+  },
+};
+
+const SIGN_IN_PATHS: ReadonlySet<string> = new Set(['/login', '/otp']);
+
 /** Query that sends the user to /login when the session is missing or expired. */
 export function useApiQuery<T>(key: readonly unknown[], path: string, schema?: Parser<T>, options: Partial<UseQueryOptions<T>> = {}) {
-  const navigate = useNavigate();
+  const router = useRouter();
   const query = useQuery<T>({
     queryKey: key,
     queryFn: () => api<T>(path, {}, schema),
@@ -126,9 +142,14 @@ export function useApiQuery<T>(key: readonly unknown[], path: string, schema?: P
   });
   useEffect(() => {
     if (query.error instanceof ApiError && query.error.status === 401) {
-      void navigate({ to: '/login' });
+      session.signedIn = false;
+      // Several queries fail together: the first one has already moved on.
+      const { pathname, href } = router.history.location;
+      if (SIGN_IN_PATHS.has(pathname)) return;
+      session.wanted = href;
+      void router.navigate({ to: '/login', replace: true });
     }
-  }, [query.error, navigate]);
+  }, [query.error, router]);
   return query;
 }
 
@@ -139,6 +160,9 @@ export function useApiQuery<T>(key: readonly unknown[], path: string, schema?: P
 export function useMoneyMutation<TVars, TResult>(run: (vars: TVars, key: string) => Promise<TResult>) {
   const keyRef = useRef<string>(newIdempotencyKey());
   const mutation = useMutation<TResult, Error, TVars>({
+    // Never queued: by default a request made offline waits and goes out by itself on reconnect,
+    // which could send an order or a withdrawal long after the customer gave up on it.
+    networkMode: 'always',
     mutationFn: (vars) => run(vars, keyRef.current),
     onSuccess: () => {
       keyRef.current = newIdempotencyKey();
