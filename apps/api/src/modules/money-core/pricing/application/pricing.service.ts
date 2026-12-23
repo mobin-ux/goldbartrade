@@ -1,9 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ErrorCode, type PublishedPriceView, type StaffPublishedPrice, type StaffPricingView } from '@sharghi/contracts';
-import { asPpm, publishCustomerPrices, type CustomerPrices } from '@sharghi/money';
+import { asPpm, isPriceSpike, publishCustomerPrices, type CustomerPrices } from '@sharghi/money';
 import { sql } from 'kysely';
 import { ApiException, fail, type RequestMeta, type ServiceResult } from '../../../../common/http.js';
-import { withTransaction, type Db } from '../../../../db/kysely.js';
+import type { Db } from '../../../../db/kysely.js';
 import { KYSELY } from '../../../../db/tokens.js';
 import type { InstrumentCode, TradeSide } from '../../../../db/types.js';
 import { PRICE_FEED_PORT, type PriceFeedPort } from '../../../platform/adapters/ports.js';
@@ -216,10 +216,34 @@ export class PricingService {
     };
   }
 
-  /** Feed → `price_ticks` (adapter call first, then a short transaction). */
-  async ingestFromFeed(instrument: InstrumentCode): Promise<TickRow> {
-    const obs = await this.fetchFeed(instrument);
-    return withTransaction(this.db, (trx) => this.recordTick(trx, obs));
+  /**
+   * A feed price staff bring in by hand (ingest / publish). It may pass the poller's spike filter to
+   * re-baseline after a genuine move (W-7), but not the wider limit on hand-set prices (P3-55): one
+   * person must not be able to publish a broken feed value.
+   */
+  async recordStaffTick(trx: Db, obs: FeedObservation): Promise<TickRow> {
+    await this.assertMidAllowed(trx, obs.instrument, obs.midToman);
+    return this.recordTick(trx, obs);
+  }
+
+  /** The mid customers trade on now: the last published one, else the last accepted feed tick. */
+  async midInForce(instrument: InstrumentCode, trx?: Db): Promise<bigint | null> {
+    const [published] = await this.getLatestPublished(instrument, trx);
+    return published?.midToman ?? (await this.latestTick(instrument, trx))?.midToman ?? null;
+  }
+
+  /** Refuses a hand-set mid too far from the one in force; the very first price has nothing to compare with. */
+  async assertMidAllowed(trx: Db, instrument: InstrumentCode, next: bigint): Promise<void> {
+    const current = await this.midInForce(instrument, trx);
+    if (current === null) return;
+    const limitPpm = await this.settings.getBigInt('pricing.manual_max_move_ppm', trx);
+    if (!isPriceSpike(current, next, asPpm(limitPpm))) return;
+    throw new ApiException(
+      422,
+      ErrorCode.PRICE_MOVE_TOO_LARGE,
+      `${instrument}: ${next} is more than ${limitPpm} ppm from the current ${current} (pricing.manual_max_move_ppm)`,
+      { currentMidToman: current.toString(), midToman: next.toString(), limitPpm: limitPpm.toString() },
+    );
   }
 
   async latestTick(instrument: InstrumentCode, trx?: Db): Promise<TickRow | null> {
@@ -369,6 +393,7 @@ export class PricingService {
     if (input.effectiveUntil.getTime() <= now.getTime()) {
       throw new ApiException(409, ErrorCode.VALIDATION, 'Manual price effectiveUntil is already in the past');
     }
+    await this.assertMidAllowed(trx, input.instrument, input.midToman);
     await trx
       .updateTable('manual_prices')
       .set({ state: 'EXPIRED' })
@@ -451,12 +476,14 @@ export class PricingService {
         };
       }),
     );
-    const [buy, sell, fee, spike, quoteValidity] = await Promise.all([
+    const [buy, sell, fee, spike, quoteValidity, manualMaxMove, maxSpreadFee] = await Promise.all([
       this.settings.getBigInt(SPREAD_FEE_KEYS.buySpreadPpm),
       this.settings.getBigInt(SPREAD_FEE_KEYS.sellSpreadPpm),
       this.settings.getBigInt(SPREAD_FEE_KEYS.feePpm),
       this.settings.getInt('pricing.spike_ppm_per_minute'),
       this.settings.getInt('trading.quote_validity_seconds'),
+      this.settings.getInt('pricing.manual_max_move_ppm'),
+      this.settings.getInt('pricing.max_spread_fee_ppm'),
     ]);
     return {
       instruments,
@@ -467,6 +494,8 @@ export class PricingService {
         stalenessSeconds: window,
         spikePpmPerMinute: spike,
         quoteValiditySeconds: quoteValidity,
+        manualMaxMovePpm: manualMaxMove,
+        maxSpreadFeePpm: maxSpreadFee,
       },
       now: now.toISOString(),
     };

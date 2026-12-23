@@ -4,7 +4,7 @@ import {
   resetStaff2faPayloadSchema,
   setManualPricePayloadSchema,
   updateSettingMoneyPayloadSchema,
-  type ApprovalType, type StaffApprovalView, type StaffPricingChange, type StaffShell } from '@sharghi/contracts';
+  type ApprovalType, type StaffApprovalView, type StaffPricingChange, type StaffPricingView, type StaffShell } from '@sharghi/contracts';
 import { fillMessage, formatTehranJalali, formatToman, t, toPersianDigits, type MessageKey } from '@sharghi/i18n';
 import { Alert, Button, Dialog, TextField } from '@sharghi/ui';
 import { useQueryClient } from '@tanstack/react-query';
@@ -12,7 +12,7 @@ import { useState } from 'react';
 import { useStaffAction, useStaffQuery } from '../api.js';
 import * as I from '../icons.js';
 import { AdmCard, AdmPageHead, Flash, LoadError, StatusDot, TableSkeleton, useFlash } from './common.js';
-import { changeText } from './pricing.js';
+import { changeText, moveText } from './pricing.js';
 import { HandoffPanel, roleLabel } from './staff.js';
 
 const APPROVALS_KEY = ['staff-approvals'] as const;
@@ -95,12 +95,22 @@ function describe(a: StaffApprovalView, change: StaffPricingChange | undefined):
   return { title: typeLabel, details: [] };
 }
 
-function PendingCard({ a, change, mine, onFlash }: { a: StaffApprovalView; change: StaffPricingChange | undefined; mine: boolean; onFlash: (m: string) => void }) {
+/** How far a waiting manual price is from the current one, so the second person can judge it. */
+function manualMove(a: StaffApprovalView, pricing: StaffPricingView | undefined): string | null {
+  const p = a.type === 'SET_MANUAL_PRICE' ? setManualPricePayloadSchema.safeParse(a.payload) : null;
+  if (!p?.success) return null;
+  const i = pricing?.instruments.find((x) => x.instrument === p.data.instrumentCode);
+  const current = i?.latest?.midToman ?? i?.latestTick?.midToman;
+  return current ? moveText(current, p.data.midToman) : null;
+}
+
+function PendingCard({ a, change, move, mine, onFlash }: { a: StaffApprovalView; change: StaffPricingChange | undefined; move: string | null; mine: boolean; onFlash: (m: string) => void }) {
   const action = useStaffAction([...INVALIDATE]);
   const queryClient = useQueryClient();
   const [dialog, setDialog] = useState<'approve' | 'reject' | null>(null);
   const [reason, setReason] = useState('');
-  const { title, details } = describe(a, change);
+  const { title, details: lines } = describe(a, change);
+  const details = move ? [...lines, move] : lines;
 
   async function decide() {
     const res =
@@ -146,7 +156,7 @@ function PendingCard({ a, change, mine, onFlash }: { a: StaffApprovalView; chang
         onOpenChange={(open) => (open ? undefined : setDialog(null))}
         role="alertdialog"
         title={dialog === 'approve' ? t('admin.approvals.approveTitle') : t('admin.approvals.rejectTitle')}
-        description={dialog === 'approve' ? `${title} · ${t('admin.approvals.approveText')}` : title}
+        description={dialog === 'approve' ? [title, ...details, t('admin.approvals.approveText')].join(' · ') : title}
         footerRow
         footer={
           <>
@@ -228,6 +238,7 @@ export function ApprovalsPage() {
   const pending = useStaffQuery<{ approvals: StaffApprovalView[] }>([...APPROVALS_KEY, 'PENDING'], '/v1/staff/approvals?state=PENDING', { refetchIntervalMs: 15_000 });
   const all = useStaffQuery<{ approvals: StaffApprovalView[] }>([...APPROVALS_KEY, 'ALL'], '/v1/staff/approvals', { refetchIntervalMs: 30_000 });
   const changes = useStaffQuery<{ changes: StaffPricingChange[] }>(['staff-pricing-changes'], '/v1/staff/pricing/changes');
+  const pricing = useStaffQuery<{ pricing: StaffPricingView }>(['staff-pricing'], '/v1/staff/pricing', { refetchIntervalMs: 15_000 });
   const shell = useStaffQuery<{ shell: StaffShell }>(['staff-shell'], '/v1/staff/dashboard/shell', { refetchIntervalMs: 30_000 });
   const flash = useFlash();
   const me = shell.data?.shell.staff.id;
@@ -247,10 +258,10 @@ export function ApprovalsPage() {
       <div className="adm-split">
         <div className="adm-stack">
           {pending.isLoading ? <TableSkeleton /> : null}
-          {pending.error ? <LoadError /> : null}
+          {pending.error ? <LoadError error={pending.error} /> : null}
           {pending.data && open.length === 0 ? <p className="adm-empty adm-card adm-card__body">{t('admin.approvals.none')}</p> : null}
           {open.map((a) => (
-            <PendingCard key={a.id} a={a} change={byId.get(a.id)} mine={a.makerId === me} onFlash={flash.show} />
+            <PendingCard key={a.id} a={a} change={byId.get(a.id)} move={manualMove(a, pricing.data?.pricing)} mine={a.makerId === me} onFlash={flash.show} />
           ))}
           <RecentCard rows={decided} changes={byId} />
         </div>

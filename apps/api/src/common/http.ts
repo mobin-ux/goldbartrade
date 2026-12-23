@@ -11,7 +11,18 @@ export class ApiException extends HttpException {
   }
 }
 
+/** PostgreSQL text cannot hold U+0000, so no input may carry one (it would fail as a 500). */
+function hasNul(value: unknown): boolean {
+  if (typeof value === 'string') return value.includes('\u0000');
+  if (Array.isArray(value)) return value.some(hasNul);
+  if (typeof value === 'object' && value !== null) return Object.entries(value).some(([k, v]) => k.includes('\u0000') || hasNul(v));
+  return false;
+}
+
 export function parseBody<S extends z.ZodType>(schema: S, body: unknown): z.output<S> {
+  if (hasNul(body)) {
+    throw new ApiException(400, ErrorCode.VALIDATION, 'Text may not contain a NUL character');
+  }
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
     throw new ApiException(400, ErrorCode.VALIDATION, 'Request validation failed', parsed.error.issues);

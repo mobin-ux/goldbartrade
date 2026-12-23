@@ -75,7 +75,7 @@ export function DayBalanceDialog({ date, dayLabel, iban, onClose, onDone }: { da
     >
       <div className="adm-dlg__body">
         <p className="adm-dlg__text">{t('admin.balance.text')}</p>
-        {seg.isError ? <LoadError /> : null}
+        {seg.isError ? <LoadError error={seg.error} /> : null}
         {accounts.length > 1 ? (
           <div className="adm-field">
             <label htmlFor="bal-account" className="adm-field__label">
@@ -117,7 +117,7 @@ function DayLines({ date, iban, onChange }: { date: string; iban: string; onChan
   if (draft.isPending) return <TableSkeleton />;
   if (draft.isError) {
     const code = (draft.error as { code?: string }).code ?? '';
-    return ERRORS[code] ? <Alert tone="info" title={t(ERRORS[code])} /> : <LoadError />;
+    return ERRORS[code] ? <Alert tone="info" title={t(ERRORS[code])} /> : <LoadError error={draft.error} />;
   }
   const d = draft.data.draft;
   // what was recorded during the day is expected in the bank; what came later only if the bank shows it

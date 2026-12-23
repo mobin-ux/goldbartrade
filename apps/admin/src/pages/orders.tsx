@@ -188,7 +188,7 @@ export function OrdersPage() {
         {list.isPending ? (
           <TableSkeleton />
         ) : list.isError || !d ? (
-          <LoadError />
+          <LoadError error={list.error} />
         ) : (
           <>
             <div className="adm-hscroll">
@@ -420,7 +420,7 @@ export function OrderDetailPage() {
     return (
       <>
         <AdmPageHead title={t('admin.orderDetail.title')} />
-        <LoadError />
+        <LoadError error={detail.error} />
       </>
     );
   }

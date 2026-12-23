@@ -145,7 +145,7 @@ export function CounterpartiesPage() {
         {q.isPending ? (
           <TableSkeleton />
         ) : q.isError || !list ? (
-          <LoadError />
+          <LoadError error={q.error} />
         ) : (
           <div className="adm-hscroll">
             <table className="adm-tbl adm-cp__tbl" aria-label={t('admin.counterparties')}>
@@ -281,7 +281,7 @@ function Detail({ id, onFlash }: { id: string; onFlash: (m: string) => void }) {
   const [dialog, setDialog] = useState<'terms' | 'suspend' | null>(null);
   const c = q.data?.counterparty;
   if (q.isPending) return <TableSkeleton />;
-  if (q.isError || !c) return <LoadError />;
+  if (q.isError || !c) return <LoadError error={q.error} />;
   const gold = c.unit === 'XAU750_MG';
   const suspended = c.status === 'SUSPENDED';
   return (

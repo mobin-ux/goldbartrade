@@ -82,7 +82,7 @@ export function KycReviewPage() {
               {list.isPending ? (
                 <TableSkeleton />
               ) : list.isError || !d ? (
-                <LoadError />
+                <LoadError error={list.error} />
               ) : rows.length === 0 ? (
                 <p className="adm-empty">{t('admin.kyc.empty')}</p>
               ) : (

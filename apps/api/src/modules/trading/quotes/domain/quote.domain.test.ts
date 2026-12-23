@@ -47,7 +47,8 @@ describe('computeQuoteAmounts', () => {
 
   it('BUY coin by Toman and by quantity', () => {
     const byToman = computeQuoteAmounts({ instrument: 'EMAMI_COIN', side: 'BUY', inputMode: 'TOMAN', amountToman: 200_000_000n }, 85_900_000n, FEE);
-    expect(byToman).toMatchObject({ quantity: 2n, totalIrr: 2_000_000_000n });
+    // two coins with their fee, not the whole 200,000,000 Toman typed (P3-21)
+    expect(byToman).toMatchObject({ quantity: 2n, grossIrr: 1_718_000_000n, feeIrr: 8_590_000n, totalIrr: 1_726_590_000n });
     const byQty = computeQuoteAmounts({ instrument: 'EMAMI_COIN', side: 'BUY', inputMode: 'QUANTITY', quantity: 2n }, 85_900_000n, FEE);
     expect(byQty).toMatchObject({ quantity: 2n, grossIrr: 1_718_000_000n, feeIrr: 8_590_000n, totalIrr: 1_726_590_000n });
   });

@@ -115,7 +115,7 @@ export function HedgePage() {
       {q.isPending ? (
         <TableSkeleton />
       ) : q.isError || !v ? (
-        <LoadError />
+        <LoadError error={q.error} />
       ) : (
         <>
           {v.breached ? (
@@ -828,7 +828,7 @@ function TradesCard({
         {q.isPending ? (
           <TableSkeleton />
         ) : q.isError || !list ? (
-          <LoadError />
+          <LoadError error={q.error} />
         ) : (
           <div className="adm-hscroll">
             <table className="adm-tbl adm-hdg__ttbl" aria-label={t('admin.hedge.trades')}>

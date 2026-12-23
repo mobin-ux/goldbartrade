@@ -132,7 +132,7 @@ export function TreasuryPage() {
       {q.isPending ? (
         <TableSkeleton />
       ) : q.isError || !v ? (
-        <LoadError />
+        <LoadError error={q.error} />
       ) : (
         <>
           <CountDiffAlert v={v} onFlash={flash.show} />
@@ -366,7 +366,7 @@ function PiecesCard() {
       {q.isPending ? (
         <TableSkeleton />
       ) : q.isError || !list ? (
-        <LoadError />
+        <LoadError error={q.error} />
       ) : (
         <>
           <div className="adm-hscroll">

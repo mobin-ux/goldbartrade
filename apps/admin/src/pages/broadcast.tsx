@@ -41,7 +41,7 @@ export function BroadcastPage() {
       {list.isPending ? (
         <TableSkeleton />
       ) : list.isError ? (
-        <LoadError />
+        <LoadError error={list.error} />
       ) : (
         <div className="adm-split adm-bc">
           <div className="adm-stack">

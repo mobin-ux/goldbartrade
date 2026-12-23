@@ -255,7 +255,7 @@ export function SettingsPage() {
     return (
       <>
         {head()}
-        <LoadError />
+        <LoadError error={settings.error ?? policies.error} />
       </>
     );
   }

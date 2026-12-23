@@ -74,7 +74,7 @@ export function StaffPage() {
     return (
       <>
         <AdmPageHead title={t('admin.nav.staff')} subtitle={t('admin.staff.subtitle')} />
-        <LoadError />
+        <LoadError error={q.error} />
       </>
     );
   }

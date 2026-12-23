@@ -142,7 +142,7 @@ export function SupportPage() {
           {list.isPending ? (
             <TableSkeleton />
           ) : list.isError || !d ? (
-            <LoadError />
+            <LoadError error={list.error} />
           ) : rows.length === 0 ? (
             <p className="adm-empty adm-card__body">{t('admin.sup.empty')}</p>
           ) : (
@@ -247,7 +247,7 @@ function TicketCard({ id, onFlash }: { id: string; onFlash: (m: string) => void 
       </AdmCard>
     );
   }
-  if (q.isError) return <LoadError />;
+  if (q.isError) return <LoadError error={q.error} />;
   const { ticket: x, messages, agents } = q.data;
   const closed = x.state === 'CLOSED';
   const name = nameOf(x.customer);
@@ -397,7 +397,7 @@ function CannedDialog({ onClose, onFlash }: { onClose: () => void; onFlash: (m: 
     >
       <div className="adm-dlg__body">
         <p className="adm-dlg__text">{t('admin.sup.cannedHint')}</p>
-        {q.isPending ? <TableSkeleton /> : q.isError ? <LoadError /> : null}
+        {q.isPending ? <TableSkeleton /> : q.isError ? <LoadError error={q.error} /> : null}
         {q.data && q.data.replies.length === 0 ? <p className="adm-empty">{t('admin.sup.cannedEmpty')}</p> : null}
         {(q.data?.replies ?? []).map((r) => (
           <CannedForm key={r.id} reply={r} onFlash={onFlash} />

@@ -142,7 +142,7 @@ export function AuditPage() {
         {list.isPending ? (
           <TableSkeleton />
         ) : list.isError || !d ? (
-          <LoadError />
+          <LoadError error={list.error} />
         ) : (
           <>
             <div className="adm-hscroll">

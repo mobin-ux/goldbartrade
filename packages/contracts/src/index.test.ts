@@ -13,6 +13,8 @@ import {
   newIdempotencyKey,
   setKillSwitchSchema,
   specialDayUpsertSchema,
+  businessDateSchema,
+  staffOrderListQuerySchema,
   staffMarketPatchSchema,
   tomanAmountSchema,
   updateSpreadFeePayloadSchema,
@@ -116,5 +118,16 @@ describe('contracts', () => {
       checks: { database: 'skipped', cache: 'skipped' },
     });
     expect(parsed.status).toBe('ok');
+  });
+});
+
+describe('calendar days', () => {
+  it('takes only days that exist, which PostgreSQL would otherwise refuse', () => {
+    for (const ok of ['2026-02-28', '2028-02-29', '2026-12-31']) expect(businessDateSchema.safeParse(ok).success, ok).toBe(true);
+    for (const bad of ['2026-02-31', '2026-02-29', '2026-13-01', '2026-00-10', '2026-04-31', '0000-01-01', '2026-2-1', ' 2026-02-01']) {
+      expect(businessDateSchema.safeParse(bad).success, bad).toBe(false);
+      expect(staffOrderListQuerySchema.safeParse({ from: bad }).success, bad).toBe(false);
+      expect(specialDayUpsertSchema.safeParse({ day: bad, kind: 'HOLIDAY' }).success, bad).toBe(false);
+    }
   });
 });

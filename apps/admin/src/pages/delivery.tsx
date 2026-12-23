@@ -132,7 +132,7 @@ export function DeliveryPage() {
           {list.isPending ? (
             <TableSkeleton />
           ) : list.isError || !d ? (
-            <LoadError />
+            <LoadError error={list.error} />
           ) : (
             <div className="adm-hscroll">
               <table className="adm-tbl adm-dlv__tbl" aria-label={t('admin.dlv.list')}>
@@ -210,7 +210,7 @@ function DetailCard({ id, onFlash }: { id: string; onFlash: (m: string) => void 
       </AdmCard>
     );
   }
-  if (q.isError) return <LoadError />;
+  if (q.isError) return <LoadError error={q.error} />;
   const detail = q.data;
   const r = detail.delivery;
   const open = r.status === 'REQUESTED' || r.status === 'READY';

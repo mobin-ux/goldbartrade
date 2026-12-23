@@ -446,7 +446,7 @@ export function BankLineDialog({ d, capText, onClose, onDone }: { d: StaffDeposi
         <p className="adm-dlg__text">
           {fillMessage(t('admin.bank.handText'), { amount: toman(d.amountIrr), time: when(d.paidAt) })} <bdi>{toPersianDigits(d.trackingNumber)}</bdi>
         </p>
-        {found.isPending ? <TableSkeleton /> : found.isError ? <LoadError /> : null}
+        {found.isPending ? <TableSkeleton /> : found.isError ? <LoadError error={found.error} /> : null}
         {found.data ? (
           <div role="radiogroup" aria-label={t('admin.bank.lines')} className="adm-reasons">
             {lines.map((l) => (

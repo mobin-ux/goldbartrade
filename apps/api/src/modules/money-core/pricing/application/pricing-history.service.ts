@@ -21,6 +21,8 @@ export const PRICING_RULE_KEYS: Readonly<Record<string, PricingChangeField>> = {
   'pricing.staleness_seconds': 'stalenessSeconds',
   'pricing.spike_ppm_per_minute': 'spikePpmPerMinute',
   'trading.quote_validity_seconds': 'quoteValiditySeconds',
+  'pricing.manual_max_move_ppm': 'manualMaxMovePpm',
+  'pricing.max_spread_fee_ppm': 'maxSpreadFeePpm',
 };
 
 const HISTORY_LIMIT = 20;

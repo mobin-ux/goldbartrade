@@ -274,4 +274,29 @@ describe.skipIf(ctx === null)('Phase 4 slice 1: inventory, safe and daily count 
     expect((await t.request('GET', '/v1/staff/treasury', { cookie: trader.cookie })).status).toBe(401);
     expect((await post(desk.cookie, '/v1/staff/inventory/pieces', { kind: 'MELTED', scaleWeightMg: '1', location: 'x', status: 'IN_TRANSIT' })).status).toBe(403);
   });
+
+  // last: it adds a piece, and the counts above are exact
+  describe('duplicate pieces', () => {
+    it('registers one gold piece once: same assay code and laboratory (P4-41)', async () => {
+      const session = await openSafe('INTAKE');
+      const vault = await f.companyBalance('vault_gold', 'XAU750_MG');
+      const journals = async () => (await ctx!.db.selectFrom('ledger_journals').select('id').execute()).length;
+      const before = await journals();
+      const body = { kind: 'MELTED', scaleWeightMg: '112340', purityPpt: '740', location: 'قفسه ۲', safeSessionId: session };
+      for (const same of [
+        { assayCode: '88120', lab: 'آزمایشگاه الف' },
+        { assayCode: ' ۸۸۱۲۰', lab: 'آزمايشگاه  الف' }, // Persian digits, an Arabic yeh, spaces
+        { assayCode: '88120' }, // no laboratory named: it may be the same piece
+      ]) {
+        const res = await intake({ ...body, ...same });
+        expect(res.status, JSON.stringify(res.json)).toBe(409);
+        expect(res.json).toMatchObject({ code: 'PIECE_ALREADY_REGISTERED', details: { pieceCode: 'P-0001' } });
+      }
+      const both = await Promise.all([1, 2].map(() => intake({ ...body, kind: 'DELIVERY_BAR', scaleWeightMg: '2500', purityPpt: '750', assayCode: '70001' })));
+      expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+      expect(await journals()).toBe(before + 1);
+      expect(await f.companyBalance('vault_gold', 'XAU750_MG')).toBe(vault + 2_500n);
+      await f.assertLedgerSound();
+    });
+  });
 });

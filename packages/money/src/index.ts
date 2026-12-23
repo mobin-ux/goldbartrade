@@ -215,10 +215,12 @@ function notionalRial(quantity: bigint, priceTomanPerUnit: bigint, unit: QuoteUn
 }
 
 /**
- * BUY by amount: the customer pays exactly `payToman`. fee = ceil(pay × feePpm) in Rial;
- * quantity = floor((pay − displayed fee) / price) (gold in whole mg). The flooring residual
- * stays inside the notional so total = gross + fee holds exactly. Quantity may be 0 —
- * callers enforce the instrument minimum.
+ * BUY by amount. Gold: the customer pays exactly `payToman`; fee = ceil(pay × feePpm) in Rial and
+ * quantity = floor((pay − displayed fee) / price) in whole mg. The flooring residual (less than one
+ * mg of value) stays inside the notional so total = gross + fee holds exactly.
+ * Coins: the most whole coins whose cost with fee fits in `payToman`, charged at exactly
+ * coins × price + fee: the rest can be worth almost a whole coin, so it is never charged (P3-21).
+ * Quantity may be 0 — callers enforce the instrument minimum.
  */
 export function computeBuyByToman(input: BuyByTomanInput): QuoteAmounts {
   const { payToman, priceTomanPerUnit, feePpm, unit } = input;
@@ -227,10 +229,15 @@ export function computeBuyByToman(input: BuyByTomanInput): QuoteAmounts {
   }
   assertQuoteInputs(priceTomanPerUnit, feePpm);
   const totalIrr = tomanToRial(payToman);
+  if (unit === 'COIN') {
+    const coins = maxBuyQuantity(totalIrr, priceTomanPerUnit, feePpm, unit);
+    if (coins > 0n) return computeBuyByQuantity({ quantity: coins, priceTomanPerUnit, feePpm, unit });
+    return { quantity: 0n, grossIrr: asRial(0n), feeIrr: asRial(0n), totalIrr: asRial(0n), feeTomanDisplay: 0n };
+  }
   const feeIrr = feeCeilRial(totalIrr, feePpm);
   const feeTomanDisplay = feeTomanDisplayFromRial(feeIrr);
   const netToman = payToman - feeTomanDisplay;
-  const quantity = unit === 'GOLD' ? tomanAmountToMilligrams(netToman, priceTomanPerUnit) : netToman / priceTomanPerUnit;
+  const quantity = tomanAmountToMilligrams(netToman, priceTomanPerUnit);
   return { quantity, grossIrr: asRial(totalIrr - feeIrr), feeIrr, totalIrr, feeTomanDisplay };
 }
 
@@ -317,6 +324,14 @@ export function isPriceSpike(acceptedMid: bigint, newMid: bigint, maxMovePpm: Pp
   }
   const delta = newMid > acceptedMid ? newMid - acceptedMid : acceptedMid - newMid;
   return delta * 1_000_000n > maxMovePpm * acceptedMid;
+}
+
+/** Signed move from one mid to another in ppm, truncated toward zero. Display only: limits use `isPriceSpike`, which is exact. */
+export function priceMovePpm(fromMid: bigint, toMid: bigint): bigint {
+  if (fromMid <= 0n || toMid <= 0n) {
+    throw new Error('Mid prices must be positive');
+  }
+  return ((toMid - fromMid) * 1_000_000n) / fromMid;
 }
 
 // ---------------------------------------------------------------------------

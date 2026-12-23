@@ -36,6 +36,21 @@ export class SettingValueError extends Error {
   }
 }
 
+/** A spread or fee outside 0 … `pricing.max_spread_fee_ppm`. */
+export class SettingLimitError extends Error {
+  constructor(
+    key: string,
+    readonly limitPpm: number,
+  ) {
+    super(`Setting ${key} must be between 0 and ${limitPpm} ppm (pricing.max_spread_fee_ppm)`);
+    this.name = 'SettingLimitError';
+  }
+}
+
+const SPREAD_FEE_LIMIT_KEY = 'pricing.max_spread_fee_ppm';
+/** The shared key or one instrument's own key (`….GOLD_750`). */
+const SPREAD_FEE_KEY = /^(pricing\.(buy|sell)_spread_ppm|fees\.commission_ppm)(\.|$)/;
+
 export function isValueOfType(value: unknown, type: SettingValueType): boolean {
   switch (type) {
     case 'integer':
@@ -159,6 +174,16 @@ export class SettingsService {
     return this.insertVersion(trx, input);
   }
 
+  /**
+   * Spreads and fees stay within `pricing.max_spread_fee_ppm` (P3-56). Checked for every way in: the
+   * spread / fee request, a generic setting request, when it is made and again when it is approved.
+   */
+  async checkLimit(trx: Db, key: string, value: unknown): Promise<void> {
+    if (!SPREAD_FEE_KEY.test(key) || typeof value !== 'number') return;
+    const limit = await this.getInt(SPREAD_FEE_LIMIT_KEY, trx);
+    if (value < 0 || value > limit) throw new SettingLimitError(key, limit);
+  }
+
   private async insertVersion(
     trx: Db,
     input: {
@@ -182,6 +207,7 @@ export class SettingsService {
     if (!isValueOfType(input.value, latest.value_type)) {
       throw new SettingValueError(input.key, latest.value_type);
     }
+    await this.checkLimit(trx, input.key, input.value);
     const row = await trx
       .insertInto('settings')
       .values({

@@ -14,6 +14,7 @@
 |---|---|
 | Spoofing staff | Opaque staff session + IP allow-list + TOTP |
 | Tampering piece weight after FREE | DB trigger freezes assay/weight; append-only piece_events |
+| Same gold piece registered twice (inflates stock and sell capacity) | Same assay code + laboratory refused while the first piece is in the company's hands, under a per-code lock (`PIECE_ALREADY_REGISTERED`, P4-41) |
 | Repudiation of safe open | Audit + dual named opener≠confirmer CHECK |
 | Information disclosure | No customer PII on treasury screens |
 | Denial of service | Idempotency on intake; rate limits on staff API |
