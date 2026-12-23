@@ -187,13 +187,19 @@ body {
 .auth__footer-note { margin: 0; font-size: 12px; line-height: 18px; font-weight: 400; color: var(--text-tertiary); text-align: center; }
 
 .auth__terms { position: relative; display: flex; align-items: flex-start; gap: 12px; min-block-size: 44px; padding: 14px 16px; border-radius: 16px; background: var(--bg-surface); cursor: pointer; transition: transform 120ms var(--ease-standard); }
-.auth__terms:active { transform: scale(0.99); }
+.auth__terms:active:not(:has(a:active)) { transform: scale(0.99); }
 .auth__check { display: flex; align-items: center; justify-content: center; flex-shrink: 0; inline-size: 22px; block-size: 22px; margin-block-start: 1px; border: 1.5px solid var(--border-control); border-radius: 7px; background: var(--bg-surface); color: var(--on-action-primary); transition: background-color 150ms var(--ease-standard), border-color 150ms var(--ease-standard); }
 .auth__check > .sg-icon { display: block; opacity: 0; transform: scale(0.6); transition: opacity 150ms var(--ease-standard), transform 150ms var(--ease-standard); }
 .auth__terms[data-checked] .auth__check { background: var(--selected-mark); border-color: var(--selected-mark); }
 .auth__terms[data-checked] .auth__check > .sg-icon { opacity: 1; transform: none; }
 .auth__terms:has(input:focus-visible) .auth__check { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .auth__terms-text { margin: 0; font-size: 14px; line-height: 24px; font-weight: 400; color: var(--text-secondary); }
+/* The padding widens the tap area without moving a line. On a narrow phone the links stand one above the
+   other: the upper one stays on top, so a tap on its words never opens the lower one. */
+.auth__terms-link { position: relative; white-space: nowrap; padding-block: 16px 6px; font-weight: 600; color: var(--text-primary); text-decoration: underline; text-decoration-color: var(--border-control); text-underline-offset: 4px; border-radius: 6px; }
+.auth__terms-link:first-child { z-index: 1; }
+.auth__terms-link:active { background: var(--bg-pressed); }
+.auth__terms-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
 
 .auth__sent { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-block-size: 64px; padding: 8px 8px 8px 16px; padding-inline: 16px 8px; border-radius: 16px; background: var(--bg-surface); }
 .auth__sent-text { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }

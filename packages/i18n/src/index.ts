@@ -291,7 +291,8 @@ export const messages = {
   'login.subtitle': 'شماره موبایلی را وارد کنید که به نام خودتان ثبت شده است.',
   'login.mobile': 'شماره موبایل',
   'login.mobileHint': 'کد تأیید ۶ رقمی به این شماره پیامک می‌شود.',
-  'login.terms': 'قوانین و مقررات و حریم خصوصی شرقی گلد را خوانده‌ام و می‌پذیرم.',
+  /** {terms} and {privacy}: `support.terms` and `support.privacy`, each a link to its page. */
+  'login.terms': '{terms} و {privacy} شرقی گلد را خوانده‌ام و می‌پذیرم.',
   'login.termsRequired': 'برای ادامه، قوانین را بپذیرید.',
   'login.submit': 'دریافت کد تأیید',
   'otp.title': 'کد تأیید را وارد کنید',

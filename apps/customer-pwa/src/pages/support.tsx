@@ -4,7 +4,6 @@ import {
   orderListResponseSchema,
   SUPPORT_BODY_MAX,
   SUPPORT_TOPICS,
-  supportInfoResponseSchema,
   supportTicketListResponseSchema,
   supportTicketResponseSchema,
   supportTicketSummaryResponseSchema,
@@ -40,16 +39,12 @@ import { useNavigate, useParams } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { ApiError, api, useApiQuery, useMoneyMutation } from '../api.js';
 import { BackHeader, Empty, ErrorState, Loading, Screen, useFlash } from './common.js';
+import { useSupportInfo } from '../support-info.js';
 import { ChipGroup } from './delivery.js';
 
 /* Support.dc.html, plus the ticket screens that have no board (P6-32). */
 
-const INFO_KEY = ['support-info'] as const;
 const LIST_KEY = ['support-tickets'] as const;
-
-function useSupportInfo() {
-  return useApiQuery(INFO_KEY, '/v1/support/info', supportInfoResponseSchema);
-}
 
 /** "۰۲۱ ۰۰۰۰ ۰۰۰۰"-style digits for the call card; the number itself is what the company typed. */
 function phoneText(phone: string): string {
