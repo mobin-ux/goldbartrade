@@ -5,6 +5,7 @@ import { Link } from '@tanstack/react-router';
 import { useDeferredValue, useState } from 'react';
 import { useStaffAction, useStaffQuery } from '../api.js';
 import * as I from '../icons.js';
+import { useRuleText } from '../two-person.js';
 import { saveCsv } from './csv.js';
 import { capText } from './deposits.js';
 import { AdmCard, AdmPageHead, Flash, LoadError, StatusDot, TableSkeleton, isForbidden, tailMask, toman, useFlash, type StatusDotTone } from './common.js';
@@ -276,6 +277,7 @@ function AccountCard({ d }: { d: StaffWithdrawalList }) {
 }
 
 function RulesCard({ d }: { d: StaffWithdrawalList }) {
+  const ruleText = useRuleText();
   const r = d.rules;
   const rule = (ok: boolean, text: string) => (
     <div className="adm-od__check" key={text}>
@@ -295,7 +297,7 @@ function RulesCard({ d }: { d: StaffWithdrawalList }) {
     >
       <div className="adm-card__body adm-wd__rules">
         {rule(true, t('admin.wd.rule.ownIban'))}
-        {rule(true, fillMessage(t('admin.wd.rule.second'), { cap: capText(r.singleApproverCapToman).replace(` ${t('common.toman')}`, '') }))}
+        {rule(true, fillMessage(ruleText('admin.wd.rule.second'), { cap: capText(r.singleApproverCapToman).replace(` ${t('common.toman')}`, '') }))}
         {r.noTradeRule === 'manual_review' ? rule(false, t('admin.wd.rule.manual')) : null}
         {r.noTradeRule === 'hold_24h' ? rule(false, fillMessage(t('admin.wd.rule.timed'), { h: toPersianDigits(r.noTradeHoldHours) })) : null}
       </div>

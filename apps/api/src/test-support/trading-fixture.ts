@@ -99,14 +99,13 @@ export class TradingFixture {
     await sql`INSERT INTO price_ticks (instrument_code, source_code, mid_toman, observed_at) VALUES (${instrument}, 'PRIMARY', ${mid}, clock_timestamp())`.execute(this.db);
   }
 
-  async staff(username: string, roleCode: 'DESK' | 'GENERAL_MANAGER' | 'TREASURY' | 'FINANCE' | 'SUPPORT'): Promise<{ cookie: string; id: string }> {
+  async staff(username: string, roleCode: 'DESK' | 'GENERAL_MANAGER' | 'TREASURY' | 'FINANCE' | 'SUPPORT'): Promise<{ cookie: string; id: string; totp: () => string }> {
     const s = await this.t.app.get(StaffProvisioningService).provision({ username, password: PASSWORD, displayName: username, roleCode });
-    const res = await this.t.request('POST', '/v1/staff/auth/login', {
-      body: { username, password: PASSWORD, totp: buildTotp(s.totpSecretBase32, username).generate() },
-    });
+    const totp = () => buildTotp(s.totpSecretBase32, username).generate();
+    const res = await this.t.request('POST', '/v1/staff/auth/login', { body: { username, password: PASSWORD, totp: totp() } });
     expect(res.status, JSON.stringify(res.json)).toBe(200);
     const row = await this.db.selectFrom('staff_users').select('id').where('username', '=', username).executeTakeFirstOrThrow();
-    return { cookie: res.cookie!, id: row.id };
+    return { cookie: res.cookie!, id: row.id, totp };
   }
 
   /** Signed-in customer at KYC L3 (named, so the desk shows a name). */

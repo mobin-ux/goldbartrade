@@ -2,9 +2,11 @@ import {
   depositListResponseSchema,
   orderListResponseSchema,
   orderResponseSchema,
+  walletAdjustmentListResponseSchema,
   withdrawalListResponseSchema,
   type DepositView,
   type OrderView,
+  type WalletAdjustmentView,
   type WithdrawalView,
 } from '@sharghi/contracts';
 import {
@@ -48,11 +50,11 @@ import { useNavigate, useParams, type NavigateOptions } from '@tanstack/react-ro
 import { useEffect, useState, type ReactNode } from 'react';
 import { useApiQuery } from '../api.js';
 import { useEntryFilter } from '../nav.js';
-import { BackHeader, Empty, ErrorState, Loading, Screen, useCopy } from './common.js';
+import { BackHeader, Empty, ErrorState, heldAmount, Loading, Screen, useCopy } from './common.js';
 
 /* ───────── One list of trades, deposits and withdrawals (Transactions.dc.html) ───────── */
 
-export type ActivityKind = 'buy' | 'sell' | 'deposit' | 'withdraw';
+export type ActivityKind = 'buy' | 'sell' | 'deposit' | 'withdraw' | 'adjustment';
 export const ACTIVITY_FILTERS = ['all', 'buy', 'sell', 'deposit', 'withdraw'] as const;
 export type ActivityFilter = (typeof ACTIVITY_FILTERS)[number];
 
@@ -70,7 +72,8 @@ interface Entry {
   note: string | null;
   value: { text: string; unit: string; muted: boolean };
   secondary: string | null;
-  to: NavigateOptions;
+  /** Its own page, when it has one. */
+  to: NavigateOptions | null;
 }
 
 const toman = (irr: string) => `${formatTomanFromRial(irr)} ${t('common.toman')}`;
@@ -176,6 +179,25 @@ function withdrawalEntry(w: WithdrawalView): Entry {
   };
 }
 
+/** A balance changed by staff: listed under «همه» so the figures in the wallet always add up. */
+function adjustmentEntry(a: WalletAdjustmentView): Entry {
+  const more = a.direction === 'CREDIT';
+  const amount = heldAmount(a.unit, a.amount);
+  return {
+    key: `a-${a.id}`,
+    kind: 'adjustment',
+    at: new Date(a.createdAt),
+    icon: a.unit === 'EMAMI_PC' ? <CoinIcon size={22} /> : a.unit === 'IRR' ? more ? <DepositIcon size={22} /> : <WithdrawIcon size={22} /> : more ? <BuyArrowIcon size={22} /> : <SellArrowIcon size={22} />,
+    iconTone: a.unit === 'IRR' ? 'cash' : 'gold',
+    title: t('tx.title.adjustment'),
+    status: null,
+    note: t('tx.note.adjustment'),
+    value: { text: `${more ? PLUS : MINUS}${amount.text}`, unit: amount.unit, muted: false },
+    secondary: null,
+    to: null,
+  };
+}
+
 /** Newest first, grouped by Tehran calendar day. */
 export function groupByDay(entries: readonly Entry[], now: Date): { title: string; entries: Entry[] }[] {
   const sorted = [...entries].sort((a, b) => b.at.getTime() - a.at.getTime());
@@ -196,7 +218,8 @@ export function TransactionsPage() {
   const orders = useApiQuery(['orders'], '/v1/orders', orderListResponseSchema);
   const deposits = useApiQuery(['deposits'], '/v1/deposits', depositListResponseSchema);
   const withdrawals = useApiQuery(['withdrawals'], '/v1/withdrawals', withdrawalListResponseSchema);
-  const queries = [orders, deposits, withdrawals];
+  const adjustments = useApiQuery(['wallet-adjustments'], '/v1/wallet/adjustments', walletAdjustmentListResponseSchema);
+  const queries = [orders, deposits, withdrawals, adjustments];
   const header = <AppBar variant="large" title={t('tx.title')} />;
 
   if (queries.some((q) => q.isPending)) {
@@ -206,7 +229,7 @@ export function TransactionsPage() {
       </Screen>
     );
   }
-  if (!orders.data || !deposits.data || !withdrawals.data) {
+  if (!orders.data || !deposits.data || !withdrawals.data || !adjustments.data) {
     return (
       <Screen header={header}>
         <ErrorState onRetry={() => queries.forEach((q) => void q.refetch())} />
@@ -218,6 +241,7 @@ export function TransactionsPage() {
     ...orders.data.orders.map(orderEntry),
     ...deposits.data.deposits.map(depositEntry),
     ...withdrawals.data.withdrawals.map(withdrawalEntry),
+    ...adjustments.data.adjustments.map(adjustmentEntry),
   ].filter((e) => filter === 'all' || e.kind === filter);
   const groups = groupByDay(entries, new Date());
 
@@ -236,7 +260,7 @@ export function TransactionsPage() {
           {groups.map((g) => (
             <ItemGroup key={g.title} title={g.title}>
               <ItemList>
-                {g.entries.map((e) => (
+                {g.entries.map(({ to, ...e }) => (
                   <ItemRow
                     key={e.key}
                     icon={e.icon}
@@ -258,7 +282,7 @@ export function TransactionsPage() {
                       />
                     }
                     secondary={e.secondary}
-                    onPress={() => void navigate(e.to)}
+                    {...(to ? { onPress: () => void navigate(to) } : {})}
                   />
                 ))}
               </ItemList>

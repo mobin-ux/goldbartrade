@@ -25,6 +25,7 @@ import { Alert, Dialog } from '@sharghi/ui';
 import { useState, type ReactNode } from 'react';
 import { useStaffAction, useStaffQuery, useStaffStream } from '../api.js';
 import * as I from '../icons.js';
+import { useRuleText } from '../two-person.js';
 import {
   AdmCard,
   AdmPageHead,
@@ -100,6 +101,7 @@ function pieceMark(p: InventoryPieceView): { main: string; sub: string } {
 }
 
 export function TreasuryPage() {
+  const rule = useRuleText();
   const q = useStaffQuery<{ treasury: TreasuryView }>(TREASURY_KEY, '/v1/staff/treasury', {
     refetchIntervalMs: 15_000,
   });
@@ -165,7 +167,7 @@ export function TreasuryPage() {
             <SafeRequestDialog
               initial={dialog as SafePurpose}
               onClose={() => setDialog(null)}
-              onDone={() => flash.show(t('admin.treasury.safeRequested'))}
+              onDone={() => flash.show(rule('admin.treasury.safeRequested'))}
             />
           ) : null}
         </>
@@ -463,8 +465,8 @@ function PiecesCard() {
 const countPeople = (c: VaultCountView): string =>
   [c.starterName, c.confirmerName].filter((p): p is string => !!p).join(' و ');
 
-function todayState(v: TreasuryView): string {
-  if (v.activeCount) return t('admin.treasury.count.awaiting');
+function todayState(v: TreasuryView, awaiting: string): string {
+  if (v.activeCount) return awaiting;
   const last = v.lastCount?.completedAt;
   if (
     last &&
@@ -477,6 +479,7 @@ function todayState(v: TreasuryView): string {
 }
 
 function CountCard({ v, onStart }: { v: TreasuryView; onStart: () => void }) {
+  const rule = useRuleText();
   const last = v.lastCount;
   return (
     <AdmCard titleId="trs-c" title={t('admin.treasury.dailyCount')}>
@@ -501,7 +504,7 @@ function CountCard({ v, onStart }: { v: TreasuryView; onStart: () => void }) {
               '—'
             )}
           </Glance>
-          <Glance label={t('admin.treasury.todayCount')}>{todayState(v)}</Glance>
+          <Glance label={t('admin.treasury.todayCount')}>{todayState(v, rule('admin.treasury.count.awaiting'))}</Glance>
         </dl>
         <button type="button" className="adm-btn adm-btn--primary adm-trs__wide" onClick={onStart}>
           <I.TreasuryIcon size={18} />
@@ -558,6 +561,7 @@ const sessionSub = (s: SafeSessionView, now: string): string =>
   `${when(s.openedAt ?? s.requestedAt, now)} · ${[s.openerName, s.confirmerName].filter((p): p is string => !!p).join(' + ')}`;
 
 function SafeCard({ v, onFlash }: { v: TreasuryView; onFlash: (m: string) => void }) {
+  const rule = useRuleText();
   const action = useStaffAction(TREASURY_KEY);
   const closed = v.safe.recent.filter((s) => s.state === 'CLOSED');
   return (
@@ -582,7 +586,7 @@ function SafeCard({ v, onFlash }: { v: TreasuryView; onFlash: (m: string) => voi
                         onFlash(t('admin.treasury.safeOpened'));
                     }}
                   >
-                    {t('admin.treasury.safeConfirm')}
+                    {rule('admin.treasury.safeConfirm')}
                   </button>
                 ) : null}
                 <button
@@ -617,7 +621,7 @@ function SafeCard({ v, onFlash }: { v: TreasuryView; onFlash: (m: string) => voi
         {v.safe.active.length === 0 && closed.length === 0 ? (
           <p className="adm-empty">{t('admin.treasury.safeEmpty')}</p>
         ) : null}
-        <p className="adm-caption adm-trs__note">{t('admin.treasury.safeNote')}</p>
+        <p className="adm-caption adm-trs__note">{rule('admin.treasury.safeNote')}</p>
       </div>
     </AdmCard>
   );
@@ -713,10 +717,11 @@ function SessionPick({
   onChange: (id: string) => void;
   onRequest: () => void;
 }) {
+  const rule = useRuleText();
   if (sessions.length === 0) {
     return (
       <div className="adm-trs__nosession">
-        <Alert tone="warning" title={t('admin.treasury.noOpenSession')} />
+        <Alert tone="warning" title={rule('admin.treasury.noOpenSession')} />
         <button
           type="button"
           className="adm-btn adm-btn--secondary adm-btn--sm"
@@ -961,6 +966,7 @@ function CountDialog({
   onRequest: () => void;
   onFlash: (m: string) => void;
 }) {
+  const rule = useRuleText();
   const action = useStaffAction(TREASURY_KEY);
   const [session, setSession] = useState('');
   const [goldMg, setGoldMg] = useState('');
@@ -1008,7 +1014,7 @@ function CountDialog({
       >
         <div className="adm-dlg__body">
           <p className="adm-dlg__text">
-            {fillMessage(t('admin.treasury.count.awaitingText'), {
+            {fillMessage(rule('admin.treasury.count.awaitingText'), {
               counted,
               name: active.starterName ?? '—',
             })}
@@ -1037,7 +1043,7 @@ function CountDialog({
         )
           return;
         onClose();
-        onFlash(t('admin.treasury.count.started'));
+        onFlash(rule('admin.treasury.count.started'));
       }}
     >
       <p className="adm-dlg__text">{t('admin.treasury.count.hint')}</p>
@@ -1075,6 +1081,7 @@ function SafeRequestDialog({
   onClose: () => void;
   onDone: () => void;
 }) {
+  const rule = useRuleText();
   const action = useStaffAction(TREASURY_KEY);
   const [purpose, setPurpose] = useState<SafePurpose>(initial);
   const [note, setNote] = useState('');
@@ -1118,7 +1125,7 @@ function SafeRequestDialog({
         value={note}
         onChange={setNote}
       />
-      <p className="adm-field__hint">{t('admin.treasury.safeNote')}</p>
+      <p className="adm-field__hint">{rule('admin.treasury.safeNote')}</p>
     </FormDialog>
   );
 }

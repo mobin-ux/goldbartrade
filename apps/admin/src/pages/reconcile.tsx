@@ -25,6 +25,7 @@ import { Alert, Dialog } from '@sharghi/ui';
 import { useState, type ReactNode } from 'react';
 import { useStaffAction, useStaffQuery } from '../api.js';
 import * as I from '../icons.js';
+import { sentOrApplied, useRuleText } from '../two-person.js';
 import {
   AdmCard,
   AdmPageHead,
@@ -82,13 +83,14 @@ const digits = (v: string): string => normaliseDigits(v).replace(/[^0-9-]/g, '')
 // ---------------------------------------------------------------------------
 
 export function ReconcilePage() {
+  const rule = useRuleText();
   const days = useStaffQuery<{ days: BusinessDayView[] }>(
     [...KEY, 'days'],
     '/v1/staff/reconciliation/days',
   );
   const [picked, setPicked] = useState<string | null>(null);
   const head = (extra?: ReactNode, actions?: ReactNode) => (
-    <AdmPageHead title={t('admin.reconcile')} subtitle={t('admin.reconcile.intro')} extra={extra}>
+    <AdmPageHead title={t('admin.reconcile')} subtitle={rule('admin.reconcile.intro')} extra={extra}>
       {actions}
     </AdmPageHead>
   );
@@ -218,6 +220,7 @@ function HeadActions({
   picker: ReactNode;
   onFlash: (m: string) => void;
 }) {
+  const rule = useRuleText();
   const close = useStaffAction(KEY);
   const [confirming, setConfirming] = useState(false);
   const closable = detail.day.state === 'RECONCILED';
@@ -239,15 +242,15 @@ function HeadActions({
       {confirming ? (
         <ActionDialog
           title={`${t('admin.reconcile.closeDay')} · ${jalaliDay(date)}`}
-          text={t('admin.reconcile.closeDayHint')}
+          text={rule('admin.reconcile.closeDayHint')}
           confirm={t('admin.reconcile.closeDay')}
           busy={close.busy}
           error={close.error}
           onClose={() => setConfirming(false)}
           onConfirm={async () => {
-            if ((await close.run(`/v1/staff/reconciliation/days/${date}/close`)) === null)
-              return false;
-            onFlash(t('admin.reconcile.sentForApproval'));
+            const res = await close.run(`/v1/staff/reconciliation/days/${date}/close`);
+            if (res === null) return false;
+            onFlash(sentOrApplied(res, 'admin.reconcile.sentForApproval'));
             return true;
           }}
         />
@@ -684,7 +687,8 @@ function CaseActions({
   const hint = unattributed
     ? 'admin.reconcile.hint.unattributed'
     : `admin.reconcile.hint.${c.kind}`;
-  const sent = () => onFlash(t('admin.reconcile.sentForApproval'));
+  const sent = (res: Record<string, unknown>) =>
+    onFlash(sentOrApplied(res, 'admin.reconcile.sentForApproval'));
   const close = () => setOpen(null);
   return (
     <div className="adm-rec__acts">
@@ -732,8 +736,9 @@ function CorrectDialog({
 }: {
   c: ReconciliationCaseView;
   onClose: () => void;
-  onDone: () => void;
+  onDone: (res: Record<string, unknown>) => void;
 }) {
+  const rule = useRuleText();
   const action = useStaffAction(KEY);
   const moneyIn = BigInt(c.amount) > 0n;
   const [counter, setCounter] = useState<'suspense' | 'expenses'>(
@@ -743,21 +748,19 @@ function CorrectDialog({
   return (
     <ActionDialog
       title={`${t('admin.reconcile.action.correct')} · ${quantity(c.unit, c.amount)}`}
-      text={t('admin.reconcile.correctHint')}
+      text={rule('admin.reconcile.correctHint')}
       confirm={t('admin.reconcile.action.correct')}
       busy={action.busy}
       error={action.error}
       canConfirm={note.trim() !== ''}
       onClose={onClose}
       onConfirm={async () => {
-        if (
-          (await action.run(`/v1/staff/reconciliation/cases/${c.id}/correct`, {
-            counterAccount: counter,
-            note: note.trim(),
-          })) === null
-        )
-          return false;
-        onDone();
+        const res = await action.run(`/v1/staff/reconciliation/cases/${c.id}/correct`, {
+          counterAccount: counter,
+          note: note.trim(),
+        });
+        if (res === null) return false;
+        onDone(res);
         return true;
       }}
     >
@@ -847,8 +850,9 @@ function CarryDialog({
 }: {
   c: ReconciliationCaseView;
   onClose: () => void;
-  onDone: () => void;
+  onDone: (res: Record<string, unknown>) => void;
 }) {
+  const rule = useRuleText();
   const action = useStaffAction(KEY);
   const options = [1, 2, 3].map((n) => addDays(c.businessDate, n));
   const [until, setUntil] = useState(options[0]!);
@@ -856,21 +860,19 @@ function CarryDialog({
   return (
     <ActionDialog
       title={`${t('admin.reconcile.action.carry')} · ${caseTitle(c)}`}
-      text={t('admin.reconcile.closeDayHint')}
+      text={rule('admin.reconcile.closeDayHint')}
       confirm={t('admin.reconcile.action.carry')}
       busy={action.busy}
       error={action.error}
       canConfirm={note.trim() !== ''}
       onClose={onClose}
       onConfirm={async () => {
-        if (
-          (await action.run(`/v1/staff/reconciliation/cases/${c.id}/carry-forward`, {
-            expectedBy: until,
-            note: note.trim(),
-          })) === null
-        )
-          return false;
-        onDone();
+        const res = await action.run(`/v1/staff/reconciliation/cases/${c.id}/carry-forward`, {
+          expectedBy: until,
+          note: note.trim(),
+        });
+        if (res === null) return false;
+        onDone(res);
         return true;
       }}
     >

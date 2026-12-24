@@ -23,7 +23,8 @@ import { checkStatement } from '../domain/bank-statement.js';
 import { matchStatementLine, statementDirectionOf, type MatchCandidate } from '../domain/statement-matching.js';
 
 /** Movements a person may link to a line by hand (deposits are confirmed by their own line, Phase 2). */
-export type ManualMatchKind = Exclude<StatementMatchKind, 'deposit' | 'correcting_journal'>;
+/** A deposit only when it was approved without a bank record and no line carries it yet (P6-66). */
+export type ManualMatchKind = Exclude<StatementMatchKind, 'correcting_journal'>;
 
 export type ManualMatchOutcome =
   | { matched: true; journalId: string; ledgerKind: BankLedgerKind; direction: 'CREDIT' | 'DEBIT' }
@@ -232,6 +233,7 @@ export class BankStatementService {
     };
     const outcome = matchStatementLine({ companyIban: row.company_iban, direction: row.direction, amountIrr: row.amount_irr }, [candidate]);
     if (!outcome.matched) return outcome;
+    if (movement.kind === 'deposit' && !(await this.claimWaivedDeposit(trx, row, movement.id, staffId))) return { matched: false, reason: 'NOT_POSTED' };
     const updated = await trx
       .updateTable('bank_statement_rows')
       .set({ matched_kind: movement.kind, matched_id: movement.id, matched_journal_id: outcome.candidate.journalId, matched_at: sql<Date>`now()`, matched_by: staffId })
@@ -261,6 +263,10 @@ export class BankStatementService {
       WITH m AS (
         SELECT 'withdrawal'::text AS kind, w.id, w.settle_journal_id AS journal_id, NULL::text AS iban
           FROM withdrawals w WHERE w.settle_journal_id IS NOT NULL
+        UNION ALL
+        SELECT 'deposit', d.id, d.journal_id, ra.iban
+          FROM deposits d JOIN company_receiving_accounts ra ON ra.id = d.receiving_account_id
+         WHERE d.state = 'APPROVED' AND d.statement_check = 'WAIVED' AND d.statement_row_id IS NULL
         UNION ALL
         SELECT 'treasury_transfer', t.id, t.journal_id,
                CASE WHEN ${line.ledger_kind} = 'customer_funds_bank' THEN cf.iban ELSE op.iban END
@@ -342,6 +348,7 @@ export class BankStatementService {
       );
       if (!outcome.matched) continue;
       const c = outcome.candidate;
+      if (c.kind === 'deposit' && !(await this.claimWaivedDeposit(trx, row, c.id, null))) continue;
       await trx
         .updateTable('bank_statement_rows')
         .set({ matched_kind: c.kind, matched_id: c.id, matched_journal_id: c.journalId, matched_at: sql<Date>`now()` })
@@ -391,11 +398,16 @@ export class BankStatementService {
     }
     const deposits = await db
       .selectFrom('deposits')
-      .select(['id', 'journal_id', 'statement_row_id'])
+      .select(['id', 'journal_id', 'statement_row_id', 'state', 'statement_check'])
       // a line linked by hand may carry another number than the receipt (P6-54)
       .where((eb) => eb.or([eb('statement_row_id', '=', row.id), eb.and([eb('bank_code', '=', row.bank_code), eb('tracking_number', '=', row.tracking_number)])]))
       .execute();
     for (const d of deposits) {
+      const waived = await this.waivedDeposit(db, d);
+      if (waived) {
+        found.push(waived);
+        continue;
+      }
       // Only the line that confirmed the deposit can carry it (the 019 row check enforces this too).
       found.push({ kind: 'deposit', id: d.id, journalId: d.statement_row_id === row.id ? d.journal_id : null, accountIban: null });
     }
@@ -455,9 +467,52 @@ export class BankStatementService {
           .executeTakeFirst();
         return l ? { kind: 'hedge_cash_leg', id, journalId: l.journal_id, accountIban: l.iban } : null;
       }
+      case 'deposit': {
+        const d = await db.selectFrom('deposits').select(['id', 'journal_id', 'statement_row_id', 'state', 'statement_check']).where('id', '=', id).executeTakeFirst();
+        return d ? this.waivedDeposit(db, d) : null;
+      }
       default:
         return null;
     }
+  }
+
+  /** A receipt approved without a bank record that still waits for its line, on the account it was paid into. */
+  private async waivedDeposit(
+    db: Db,
+    d: { id: string; journal_id: string | null; statement_row_id: string | null; state: string; statement_check: string },
+  ): Promise<Omit<MatchCandidate, 'bankNetIrr' | 'sideTaken'> | null> {
+    if (d.state !== 'APPROVED' || d.statement_check !== 'WAIVED' || d.statement_row_id !== null) return null;
+    const account = await db
+      .selectFrom('deposits as d')
+      .innerJoin('company_receiving_accounts as a', 'a.id', 'd.receiving_account_id')
+      .select('a.iban')
+      .where('d.id', '=', d.id)
+      .executeTakeFirstOrThrow();
+    return { kind: 'deposit', id: d.id, journalId: d.journal_id, accountIban: account.iban };
+  }
+
+  /**
+   * The bank now shows a receipt that was approved without a bank record: ties the line and the deposit
+   * together before the match. False when the line already belongs to another receipt. A deposit that
+   * had its line from the start needs nothing.
+   */
+  private async claimWaivedDeposit(trx: Db, row: LineRow, depositId: string, staffId: string | null): Promise<boolean> {
+    if (row.matched_deposit_id === depositId) return true;
+    if (row.matched_deposit_id !== null) return false;
+    await trx.updateTable('bank_statement_rows').set({ matched_deposit_id: depositId }).where('id', '=', row.id).execute();
+    const linked = await trx
+      .updateTable('deposits')
+      .set((eb) => ({ statement_row_id: row.id, version: eb('version', '+', 1), updated_at: sql<Date>`now()` }))
+      .where('id', '=', depositId)
+      .where('statement_check', '=', 'WAIVED')
+      .where('statement_row_id', 'is', null)
+      .executeTakeFirst();
+    if (linked.numUpdatedRows !== 1n) throw new ApiException(409, ErrorCode.CONFLICT, 'The deposit changed in the meantime');
+    await this.audit.append(
+      { actorType: staffId === null ? 'system' : 'staff', actorId: staffId, action: 'deposit.bank_line_found', entityType: 'deposit', entityId: depositId, after: { statementRowId: row.id } },
+      trx,
+    );
+    return true;
   }
 
   /** Net debit-positive movement of the journal on the company IRR account of this ledger kind. */

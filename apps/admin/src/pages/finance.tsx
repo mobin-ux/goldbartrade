@@ -21,6 +21,7 @@ import { Alert, Dialog } from '@sharghi/ui';
 import { useState } from 'react';
 import { useStaffAction, useStaffQuery } from '../api.js';
 import * as I from '../icons.js';
+import { sentOrApplied, useRuleText } from '../two-person.js';
 import {
   AdmCard,
   AdmPageHead,
@@ -547,7 +548,7 @@ function PolicyCards({ onFlash }: { onFlash: (m: string) => void }) {
         <PolicyEditor
           policies={p}
           onClose={() => setEditing(false)}
-          onDone={() => onFlash(t('admin.finance.policies.sent'))}
+          onDone={onFlash}
         />
       ) : null}
     </>
@@ -570,8 +571,9 @@ function PolicyEditor({
 }: {
   policies: TreasuryPoliciesView;
   onClose: () => void;
-  onDone: () => void;
+  onDone: (message: string) => void;
 }) {
+  const rule = useRuleText();
   const action = useStaffAction(KEY);
   const initial = Object.fromEntries(POLICY_FIELDS.map((k) => [k, policies[k]])) as Record<
     PolicyField,
@@ -598,11 +600,11 @@ function PolicyEditor({
               void action.run('/v1/staff/treasury/policies', values).then((res) => {
                 if (res === null) return;
                 onClose();
-                onDone();
+                onDone(sentOrApplied(res, 'admin.finance.policies.sent'));
               })
             }
           >
-            {t('admin.finance.policies.submit')}
+            {rule('admin.finance.policies.submit')}
           </button>
         </>
       }

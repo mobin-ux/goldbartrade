@@ -33,6 +33,100 @@ export const adminMessages = {
   'admin.set.saved': 'تغییرها ذخیره شد',
   'admin.set.invalid': 'یکی از مقدارها درست نیست؛ فقط عدد، بدون گرد کردن.',
   'admin.set.pending': 'در انتظار تأیید دوم',
+  /** PROVISIONAL */
+  'admin.set.nav.twoPerson': 'تأیید دونفره',
+  /** PROVISIONAL */
+  'admin.set.two.title': 'تأیید نفر دوم',
+  /** PROVISIONAL */
+  'admin.set.two.hintOn': 'کارهای حساس پولی و قیمتی را یک نفر ثبت می‌کند و نفر دیگری تأیید.',
+  /** PROVISIONAL */
+  'admin.set.two.hintOff': 'خاموش است: هر کس اختیار تأیید دارد، کار را به‌تنهایی تمام می‌کند.',
+  /** PROVISIONAL */
+  'admin.set.two.on': 'روشن',
+  /** PROVISIONAL */
+  'admin.set.two.off': 'خاموش',
+  /** PROVISIONAL */
+  'admin.set.two.changed': 'آخرین تغییر: {name} · {time}',
+  /** PROVISIONAL */
+  'admin.set.two.only': 'فقط مدیر کل می‌تواند این را تغییر دهد.',
+  /** PROVISIONAL */
+  'admin.set.two.offTitle': 'خاموش کردن تأیید دونفره',
+  /** PROVISIONAL */
+  'admin.set.two.offText': 'واریز، برداشت، قیمت، تنظیمات، اصلاح موجودی، خزانه و بستن روز از این پس با یک نفر انجام می‌شود. درخواست‌های در انتظار را هم ثبت‌کننده‌شان می‌تواند تأیید کند.',
+  /** PROVISIONAL */
+  'admin.set.two.offKeeps': 'اختیار هیچ نقشی بیشتر نمی‌شود و همه کارها همچنان با نام انجام‌دهنده در گزارش فعالیت می‌ماند.',
+  /** PROVISIONAL */
+  'admin.set.two.offConfirm': 'خاموش کن',
+  /** PROVISIONAL */
+  'admin.set.two.onTitle': 'روشن کردن تأیید دونفره',
+  /** PROVISIONAL */
+  'admin.set.two.onText': 'از این پس هر کار حساس به تأیید نفر دوم نیاز دارد. کارهایی که یک‌نفره انجام شده‌اند معتبر می‌مانند.',
+  /** PROVISIONAL */
+  'admin.set.two.onConfirm': 'روشن کن',
+  /** PROVISIONAL */
+  'admin.set.two.offFlash': 'تأیید دونفره خاموش شد',
+  /** PROVISIONAL */
+  'admin.set.two.onFlash': 'تأیید دونفره روشن شد',
+  /** PROVISIONAL */
+  'admin.one.save': 'ذخیره',
+  /** PROVISIONAL */
+  'admin.one.apply': 'ثبت و اعمال',
+  /** PROVISIONAL */
+  'admin.one.applied': 'انجام شد و همین حالا اعمال شد',
+  /** PROVISIONAL */
+  'admin.one.afterApproval': 'این تغییر پس از تأیید اعمال می‌شود.',
+  /** PROVISIONAL */
+  'admin.one.notice': 'تأیید دونفره خاموش است',
+  /** PROVISIONAL */
+  'admin.one.noticeText': 'هر کس اختیار تأیید دارد، درخواست خودش را هم می‌تواند تأیید کند. مدیر کل از تنظیمات آن را روشن می‌کند.',
+  /** PROVISIONAL */
+  'admin.set.subtitle.one': 'قواعدی که میز، قیمت، پرداخت و خزانه با آن کار می‌کنند. تأیید دونفره خاموش است؛ تغییر همین که ذخیره شود اعمال می‌شود.',
+  /** PROVISIONAL */
+  'admin.set.dlv.fee.hint.one': 'برای هر شمش یا سکه، به تومان. تا همه تعیین نشوند نوبت‌گیری بسته است.',
+  /** PROVISIONAL */
+  'admin.set.single.hint.one': 'تا وقتی تأیید دونفره خاموش است، این سقف اثری ندارد',
+  /** PROVISIONAL */
+  'admin.counterparties.suspendText.one': 'تا رفع تعلیق، معامله تازه با این همکار ثبت نمی‌شود. تعلیق پس از تأیید اعمال می‌شود.',
+  /** PROVISIONAL */
+  'admin.treasury.safeRequested.one': 'درخواست ثبت شد؛ باز شدن گاوصندوق را تأیید کنید.',
+  /** PROVISIONAL */
+  'admin.treasury.safeConfirm.one': 'تأیید باز شدن',
+  /** PROVISIONAL */
+  'admin.treasury.safeNote.one': 'هر باز شدن گاوصندوق در گزارش فعالیت ثبت می‌شود.',
+  /** PROVISIONAL */
+  'admin.treasury.noOpenSession.one': 'ابتدا گاوصندوق را باز کنید.',
+  /** PROVISIONAL */
+  'admin.treasury.count.awaitingText.one': '{name} {counted} شمرده است. اگر درست است، شمارش را تأیید کنید.',
+  /** PROVISIONAL */
+  'admin.treasury.count.started.one': 'شمارش ثبت شد؛ برای پایان کار آن را تأیید کنید.',
+  /** PROVISIONAL */
+  'admin.treasury.count.awaiting.one': 'در انتظار تأیید',
+  /** PROVISIONAL */
+  'admin.wd.rule.second.one': 'تأیید دونفره خاموش است: هر برداشت با یک نفر پرداخت می‌شود',
+  /** PROVISIONAL */
+  'admin.pricing.manualText.one': 'تا پایان مدت، قیمت مرجع به‌جای منبع از این عدد گرفته می‌شود. پس از تأیید منتشر می‌شود.',
+  /** PROVISIONAL */
+  'admin.approvals.subtitle.one': 'تأیید دونفره خاموش است. درخواست کسانی که اختیار تأیید ندارند، اینجا می‌آید.',
+  /** PROVISIONAL */
+  'admin.approvals.own.one': 'درخواست خودتان است.',
+  /** PROVISIONAL */
+  'admin.staff.roles.caption.one': 'هر کارمند فقط یک نقش دارد. تأیید دونفره کارهای پولی خاموش است.',
+  /** PROVISIONAL */
+  'admin.staff.add.text.one': 'پس از تأیید، رمز موقت و کلید تأیید دومرحله‌ای ساخته می‌شود و فقط یک بار به تأییدکننده نشان داده می‌شود.',
+  /** PROVISIONAL */
+  'admin.staff.reset.text.one': 'پس از تأیید، کلید تازه ساخته می‌شود و همه نشست‌های او پایان می‌یابد.',
+  /** PROVISIONAL */
+  'admin.orderDetail.reversalNote.one': 'اصلاح یا برگشت سند فقط با سند معکوس انجام می‌شود؛ سند اصلی هرگز ویرایش نمی‌شود.',
+  /** PROVISIONAL */
+  'admin.reconcile.intro.one': 'هر شب دفتر کل با بانک، گاوصندوق و همکاران مقایسه می‌شود. هر اختلاف فقط با سند اصلاحی بسته می‌شود.',
+  /** PROVISIONAL */
+  'admin.reconcile.closeDayHint.one': 'این کار در گزارش فعالیت با نام شما ثبت می‌شود.',
+  /** PROVISIONAL */
+  'admin.reconcile.correctHint.one': 'مبلغ سند از خود مغایرت برداشته می‌شود و پس از تأیید ثبت می‌شود.',
+  /** PROVISIONAL */
+  'admin.balance.otherHint.one': 'مثل کارمزد یا واریز ناشناس. این ردیف‌ها مغایرت می‌شوند تا سند اصلاحی‌شان ثبت شود.',
+  /** PROVISIONAL */
+  'admin.dashboardPage.alert.VAULT_COUNT_PENDING.detail.one': 'شمارش ثبت شده و منتظر تأیید است',
   'admin.set.nav': 'بخش‌های تنظیمات',
   'admin.set.nav.desk': 'قوانین میز',
   'admin.set.nav.limits': 'سقف‌ها و کارمزد',
@@ -198,6 +292,16 @@ export const adminMessages = {
   'admin.audit.act.pricing.tick.rejected': 'رد قیمت منبع',
   'admin.audit.act.deposit.submitted': 'ثبت واریز',
   'admin.audit.act.deposit.approve': 'تأیید واریز',
+  /** PROVISIONAL */
+  'admin.audit.act.deposit.bank_waived': 'تأیید واریز بدون سند بانکی',
+  /** PROVISIONAL */
+  'admin.audit.act.deposit.bank_line_found': 'پیدا شدن ردیف بانک واریز',
+  /** PROVISIONAL */
+  'admin.audit.act.wallet.adjusted': 'اصلاح موجودی مشتری',
+  /** PROVISIONAL */
+  'admin.audit.act.two_person_rule.on': 'روشن کردن تأیید دونفره',
+  /** PROVISIONAL */
+  'admin.audit.act.two_person_rule.off': 'خاموش کردن تأیید دونفره',
   'admin.audit.act.deposit.reject': 'رد واریز',
   'admin.audit.act.deposit.statement_matched': 'تطبیق واریز با صورت‌حساب',
   'admin.audit.act.deposit.receipt_viewed': 'دیدن رسید واریز',
@@ -601,6 +705,52 @@ export const adminMessages = {
   'admin.cd.memberSince': 'عضو از {month}',
   'admin.cd.message': 'پیام به مشتری',
   'admin.cd.correction': 'ثبت اصلاحیه موجودی',
+  /** PROVISIONAL */
+  'admin.cd.adj.text': 'موجودی آزاد این مشتری را تغییر می‌دهد. پولی در بانک جابه‌جا نمی‌شود.',
+  /** PROVISIONAL */
+  'admin.cd.adj.direction': 'نوع اصلاح',
+  /** PROVISIONAL */
+  'admin.cd.adj.CREDIT': 'افزایش موجودی',
+  /** PROVISIONAL */
+  'admin.cd.adj.DEBIT': 'کاهش موجودی',
+  /** PROVISIONAL */
+  'admin.cd.adj.unit': 'دارایی',
+  /** PROVISIONAL */
+  'admin.cd.adj.unit.IRR': 'پول (تومان)',
+  /** PROVISIONAL */
+  'admin.cd.adj.unit.XAU750_MG': 'طلای ۱۸ عیار (گرم)',
+  /** PROVISIONAL */
+  'admin.cd.adj.unit.EMAMI_PC': 'سکه امامی (عدد)',
+  /** PROVISIONAL */
+  'admin.cd.adj.amount': 'مقدار',
+  /** PROVISIONAL */
+  'admin.cd.adj.now': 'موجودی آزاد: {amount}',
+  /** PROVISIONAL */
+  'admin.cd.adj.after': 'پس از اصلاح: {amount}',
+  /** PROVISIONAL */
+  'admin.cd.adj.tooMuch': 'بیشتر از موجودی آزاد مشتری است.',
+  /** PROVISIONAL */
+  'admin.cd.adj.reason': 'دلیل',
+  /** PROVISIONAL */
+  'admin.cd.adj.reasonHint': 'فقط همکاران آن را می‌بینند. مشتری فقط مقدار و تاریخ را می‌بیند.',
+  /** PROVISIONAL */
+  'admin.cd.adj.bankNote': 'پولی به بانک نمی‌آید و از آن کم نمی‌شود. با افزایش موجودی، حساب وجوه مشتریان به همان اندازه کمبود نشان می‌دهد تا شرکت آن را در بانک جبران کند.',
+  /** PROVISIONAL */
+  'admin.cd.adj.metalNote': 'این مقدار از طلا و سکه خود شرکت کم یا به آن اضافه می‌شود.',
+  /** PROVISIONAL */
+  'admin.cd.adj.confirm': 'ثبت اصلاح',
+  /** PROVISIONAL */
+  'admin.cd.adj.sent': 'اصلاح برای تأیید دوم فرستاده شد',
+  /** PROVISIONAL */
+  'admin.cd.adj.done': 'موجودی مشتری اصلاح شد',
+  /** PROVISIONAL */
+  'admin.cd.tab.adj': 'اصلاح‌ها',
+  /** PROVISIONAL */
+  'admin.cd.adj.by': '{maker} · تأیید: {checker}',
+  /** PROVISIONAL */
+  'admin.cd.adj.col.who': 'انجام‌دهنده',
+  /** PROVISIONAL */
+  'admin.cd.adj.none': 'موجودی این مشتری دستی اصلاح نشده است',
   'admin.cd.blockReason': 'دلیل مسدودسازی',
   'admin.cd.blockHint': 'سفارش‌ها و برداشت‌ها متوقف می‌شوند و مشتری از همه دستگاه‌ها خارج می‌شود.',
   'admin.cd.blocked': 'مشتری مسدود شد',
@@ -878,7 +1028,8 @@ export const adminMessages = {
   'admin.wd.returned': 'وجه به کیف پول مشتری برگشت',
   'admin.wd.empty': 'درخواستی در این فهرست نیست',
   // AdminDeposits (admin slice C)
-  'admin.dep.subtitle': 'واریز با رسید و تأیید دستی. وجه فقط وقتی به کیف پول می‌نشیند که در صورت‌حساب بانک دیده شود و صاحب کارت خود مشتری باشد.',
+  /** PROVISIONAL: the board says only bank-checked money is credited; the owner allowed the other way too (P6-66). */
+  'admin.dep.subtitle': 'واریز با رسید و تأیید دستی. صاحب کارت باید خود مشتری باشد. واریز را در بانک بررسی کنید، یا با مسئولیت خودتان بدون سند بانکی تأیید کنید.',
   'admin.dep.filter': 'فیلتر',
   'admin.dep.tab.pending': 'در انتظار',
   'admin.dep.tab.approved': 'تأییدشده',
@@ -953,6 +1104,30 @@ export const adminMessages = {
   'admin.dep.confirmFirstText': 'مبلغ {amount} تومان بیشتر از سقف تأیید یک‌نفره است؛ پس از تأیید شما، نفر دوم باید تأیید کند.',
   'admin.dep.approvedFlash': 'به کیف پول اضافه شد',
   'admin.dep.firstFlash': 'تأیید اول ثبت شد؛ منتظر نفر دوم',
+  /** PROVISIONAL */
+  'admin.dep.waive': 'تأیید بدون سند بانکی',
+  /** PROVISIONAL */
+  'admin.dep.waive.title': 'تأیید واریز بدون سند بانکی',
+  /** PROVISIONAL */
+  'admin.dep.waive.text': 'این واریز در بانک دیده نشده است. با مسئولیت شما {amount} تومان به کیف پول {name} اضافه می‌شود و این کار برگشت‌پذیر نیست.',
+  /** PROVISIONAL */
+  'admin.dep.waive.firstText': 'این واریز در بانک دیده نشده و مبلغ آن ({amount} تومان) بیشتر از سقف تأیید یک‌نفره است. پس از تأیید شما، نفر دوم هم باید بدون سند بانکی تأیید کند.',
+  /** PROVISIONAL */
+  'admin.dep.waive.later': 'وقتی گردش بانک همان روز ثبت شود، واریز به ردیف خودش وصل می‌شود. اگر پولی نیامده باشد، در تطبیق به شکل مغایرت می‌ماند.',
+  /** PROVISIONAL */
+  'admin.dep.waive.noImage': 'مشتری تصویر رسید نفرستاده است.',
+  /** PROVISIONAL */
+  'admin.dep.waive.understood': 'رسید را بررسی کردم و پول را دریافت‌شده می‌دانم',
+  /** PROVISIONAL */
+  'admin.dep.check.waived': 'تأیید بدون سند بانکی',
+  /** PROVISIONAL */
+  'admin.dep.check.waivedSub': 'با مسئولیت {name}',
+  /** PROVISIONAL */
+  'admin.dep.check.waivedFound': 'ابتدا بدون سند بانکی تأیید شد؛ ردیف بانک بعداً پیدا شد',
+  /** PROVISIONAL */
+  'admin.dep.check.oneOff': 'تأیید دونفره خاموش است؛ یک تأیید کافی است',
+  /** PROVISIONAL */
+  'admin.dep.flag.waived': 'بدون سند بانکی',
   'admin.dep.rejectTitle': 'رد رسید {ref}',
   'admin.dep.rejectHint': 'دلیل برای مشتری فرستاده می‌شود؛ یادداشت داخلی را فقط کارکنان می‌بینند.',
   'admin.dep.rejectedFlash': 'رسید رد شد',
@@ -1229,6 +1404,20 @@ export const adminMessages = {
   /** PROVISIONAL */
   'admin.approvals.type.CLOSE_BUSINESS_DAY': 'بستن روز کاری',
   'admin.approvals.type.RESET_STAFF_2FA': 'بازنشانی تأیید دومرحله‌ای',
+  /** PROVISIONAL */
+  'admin.approvals.type.ADJUST_CUSTOMER_BALANCE': 'اصلاح موجودی مشتری',
+  /** PROVISIONAL */
+  'admin.approvals.tag.customer': 'مشتری',
+  /** PROVISIONAL */
+  'admin.approvals.adjust.CREDIT': 'افزایش {amount}',
+  /** PROVISIONAL */
+  'admin.approvals.adjust.DEBIT': 'کاهش {amount}',
+  /** PROVISIONAL */
+  'admin.approvals.adjust.customer': 'مشتری: {name}',
+  /** PROVISIONAL */
+  'admin.approvals.adjust.reason': 'دلیل: {reason}',
+  /** PROVISIONAL */
+  'admin.approvals.adjust.open': 'دیدن پرونده مشتری',
   'admin.approvals.staffNew': '{name} · {username} · {role}',
   'admin.approvals.newRole': 'نقش تازه: {role}',
   'admin.approvals.reset2fa': 'کلید تازه تأیید دومرحله‌ای',
@@ -1525,6 +1714,16 @@ export const adminMessages = {
   'admin.err.SPREAD_FEE_TOO_LARGE': 'اسپرد و کارمزد نمی‌تواند بیشتر از {limit} باشد.',
   /** PROVISIONAL */
   'admin.err.PIECE_ALREADY_REGISTERED': 'این انگ قبلاً برای قطعه {code} ثبت شده است. اگر قطعه دیگری است، نام آزمایشگاه را هم وارد کنید.',
+  /** PROVISIONAL */
+  'admin.err.INSUFFICIENT_FUNDS': 'موجودی آزاد مشتری برای این کار کافی نیست.',
+  /** PROVISIONAL */
+  'admin.err.OTP_INVALID': 'کد برنامه تأیید دومرحله‌ای درست نیست. کد تازه را وارد کنید.',
+  /** PROVISIONAL */
+  'admin.err.ACCOUNT_LOCKED': 'به‌خاطر کدهای اشتباه، حساب شما موقتاً قفل شد. بعداً دوباره امتحان کنید.',
+  /** PROVISIONAL */
+  'admin.err.BANK_LINE_MISMATCH': 'بانک برای این شماره پیگیری واریز دیگری نشان می‌دهد. نمی‌توان آن را بدون سند بانکی تأیید کرد؛ در موبایل‌بانک بررسی کنید.',
+  /** PROVISIONAL */
+  'admin.err.MAKER_CHECKER_VIOLATION': 'این کار را خودتان ثبت کرده‌اید؛ نفر دیگری باید آن را تأیید کند.',
   /** PROVISIONAL */
   'admin.err.noAccess': 'نقش شما به این بخش دسترسی ندارد.',
   'admin.desk.outOfToleranceNote': 'قیمت بازار بیش از حد مجاز به زیان شرکت جابه‌جا شده است. تأیید این سفارش مجوز «تأیید خارج از محدوده» می‌خواهد.',
@@ -2417,6 +2616,8 @@ export const adminMessages = {
   /** PROVISIONAL */
   'admin.reconcile.movement.withdrawal': 'برداشت مشتری',
   /** PROVISIONAL */
+  'admin.reconcile.movement.deposit': 'واریز مشتری (تأیید بدون سند بانکی)',
+  /** PROVISIONAL */
   'admin.reconcile.movement.treasury_transfer': 'انتقال بین حساب‌ها',
   /** PROVISIONAL */
   'admin.reconcile.movement.expense': 'هزینه',
@@ -2527,6 +2728,8 @@ export const adminMessages = {
   'admin.finance.journal.ORDER_SELL_COMPLETED': 'فروش مشتری',
   /** PROVISIONAL */
   'admin.finance.journal.DEPOSIT': 'تأیید واریز',
+  /** PROVISIONAL */
+  'admin.finance.journal.WALLET_ADJUSTMENT': 'اصلاح موجودی مشتری',
   /** PROVISIONAL */
   'admin.finance.journal.WITHDRAWAL_PAID': 'پرداخت برداشت',
   /** PROVISIONAL */

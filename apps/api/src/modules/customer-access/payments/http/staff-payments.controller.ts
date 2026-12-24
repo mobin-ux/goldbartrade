@@ -5,6 +5,7 @@ import {
   STAFF_WITHDRAWAL_GROUPS,
   bankFileImportSchema,
   bankFileReadSchema,
+  depositApproveSchema,
   depositBankLineSchema,
   depositRejectSchema,
   payoutBatchCreateSchema,
@@ -160,12 +161,14 @@ export class StaffDepositsController {
     @Res({ passthrough: true }) reply: FastifyReply,
     @CurrentStaff() staff: StaffPrincipal,
     @Param('id') rawId: string,
+    @Body() raw: unknown,
   ): Promise<JsonValue> {
     const id = parseId(rawId);
+    const body = parseBody(depositApproveSchema, raw ?? {});
     const meta = getRequestMeta(req);
     return idempotent(
-      { idempotency: this.idempotency, req, reply, actor: { type: 'staff', id: staff.id }, endpoint: `POST /v1/staff/deposits/${id}/approve`, request: { id } },
-      (trx) => this.deposits.staffApprove(trx, actorOf(staff), id, meta),
+      { idempotency: this.idempotency, req, reply, actor: { type: 'staff', id: staff.id }, endpoint: `POST /v1/staff/deposits/${id}/approve`, request: { id, ...body } },
+      (trx) => this.deposits.staffApprove(trx, actorOf(staff), id, body.withoutBankRecord === true, meta),
     );
   }
 

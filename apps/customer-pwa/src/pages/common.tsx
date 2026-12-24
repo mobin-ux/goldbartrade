@@ -1,4 +1,5 @@
-import { t } from '@sharghi/i18n';
+import type { WalletAdjustmentUnit } from '@sharghi/contracts';
+import { formatGramsFromMg, formatTomanFromRial, t, toPersianDigits } from '@sharghi/i18n';
 import { Alert, AppBar, Brand, Button, CloseIcon, IconButton, Skeleton, type StatusTone } from '@sharghi/ui';
 import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -258,4 +259,10 @@ export function BoardSwitch({
       </span>
     </label>
   );
+}
+
+/** An amount in the unit it is held in: Toman, grams or coins. */
+export function heldAmount(unit: WalletAdjustmentUnit, amount: string): { text: string; unit: string } {
+  if (unit === 'IRR') return { text: formatTomanFromRial(amount), unit: t('common.toman') };
+  return unit === 'XAU750_MG' ? { text: formatGramsFromMg(BigInt(amount)), unit: t('wallet.gram') } : { text: toPersianDigits(amount), unit: t('wallet.piece') };
 }

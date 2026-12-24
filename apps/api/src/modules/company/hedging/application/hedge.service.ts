@@ -21,6 +21,7 @@ import { concurrentModification, mapDomainErrors, okResult, refusal } from '../.
 import { LedgerService } from '../../../money-core/ledger/application/ledger.service.js';
 import { CoverageBreachError, type JournalLine } from '../../../money-core/ledger/domain/ledger.domain.js';
 import { lockCapacityGuard, sellCapacity } from '../../../money-core/pricing/application/sell-capacity.js';
+import { twoPersonRequired } from '../../../platform/approvals/application/two-person.js';
 import { AuditService } from '../../../platform/audit/audit.service.js';
 import { activeOperatingAccount, bankReferenceTaken } from '../../../platform/bank-references/bank-references.js';
 import type { HandlerResult } from '../../../platform/idempotency/idempotency.service.js';
@@ -626,13 +627,13 @@ export class HedgeService {
   }
 
   // -------------------------------------------------------------------------
-  // Cancel (before either leg moved money or metal; a second person, not the creator)
+  // Cancel (before either leg moved money or metal; a second person, not the creator, while the two-person rule is on)
   // -------------------------------------------------------------------------
   async cancel(trx: Db, staff: TreasuryStaff, tradeId: string, reason: string, meta: RequestMeta): Promise<HandlerResult> {
     return mapDomainErrors(async () => {
       const trade = await this.lockTrade(trx, tradeId);
       if (!trade) return refusal(404, ErrorCode.NOT_FOUND, 'Hedge trade not found');
-      if (trade.created_by === staff.id) return refusal(403, ErrorCode.MAKER_CHECKER_VIOLATION, 'The trade is cancelled by someone other than its creator');
+      if (trade.created_by === staff.id && (await twoPersonRequired(trx))) return refusal(403, ErrorCode.MAKER_CHECKER_VIOLATION, 'The trade is cancelled by someone other than its creator');
       if (!hedgeTradeStateMachine.can(trade.state, 'cancel')) return refusal(409, ErrorCode.ILLEGAL_STATE, `Trade is ${trade.state}`);
       const [cash, gold] = await Promise.all([this.lockCash(trx, tradeId), this.lockGold(trx, tradeId)]);
       if (cash.state !== 'PENDING' || gold.state !== 'PENDING_DELIVERY') return refusal(409, ErrorCode.ILLEGAL_STATE, 'A leg has already moved money or metal');

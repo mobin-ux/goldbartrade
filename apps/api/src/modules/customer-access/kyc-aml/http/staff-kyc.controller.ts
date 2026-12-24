@@ -9,6 +9,7 @@ import {
   kycDecisionSchema,
   STAFF_CUSTOMER_GROUPS,
   STAFF_CUSTOMER_SORTS,
+  walletAdjustmentRequestSchema,
 } from '@sharghi/contracts';
 import type { FastifyReply } from 'fastify';
 import { z } from 'zod';
@@ -20,6 +21,7 @@ import type { AuthedRequest, StaffPrincipal } from '../../../platform/identity-a
 import { CurrentStaff, RequirePermission, StaffGuard } from '../../../platform/identity-access/http/auth.guards.js';
 import { idempotent, notFound, parseId } from '../../../platform/idempotency/http-helpers.js';
 import { okResult, refusal } from '../../common/results.js';
+import { WalletAdjustmentService } from '../../wallet/wallet-adjustment.service.js';
 import { CustomerDirectoryService } from '../application/customer-directory.service.js';
 import { CustomerWatchService } from '../application/customer-watch.service.js';
 import { KycService } from '../application/kyc.service.js';
@@ -107,6 +109,7 @@ export class StaffCustomersController {
     @Inject(StaffCustomersView) private readonly view: StaffCustomersView,
     @Inject(CustomerAuthService) private readonly customers: CustomerAuthService,
     @Inject(CustomerWatchService) private readonly watch: CustomerWatchService,
+    @Inject(WalletAdjustmentService) private readonly adjustments: WalletAdjustmentService,
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
   ) {}
 
@@ -174,6 +177,25 @@ export class StaffCustomersController {
         const ok = await this.watch.set(trx, { customerId: id, watched: body.watched, reason: body.reason ?? null, staffId: staff.id }, meta);
         return ok ? okResult(200, { watched: body.watched }) : refusal(404, ErrorCode.NOT_FOUND, 'Customer not found');
       },
+    );
+  }
+
+  /** A manual change of the customer's balance (P6-65): a request, approved like any money change. */
+  @Post(':id/wallet-adjustments')
+  @RequirePermission('second_approval_money_price')
+  async adjustWallet(
+    @Req() req: AuthedRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+    @CurrentStaff() staff: StaffPrincipal,
+    @Param('id') rawId: string,
+    @Body() raw: unknown,
+  ): Promise<JsonValue> {
+    const id = parseId(rawId);
+    const body = parseBody(walletAdjustmentRequestSchema, raw);
+    const meta = getRequestMeta(req);
+    return idempotent(
+      { idempotency: this.idempotency, req, reply, actor: { type: 'staff', id: staff.id }, endpoint: `POST /v1/staff/customers/${id}/wallet-adjustments`, request: { id, ...body } },
+      (trx) => this.adjustments.request(trx, { id: staff.id, permissions: staff.permissions }, id, body, meta),
     );
   }
 

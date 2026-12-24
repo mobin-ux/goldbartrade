@@ -4,6 +4,7 @@ import { Alert, Dialog } from '@sharghi/ui';
 import { useState } from 'react';
 import { useStaffAction, useStaffQuery } from '../api.js';
 import * as I from '../icons.js';
+import { useRuleText } from '../two-person.js';
 import { LoadError, TableSkeleton } from './common.js';
 
 /**
@@ -108,6 +109,7 @@ export function DayBalanceDialog({ date, dayLabel, iban, onClose, onDone }: { da
 }
 
 function DayLines({ date, iban, onChange }: { date: string; iban: string; onChange: (body: HandStatement | null) => void }) {
+  const rule = useRuleText();
   // outside the page's key: recording must not refetch a draft that no longer exists
   const draft = useStaffQuery<{ draft: HandStatementDraft }>(['staff-day-balance', iban, date], `/v1/staff/bank-statements/by-hand?companyIban=${iban}&date=${date}`);
   const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set());
@@ -239,7 +241,7 @@ function DayLines({ date, iban, onChange }: { date: string; iban: string; onChan
           <I.PlusIcon size={18} />
           {t('admin.balance.addOther')}
         </button>
-        {others.length > 0 ? <p className="adm-field__hint">{t('admin.balance.otherHint')}</p> : null}
+        {others.length > 0 ? <p className="adm-field__hint">{rule('admin.balance.otherHint')}</p> : null}
       </div>
       <div className="adm-field">
         <label htmlFor="bal-close" className="adm-field__label">

@@ -281,7 +281,8 @@ export type DepositState =
   | 'APPROVED'
   | 'REJECTED';
 export type DepositCardCheck = 'PENDING' | 'PASS' | 'FAIL' | 'UNKNOWN';
-export type DepositStatementCheck = 'PENDING' | 'MATCHED' | 'AMOUNT_MISMATCH';
+/** `WAIVED` (039): approved without a bank record, see `bank_waived_by`. */
+export type DepositStatementCheck = 'PENDING' | 'MATCHED' | 'AMOUNT_MISMATCH' | 'WAIVED';
 export type DepositRejectReason =
   | 'CARD_OWNER_MISMATCH'
   | 'NOT_IN_STATEMENT'
@@ -382,8 +383,10 @@ export interface DepositsTable {
   card_check: Generated<DepositCardCheck>;
   statement_check: Generated<DepositStatementCheck>;
   statement_row_id: string | null;
-  /** 035: who linked or typed the bank line by hand; may never approve this deposit. */
+  /** 035: who linked or typed the bank line by hand. */
   bank_line_by: string | null;
+  /** 039: who approved it without a bank record. */
+  bank_waived_by: string | null;
   reject_reason: DepositRejectReason | null;
   reject_note: string | null;
   refund_to_masked: string | null;
@@ -1284,6 +1287,21 @@ export interface ReportRunsTable {
   created_at: Generated<Date>;
 }
 
+/** 039: manual changes of a customer's balance; append-only. */
+export interface WalletAdjustmentsTable {
+  id: Generated<string>;
+  customer_id: string;
+  unit: LedgerUnit;
+  direction: 'CREDIT' | 'DEBIT';
+  amount: bigint;
+  reason: string;
+  journal_id: string;
+  approval_request_id: string;
+  requested_by: string;
+  approved_by: string;
+  created_at: Generated<Date>;
+}
+
 export interface CorrectingJournalsTable {
   id: Generated<string>;
   case_id: string;
@@ -1341,6 +1359,7 @@ export interface Database {
   reconciliation_runs: ReconciliationRunsTable;
   reconciliation_cases: ReconciliationCasesTable;
   correcting_journals: CorrectingJournalsTable;
+  wallet_adjustments: WalletAdjustmentsTable;
   counterparty_statements: CounterpartyStatementsTable;
   report_runs: ReportRunsTable;
   payout_batches: PayoutBatchesTable;

@@ -42,13 +42,16 @@ export const depositMachine = defineStateMachine<DepositState, DepositEvent>('de
   REJECTED: {},
 });
 
-/** Approval is impossible until every check is green, including a matched statement row. */
+/**
+ * Approval is impossible until every check is green, including a matched statement row, or a named
+ * person's word that there is none (P6-66).
+ */
 export function depositChecksPassed(d: {
   cardCheck: DepositCardCheck;
   statementCheck: DepositStatementCheck;
   statementRowId: string | null;
 }): boolean {
-  return d.cardCheck === 'PASS' && d.statementCheck === 'MATCHED' && d.statementRowId !== null;
+  return d.cardCheck === 'PASS' && (d.statementCheck === 'WAIVED' || (d.statementCheck === 'MATCHED' && d.statementRowId !== null));
 }
 
 /** Above the single-approver cap (Toman setting) a second approver is required. */

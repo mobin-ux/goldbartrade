@@ -221,6 +221,10 @@ export class HandStatementService {
         SELECT 'withdrawal'::text AS kind, w.id, w.settle_journal_id AS journal_id, NULL::text AS iban, w.paid_bank_code AS bank, w.paid_tracking_number AS tracking
           FROM withdrawals w WHERE w.settle_journal_id IS NOT NULL
         UNION ALL
+        SELECT 'deposit', d.id, d.journal_id, ra.iban, NULL, d.tracking_number
+          FROM deposits d JOIN company_receiving_accounts ra ON ra.id = d.receiving_account_id
+         WHERE d.state = 'APPROVED' AND d.statement_check = 'WAIVED' AND d.statement_row_id IS NULL
+        UNION ALL
         SELECT 'treasury_transfer', t.id, t.journal_id, CASE WHEN ${p.kind} = 'customer_funds_bank' THEN cf.iban ELSE op.iban END, NULL, t.tracking_number
           FROM treasury_transfers t
           JOIN company_receiving_accounts cf ON cf.id = t.customer_funds_account_id

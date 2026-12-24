@@ -257,6 +257,47 @@ export class StaffAuthService {
   }
 
   /**
+   * The signed-in member's authenticator code, asked again before an action that a stolen session must
+   * not reach. A wrong code counts towards the same lockout as sign-in; a locked account is refused
+   * here too, so the code cannot be guessed. Null when the code is right.
+   */
+  async checkTotp(trx: Db, staff: Pick<StaffPrincipal, 'id'>, totp: string, purpose: string, meta: RequestMeta): Promise<HandlerResult | null> {
+    const user = await trx
+      .selectFrom('staff_users')
+      .select(['id', 'username', 'totp_enabled', 'totp_secret_enc', 'failed_login_count', sql<boolean>`locked_until IS NOT NULL AND locked_until > now()`.as('locked')])
+      .where('id', '=', staff.id)
+      .where('status', '=', 'ACTIVE')
+      .forUpdate()
+      .executeTakeFirstOrThrow();
+    if (user.locked) {
+      return { status: 423, body: errorBody(ErrorCode.ACCOUNT_LOCKED, 'Too many wrong codes; try again later') };
+    }
+    if (user.totp_enabled && user.totp_secret_enc !== null) {
+      const secret = decryptField(this.secrets.fieldKey, user.totp_secret_enc);
+      if (buildTotp(secret, user.username).validate({ token: totp, window: 1 }) !== null) {
+        if (user.failed_login_count > 0) await trx.updateTable('staff_users').set({ failed_login_count: 0 }).where('id', '=', user.id).execute();
+        return null;
+      }
+    }
+    const [maxFailures, lockMinutes] = await Promise.all([
+      this.settings.getInt('security.staff_lockout_failed_attempts', trx),
+      this.settings.getInt('security.staff_lockout_minutes', trx),
+    ]);
+    const failures = user.failed_login_count + 1;
+    const lock = failures >= maxFailures;
+    await trx
+      .updateTable('staff_users')
+      .set(lock ? { failed_login_count: 0, locked_until: sql<Date>`now() + ${lockMinutes} * interval '1 minute'` } : { failed_login_count: failures })
+      .where('id', '=', user.id)
+      .execute();
+    await this.audit.append(
+      { actorType: 'staff', actorId: user.id, action: 'staff.code_refused', entityType: 'staff_user', entityId: user.id, after: { purpose, locked: lock }, ip: meta.ip, userAgent: meta.userAgent },
+      trx,
+    );
+    return { status: 403, body: errorBody(ErrorCode.OTP_INVALID, 'The authenticator code is wrong') };
+  }
+
+  /**
    * Own password change (required after a temporary password). The other sessions of the member
    * end; this one stays. The request is never stored with the idempotency key.
    */

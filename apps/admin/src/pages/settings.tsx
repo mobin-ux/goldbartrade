@@ -12,9 +12,11 @@ import { Link } from '@tanstack/react-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useStaffAction, useStaffQuery } from '../api.js';
 import * as I from '../icons.js';
+import { useRuleText, wasApplied } from '../two-person.js';
 import { AdmCard, AdmPageHead, Flash, LoadError, StatusDot, TableSkeleton, useFlash } from './common.js';
 import { Select } from './orders.js';
 import { gramsShort } from './treasury.js';
+import { TwoPersonCard } from './two-person-card.js';
 
 const KEY = ['staff-settings'] as const;
 
@@ -227,6 +229,7 @@ const SECTIONS = [
   { id: 's-dlv', label: 'admin.set.nav.delivery', icon: I.DeliveryIcon },
   { id: 's-sup', label: 'admin.set.nav.support', icon: I.MessageIcon },
   { id: 's-pay', label: 'admin.set.nav.payments', icon: I.BankIcon },
+  { id: 's-two', label: 'admin.set.nav.twoPerson', icon: I.ApprovalsIcon },
   { id: 's-tre', label: 'admin.set.nav.treasury', icon: I.TreasuryIcon },
   { id: 's-int', label: 'admin.set.nav.connections', icon: I.PlugIcon },
 ] as const satisfies ReadonlyArray<{ id: string; label: MessageKey; icon: unknown }>;
@@ -237,9 +240,10 @@ export function SettingsPage() {
   const policies = useStaffQuery<{ policies: TreasuryPoliciesView }>([...KEY, 'treasury'], '/v1/staff/treasury/policies');
   const me = useStaffQuery<{ staff: { permissions: string[] } }>(['staff-me'], '/v1/staff/auth/me');
   const flash = useFlash();
+  const rule = useRuleText();
 
   const head = (children?: ReactNode) => (
-    <AdmPageHead title={t('admin.nav.settings')} subtitle={t('admin.set.subtitle')}>
+    <AdmPageHead title={t('admin.nav.settings')} subtitle={rule('admin.set.subtitle')}>
       {children}
     </AdmPageHead>
   );
@@ -289,6 +293,7 @@ function SettingsForm({
   onFlash: (m: string) => void;
 }) {
   const [form, setForm] = useState<FormState>(() => initialState(view, policies));
+  const rule = useRuleText();
   const settingsAction = useStaffAction(KEY);
   const treasuryAction = useStaffAction(KEY);
   const parsed = Object.fromEntries((Object.keys(PARSE) as TextField[]).map((k) => [k, PARSE[k](form[k])])) as Parsed;
@@ -306,18 +311,18 @@ function SettingsForm({
 
   async function save() {
     if (invalid || !dirty) return;
-    let approvals = 0;
+    const waiting: boolean[] = [];
     if (change !== null && Object.keys(change).length > 0) {
       const res = await settingsAction.run('/v1/staff/settings/admin', change);
       if (res === null) return;
-      approvals += Array.isArray(res['approvals']) ? res['approvals'].length : 0;
+      waiting.push(Array.isArray(res['approvals']) && res['approvals'].length > 0 && !wasApplied(res));
     }
     if (treasury !== null) {
       const res = await treasuryAction.run('/v1/staff/treasury/policies', treasury);
       if (res === null) return;
-      approvals += Array.isArray(res['approvals']) ? res['approvals'].length : 0;
+      waiting.push(Array.isArray(res['approvals']) && res['approvals'].length > 0 && !wasApplied(res));
     }
-    onFlash(approvals > 0 ? t('admin.set.sent') : t('admin.set.saved'));
+    onFlash(t(waiting.includes(true) ? 'admin.set.sent' : 'admin.set.saved'));
   }
 
   const supText = (k: keyof SupportForm, v: string) => setForm((st) => ({ ...st, scontent: { ...st.scontent, [k]: v } }));
@@ -339,7 +344,7 @@ function SettingsForm({
         canEdit ? (
           <button type="button" className="adm-btn adm-btn--primary" disabled={busy || invalid || !dirty} onClick={() => void save()}>
             <I.ApprovalsIcon />
-            <span>{t('admin.set.save')}</span>
+            <span>{rule('admin.set.save')}</span>
           </button>
         ) : null,
       )}
@@ -572,6 +577,8 @@ function SettingsForm({
             </div>
           </AdmCard>
 
+          <TwoPersonCard onFlash={onFlash} />
+
           <AdmCard titleId="s-tre" title={t('admin.set.nav.treasury')}>
             <div className="adm-card__body adm-card__body--flush">
               <Rule id="mres" title="admin.set.minGold" hint="admin.set.minGold.hint" pending={pendingPolicy.has('treasury.floors')}>
@@ -634,6 +641,7 @@ export function Rule({
   pending?: boolean;
   children: ReactNode;
 }) {
+  const rule = useRuleText();
   return (
     <div className="adm-rule">
       <div className="adm-rule__text">
@@ -644,7 +652,7 @@ export function Rule({
         ) : (
           <span className="adm-rule__title">{t(title)}</span>
         )}
-        {hint ? <p className="adm-rule__hint">{t(hint)}</p> : null}
+        {hint ? <p className="adm-rule__hint">{rule(hint)}</p> : null}
       </div>
       <div className="adm-rule__control">
         {pending ? <StatusDot tone="warning">{t('admin.set.pending')}</StatusDot> : null}

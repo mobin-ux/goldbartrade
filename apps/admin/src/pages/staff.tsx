@@ -12,6 +12,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, staffApi, useStaffAction, useStaffQuery } from '../api.js';
 import * as I from '../icons.js';
+import { useRuleText, wasApplied } from '../two-person.js';
 import { AdmCard, AdmPageHead, Flash, initials, LoadError, StatusDot, TableSkeleton, useFlash, type StatusDotTone } from './common.js';
 import { ago } from './dashboard.js';
 import { Select } from './orders.js';
@@ -57,6 +58,7 @@ type Act = { kind: 'role' | 'disable' | 'enable' | 'reset'; member: StaffMember 
 
 /** AdminStaff board: members, the read-only role matrix and sign-in security. */
 export function StaffPage() {
+  const rule = useRuleText();
   const q = useStaffQuery<{ staff: StaffManagementView }>(STAFF_KEY, '/v1/staff/staff', { refetchIntervalMs: 30_000 });
   const flash = useFlash();
   const [adding, setAdding] = useState(false);
@@ -171,7 +173,7 @@ export function StaffPage() {
             </div>
           </AdmCard>
 
-          <AdmCard titleId="rm-t" title={t('admin.staff.roles')} caption={t('admin.staff.roles.caption')} flushTable>
+          <AdmCard titleId="rm-t" title={t('admin.staff.roles')} caption={rule('admin.staff.roles.caption')} flushTable>
             <div className="adm-hscroll">
               <table className="adm-tbl adm-staff__matrix" aria-label={t('admin.staff.roles')}>
                 <thead>
@@ -294,6 +296,8 @@ function RowMenu({ member, self, onPick }: { member: StaffMember; self: boolean;
 }
 
 function AddDialog({ roles, onClose, onFlash }: { roles: StaffManagementView['roles']; onClose: () => void; onFlash: (m: string) => void }) {
+  const rule = useRuleText();
+  const queryClient = useQueryClient();
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [role, setRole] = useState(roles[0]?.code ?? '');
@@ -305,7 +309,8 @@ function AddDialog({ roles, onClose, onFlash }: { roles: StaffManagementView['ro
     if (!ready || !user.success) return;
     const res = await action.run('/v1/staff/staff', { username: user.data, displayName: name.trim(), roleCode: role });
     if (res) {
-      onFlash(t('admin.staff.sent'));
+      if (wasApplied(res)) void queryClient.invalidateQueries({ queryKey: HANDOFFS_KEY });
+      onFlash(t(wasApplied(res) ? 'admin.approvals.handoffReady' : 'admin.staff.sent'));
       onClose();
     }
   }
@@ -315,7 +320,7 @@ function AddDialog({ roles, onClose, onFlash }: { roles: StaffManagementView['ro
       isOpen
       onOpenChange={(open) => (open ? undefined : onClose())}
       title={t('admin.staff.add')}
-      description={t('admin.staff.add.text')}
+      description={rule('admin.staff.add.text')}
       footerRow
       footer={
         <>
@@ -323,7 +328,7 @@ function AddDialog({ roles, onClose, onFlash }: { roles: StaffManagementView['ro
             {t('common.cancel')}
           </Button>
           <Button loading={action.busy} isDisabled={!ready || action.busy} onPress={() => void submit()}>
-            {t('admin.staff.submit')}
+            {rule('admin.staff.submit')}
           </Button>
         </>
       }
@@ -355,13 +360,14 @@ function AddDialog({ roles, onClose, onFlash }: { roles: StaffManagementView['ro
 }
 
 function RoleDialog({ member, roles, onClose, onFlash }: { member: StaffMember; roles: StaffManagementView['roles']; onClose: () => void; onFlash: (m: string) => void }) {
+  const rule = useRuleText();
   const [role, setRole] = useState(member.roleCode);
   const action = useStaffAction([...STAFF_KEY]);
 
   async function submit() {
     const res = await action.run(`/v1/staff/staff/${member.id}/role`, { roleCode: role });
     if (res) {
-      onFlash(t('admin.staff.sent'));
+      onFlash(t(wasApplied(res) ? 'admin.one.applied' : 'admin.staff.sent'));
       onClose();
     }
   }
@@ -371,7 +377,7 @@ function RoleDialog({ member, roles, onClose, onFlash }: { member: StaffMember; 
       isOpen
       onOpenChange={(open) => (open ? undefined : onClose())}
       title={fillMessage(t('admin.staff.role.title'), { name: member.displayName })}
-      description={t('admin.staff.role.text')}
+      description={rule('admin.staff.role.text')}
       footerRow
       footer={
         <>
@@ -379,7 +385,7 @@ function RoleDialog({ member, roles, onClose, onFlash }: { member: StaffMember; 
             {t('common.cancel')}
           </Button>
           <Button loading={action.busy} isDisabled={role === member.roleCode || action.busy} onPress={() => void submit()}>
-            {t('admin.staff.submit')}
+            {rule('admin.staff.submit')}
           </Button>
         </>
       }
@@ -438,13 +444,16 @@ function StatusDialog({ member, enable, onClose, onFlash }: { member: StaffMembe
 }
 
 function ResetDialog({ member, onClose, onFlash }: { member: StaffMember; onClose: () => void; onFlash: (m: string) => void }) {
+  const rule = useRuleText();
+  const queryClient = useQueryClient();
   const [newPassword, setNewPassword] = useState(false);
   const action = useStaffAction([...STAFF_KEY]);
 
   async function submit() {
     const res = await action.run(`/v1/staff/staff/${member.id}/reset-2fa`, { newPassword });
     if (res) {
-      onFlash(t('admin.staff.sent'));
+      if (wasApplied(res)) void queryClient.invalidateQueries({ queryKey: HANDOFFS_KEY });
+      onFlash(t(wasApplied(res) ? 'admin.approvals.handoffReady' : 'admin.staff.sent'));
       onClose();
     }
   }
@@ -454,7 +463,7 @@ function ResetDialog({ member, onClose, onFlash }: { member: StaffMember; onClos
       isOpen
       onOpenChange={(open) => (open ? undefined : onClose())}
       title={fillMessage(t('admin.staff.reset.title'), { name: member.displayName })}
-      description={t('admin.staff.reset.text')}
+      description={rule('admin.staff.reset.text')}
       footerRow
       footer={
         <>
@@ -462,7 +471,7 @@ function ResetDialog({ member, onClose, onFlash }: { member: StaffMember; onClos
             {t('common.cancel')}
           </Button>
           <Button loading={action.busy} isDisabled={action.busy} onPress={() => void submit()}>
-            {t('admin.staff.submit')}
+            {rule('admin.staff.submit')}
           </Button>
         </>
       }

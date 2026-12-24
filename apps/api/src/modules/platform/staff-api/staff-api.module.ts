@@ -7,6 +7,7 @@ import { IdentityModule } from '../identity-access/identity.module.js';
 import { AdminSettingsService } from '../settings/admin-settings.service.js';
 import { SettingsModule } from '../settings/settings.module.js';
 import { StaffAdminService } from './application/staff-admin.service.js';
+import { TwoPersonRuleService } from './application/two-person-rule.service.js';
 import { ChangeStaffRoleHandler, CreateStaffHandler, ResetStaff2faHandler } from './application/staff-approval.handlers.js';
 import { ApprovalsController } from './http/approvals.controller.js';
 import { AuditController, SettingsController } from './http/audit-settings.controller.js';
@@ -16,7 +17,7 @@ import { StaffController } from './http/staff.controller.js';
 @Module({
   imports: [IdentityModule, ApprovalsModule, AuditModule, SettingsModule, IdempotencyModule],
   controllers: [ApprovalsController, AuditController, SettingsController, StaffController],
-  providers: [AdminSettingsService, StaffAdminService],
+  providers: [AdminSettingsService, StaffAdminService, TwoPersonRuleService],
 })
 export class StaffApiModule implements OnModuleInit {
   constructor(

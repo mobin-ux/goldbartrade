@@ -8,6 +8,7 @@ import type { ReconciliationItemsTable, VaultCountsTable } from '../../../../db/
 import { concurrentModification, iso, okResult, refusal } from '../../../customer-access/common/results.js';
 import { LedgerService } from '../../../money-core/ledger/application/ledger.service.js';
 import { lockAllCapacityGuards } from '../../../money-core/pricing/application/sell-capacity.js';
+import { twoPersonRequired } from '../../../platform/approvals/application/two-person.js';
 import { AuditService } from '../../../platform/audit/audit.service.js';
 import type { HandlerResult } from '../../../platform/idempotency/idempotency.service.js';
 import { countDiff } from '../domain/piece.js';
@@ -157,7 +158,7 @@ export class VaultCountService {
     const c = await this.lock(trx, id);
     if (!c) return refusal(404, ErrorCode.NOT_FOUND, 'Vault count not found');
     if (c.state !== 'AWAITING_CONFIRM') return refusal(409, ErrorCode.ILLEGAL_STATE, `Vault count is ${c.state}`);
-    if (c.starter_id === staff.id) return refusal(403, ErrorCode.DUAL_CONTROL_REQUIRED, 'A different person must confirm the count');
+    if (c.starter_id === staff.id && (await twoPersonRequired(trx))) return refusal(403, ErrorCode.DUAL_CONTROL_REQUIRED, 'A different person must confirm the count');
     if (!canConfirm(staff.permissions)) return refusal(403, ErrorCode.FORBIDDEN, 'open_safe or second_approval_money_price required to confirm');
     // Same global order as approvals and intake (gold, then coins): T cannot move under the snapshot.
     await lockAllCapacityGuards(trx);

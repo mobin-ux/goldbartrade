@@ -45,6 +45,7 @@ export class StaffDepositsView {
       .leftJoin('staff_users as f', 'f.id', 'd.first_approved_by')
       .leftJoin('staff_users as ap', 'ap.id', 'd.approved_by')
       .leftJoin('staff_users as lb', 'lb.id', 'd.bank_line_by')
+      .leftJoin('staff_users as wb', 'wb.id', 'd.bank_waived_by')
       .selectAll('d')
       .select([
         'b.masked',
@@ -61,15 +62,22 @@ export class StaffDepositsView {
         's.source as statement_source',
         's.confirmed_at as statement_confirmed_at',
         'lb.display_name as bank_line_name',
+        'wb.display_name as bank_waived_name',
         // the same payment under another number? A hand-recorded line of this amount within an hour of
         // this one, or within a day when it is the same customer's. Many customers pay round amounts,
         // so the amount alone says nothing (P6-58).
-        sql<boolean>`d.state <> 'REJECTED' AND EXISTS (
+        // A receipt approved without a bank record has no line, so its own stated time stands in (P6-66).
+        sql<boolean>`d.state <> 'REJECTED' AND (EXISTS (
           SELECT 1 FROM bank_statement_rows m
            WHERE m.source = 'MANUAL' AND m.direction = 'CREDIT' AND m.confirmed_at IS NULL AND m.company_iban = a.iban
              AND m.amount_irr = d.amount_irr AND m.id IS DISTINCT FROM d.statement_row_id AND m.matched_deposit_id IS DISTINCT FROM d.id
              AND abs(extract(epoch FROM m.occurred_at - coalesce(s.occurred_at, d.paid_at))) <=
-                 CASE WHEN EXISTS (SELECT 1 FROM deposits o WHERE o.id = m.matched_deposit_id AND o.customer_id = d.customer_id) THEN 86400 ELSE 3600 END)`.as('possible_duplicate'),
+                 CASE WHEN EXISTS (SELECT 1 FROM deposits o WHERE o.id = m.matched_deposit_id AND o.customer_id = d.customer_id) THEN 86400 ELSE 3600 END)
+          OR EXISTS (
+          SELECT 1 FROM deposits w
+           WHERE w.statement_check = 'WAIVED' AND w.state <> 'REJECTED' AND w.statement_row_id IS NULL AND w.id <> d.id
+             AND w.receiving_account_id = d.receiving_account_id AND w.amount_irr = d.amount_irr
+             AND abs(extract(epoch FROM w.paid_at - coalesce(s.occurred_at, d.paid_at))) <= CASE WHEN w.customer_id = d.customer_id THEN 86400 ELSE 3600 END))`.as('possible_duplicate'),
         'f.display_name as first_name_staff',
         'ap.display_name as approved_name_staff',
       ])
@@ -81,6 +89,9 @@ export class StaffDepositsView {
     const rows = await q.execute();
     return rows.map((r) => ({
       ...(depositView(r, r.masked) as Record<string, JsonValue>),
+      statementCheck: r.statement_check,
+      bankWaivedBy: r.bank_waived_by,
+      bankWaivedByName: r.bank_waived_name,
       ref: shortRef('D', r.id),
       customerId: r.customer_id,
       customerName: [r.first_name, r.last_name].filter(Boolean).join(' ') || null,

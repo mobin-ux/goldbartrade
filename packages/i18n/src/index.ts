@@ -217,6 +217,8 @@ export const messages = {
   'tx.yesterday': 'دیروز',
   'tx.title.deposit': 'واریز تومان',
   'tx.title.withdraw': 'برداشت تومان',
+  /** PROVISIONAL */
+  'tx.title.adjustment': 'اصلاح موجودی',
   'tx.title.BUY.GOLD_750': 'خرید طلا',
   'tx.title.SELL.GOLD_750': 'فروش طلا',
   'tx.title.BUY.EMAMI_COIN': 'خرید سکه امامی',
@@ -232,6 +234,8 @@ export const messages = {
   'tx.note.refundedCash': 'مبلغ به کیف پول برگشت',
   'tx.note.refundedMetal': 'دارایی به حساب شما برگشت',
   'tx.note.returned': 'برگشت به کیف پول',
+  /** PROVISIONAL */
+  'tx.note.adjustment': 'اگر سؤالی دارید، از پشتیبانی بپرسید',
   'tx.reason.CARD_OWNER_MISMATCH': 'کارت به نام شما نبود',
   'tx.reason.NOT_IN_STATEMENT': 'در صورت‌حساب بانک پیدا نشد',
   'tx.reason.DUPLICATE_TRACKING': 'کد پیگیری تکراری بود',
@@ -558,6 +562,12 @@ export const messages = {
   'notification.WITHDRAWAL_RETURNED': 'برداشت برگشت خورد',
   /** PROVISIONAL */
   'notification.KYC_DECIDED': 'وضعیت احراز هویت شما تغییر کرد',
+  /** PROVISIONAL */
+  'notification.WALLET_ADJUSTED': 'موجودی شما اصلاح شد',
+  /** PROVISIONAL */
+  'notification.WALLET_ADJUSTED.CREDIT': '{amount} به موجودی شما اضافه شد',
+  /** PROVISIONAL */
+  'notification.WALLET_ADJUSTED.DEBIT': '{amount} از موجودی شما کم شد',
   'profile.title': 'حساب کاربری',
   'profile.verified': 'احراز هویت شده',
   'profile.personal': 'اطلاعات شخصی',

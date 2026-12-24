@@ -327,7 +327,10 @@ export class CaseResolutionService {
       },
       trx,
     );
-    return okResult(202, { approval: { id: r.value.id, type: 'CLOSE_BUSINESS_DAY', state: 'PENDING' } });
+    // only now: closing checks that the day names this very request
+    const settled = await this.approvals.settle(trx, staff, r.value, meta);
+    if (!settled.ok) return { status: settled.status, body: errorBody(settled.code, settled.message) };
+    return okResult(202, { approval: { id: r.value.id, type: 'CLOSE_BUSINESS_DAY', state: settled.value.state } });
   }
 
   async applyClose(trx: Db, ctx: ApprovalExecutionContext, p: CloseBusinessDayPayload): Promise<string> {
@@ -394,8 +397,8 @@ export class CaseResolutionService {
   }
 
   private async submit(trx: Db, staff: StaffActor, type: 'CORRECTING_JOURNAL' | 'CARRY_FORWARD_CASE', payload: JsonValue, meta: RequestMeta): Promise<HandlerResult> {
-    const r = await this.approvals.submit(trx, staff, { type, payload }, meta);
+    const r = await this.approvals.request(trx, staff, { type, payload }, meta);
     if (!r.ok) return { status: r.status, body: errorBody(r.code, r.message) };
-    return okResult(202, { approval: { id: r.value.id, type, state: 'PENDING' } });
+    return okResult(202, { approval: { id: r.value.id, type, state: r.value.state } });
   }
 }

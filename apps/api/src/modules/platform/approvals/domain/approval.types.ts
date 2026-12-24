@@ -61,6 +61,8 @@ export const SUBMIT_PERMISSION: Readonly<Record<ApprovalType, string>> = {
   CORRECTING_JOURNAL: 'second_approval_money_price',
   CARRY_FORWARD_CASE: 'second_approval_money_price',
   CLOSE_BUSINESS_DAY: 'second_approval_money_price',
+  // P6-65: finance (or the general manager) asks; a different second approver decides.
+  ADJUST_CUSTOMER_BALANCE: 'second_approval_money_price',
 };
 
 /** Permission a checker needs to approve or reject any request. */

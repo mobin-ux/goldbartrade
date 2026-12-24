@@ -21,7 +21,8 @@
 | A made-up evening balance hides a difference | Previous balance + ticked movements ± extra lines must equal it to the Rial, or nothing is stored; an unticked movement and an extra line each open a case; the record is marked `MANUAL`, immutable, names its recorder, and is audited with the number of extra and missing lines |
 | Money typed twice: once as an unknown credit, once from a receipt | A receipt cannot add a line to a period whose statement is recorded; it must use the line that is there |
 | A reused tracking number matched to the wrong movement | A line already on file must be the same movement; otherwise the import is refused |
-| Hiding a difference with a made-up correction | Correcting journal templates (P5-25); money in is booked to suspense only; maker ≠ checker |
+| Hiding a difference with a made-up correction | Correcting journal templates (P5-25); money in is booked to suspense only; maker ≠ checker while the two-person rule is on (P1-15) |
+| A receipt approved without a bank record hides that no money came (P6-66) | It is listed among the day's movements and stays unmatched until a bank line of the same number, account and amount is recorded; its later line is tied to it once |
 | Parking a real difference forever | Carry-forward only for timing items, at most `reconciliation.carry_forward_max_days`; overdue items block the day again |
 | Closing a day with open problems | Blockers re-checked at approval: open cases, overdue carried items, open ledger findings, open count and assay items |
 | Closing days out of order or reopening one | Days close in order (database trigger); a closed day refuses new runs |

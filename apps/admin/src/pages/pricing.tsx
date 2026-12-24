@@ -13,6 +13,7 @@ import { Link } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { useStaffAction, useStaffQuery, useStaffStream } from '../api.js';
 import * as I from '../icons.js';
+import { sentOrApplied, useRuleText } from '../two-person.js';
 import { AdmCard, AdmPageHead, Flash, LoadError, StatusDot, TableSkeleton, useFlash, type StatusDotTone } from './common.js';
 import { ago } from './dashboard.js';
 
@@ -111,6 +112,7 @@ function liveLine(i: InstrumentView, now: string): { text: string; tone: 'live' 
 
 /** One instrument card: mid, per-instrument spreads and fee, previewed customer prices. */
 function InstrumentCard({ i, now, onManual, onFlash }: { i: InstrumentView; now: string; onManual: () => void; onFlash: (m: string) => void }) {
+  const rule = useRuleText();
   const [text, setText] = useState<Record<SpreadField, string>>(() => ({
     buySpreadPpm: ppmToPercentInput(i.settings.buySpreadPpm),
     sellSpreadPpm: ppmToPercentInput(i.settings.sellSpreadPpm),
@@ -137,7 +139,7 @@ function InstrumentCard({ i, now, onManual, onFlash }: { i: InstrumentView; now:
     const payload: Record<string, string> = { scope: i.instrument, instrumentCode: i.instrument };
     for (const f of changed) payload[f] = ppm[f] as string;
     const res = await action.run('/v1/staff/approvals', { type: 'UPDATE_SPREAD_FEE', payload });
-    if (res) onFlash(t('admin.pricing.submitted'));
+    if (res) onFlash(sentOrApplied(res, 'admin.pricing.submitted'));
   }
 
   return (
@@ -195,7 +197,7 @@ function InstrumentCard({ i, now, onManual, onFlash }: { i: InstrumentView; now:
             onClick={() => void submit()}
           >
             <I.CheckCircleIcon />
-            <span>{t('admin.pricing.submitSecond')}</span>
+            <span>{rule('admin.pricing.submitSecond')}</span>
           </button>
           <button type="button" className="adm-btn adm-btn--secondary" onClick={onManual}>
             <I.PencilIcon />
@@ -209,6 +211,7 @@ function InstrumentCard({ i, now, onManual, onFlash }: { i: InstrumentView; now:
 
 /** Manual mid for a limited time: SET_MANUAL_PRICE, published only after the second approval. */
 function ManualPriceDialog({ i, limitPpm, onClose, onFlash }: { i: InstrumentView; limitPpm: number; onClose: () => void; onFlash: (m: string) => void }) {
+  const rule = useRuleText();
   const [mid, setMid] = useState(i.latest?.midToman ? tomanText(i.latest.midToman) : '');
   const [minutes, setMinutes] = useState<number>(MANUAL_MINUTES[0]);
   const action = useStaffAction([...CHANGES_KEY]);
@@ -224,7 +227,7 @@ function ManualPriceDialog({ i, limitPpm, onClose, onFlash }: { i: InstrumentVie
     const effectiveUntil = new Date(Date.now() + minutes * 60_000).toISOString();
     const res = await action.run('/v1/staff/approvals', { type: 'SET_MANUAL_PRICE', payload: { instrumentCode: i.instrument, midToman, effectiveUntil } });
     if (res) {
-      onFlash(t('admin.pricing.manualSubmitted'));
+      onFlash(sentOrApplied(res, 'admin.pricing.manualSubmitted'));
       onClose();
     }
   }
@@ -234,7 +237,7 @@ function ManualPriceDialog({ i, limitPpm, onClose, onFlash }: { i: InstrumentVie
       isOpen
       onOpenChange={(open) => (open ? undefined : onClose())}
       title={fillMessage(t('admin.pricing.manualTitle'), { instrument: name })}
-      description={t('admin.pricing.manualText')}
+      description={rule('admin.pricing.manualText')}
       footerRow
       footer={
         <>
@@ -242,7 +245,7 @@ function ManualPriceDialog({ i, limitPpm, onClose, onFlash }: { i: InstrumentVie
             {t('common.cancel')}
           </Button>
           <Button loading={action.busy} isDisabled={!midToman || tooFar || action.busy} onPress={() => void submit()}>
-            {t('admin.pricing.submitSecond')}
+            {rule('admin.pricing.submitSecond')}
           </Button>
         </>
       }
@@ -541,6 +544,7 @@ const percentNumber = (raw: string): number | null => {
 
 /** Pricing rules: each change is an UPDATE_SETTING_MONEY request for the second approval. */
 function RulesCard({ view, onFlash }: { view: StaffPricingView; onFlash: (m: string) => void }) {
+  const rule = useRuleText();
   const current: Record<RuleId, number> = {
     stale: view.settings.stalenessSeconds,
     spike: view.settings.spikePpmPerMinute,
@@ -567,11 +571,13 @@ function RulesCard({ view, onFlash }: { view: StaffPricingView; onFlash: (m: str
   const changed = RULES.filter((r) => parsed[r.id] !== null && parsed[r.id] !== current[r.id]);
 
   async function submit() {
+    let last: Record<string, unknown> = {};
     for (const r of changed) {
       const res = await action.run('/v1/staff/approvals', { type: 'UPDATE_SETTING_MONEY', payload: { key: r.key, value: parsed[r.id] } });
       if (!res) return;
+      last = res;
     }
-    onFlash(t('admin.pricing.rule.submitted'));
+    onFlash(sentOrApplied(last, 'admin.pricing.rule.submitted'));
   }
 
   return (
@@ -610,7 +616,7 @@ function RulesCard({ view, onFlash }: { view: StaffPricingView; onFlash: (m: str
           <div className="adm-actions adm-rules__submit">
             <button type="button" className="adm-btn adm-btn--primary" disabled={action.busy} onClick={() => void submit()}>
               <I.CheckCircleIcon />
-              <span>{t('admin.pricing.submitSecond')}</span>
+              <span>{rule('admin.pricing.submitSecond')}</span>
             </button>
           </div>
         ) : null}

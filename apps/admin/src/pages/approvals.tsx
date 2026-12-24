@@ -4,22 +4,26 @@ import {
   resetStaff2faPayloadSchema,
   setManualPricePayloadSchema,
   updateSettingMoneyPayloadSchema,
+  walletAdjustmentPayloadSchema,
   type ApprovalType, type StaffApprovalView, type StaffPricingChange, type StaffPricingView, type StaffShell } from '@sharghi/contracts';
 import { fillMessage, formatTehranJalali, formatToman, t, toPersianDigits, type MessageKey } from '@sharghi/i18n';
 import { Alert, Button, Dialog, TextField } from '@sharghi/ui';
 import { useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useStaffAction, useStaffQuery } from '../api.js';
 import * as I from '../icons.js';
+import { useRuleText, useTwoPersonRequired } from '../two-person.js';
 import { AdmCard, AdmPageHead, Flash, LoadError, StatusDot, TableSkeleton, useFlash } from './common.js';
 import { changeText, moveText } from './pricing.js';
+import { quantity } from './reconcile.js';
 import { HandoffPanel, roleLabel } from './staff.js';
 
 const APPROVALS_KEY = ['staff-approvals'] as const;
 /** Everything an approve / reject can change on screen. */
-const INVALIDATE = ['staff-approvals', 'staff-shell', 'staff-pricing', 'staff-pricing-changes', 'staff-market'] as const;
+const INVALIDATE = ['staff-approvals', 'staff-shell', 'staff-pricing', 'staff-pricing-changes', 'staff-market', 'staff-customer', 'staff-settings'] as const;
 
-type Tag = 'price' | 'setting' | 'journal' | 'payment' | 'staff' | 'counterparty' | 'treasury';
+type Tag = 'price' | 'setting' | 'journal' | 'payment' | 'staff' | 'counterparty' | 'treasury' | 'customer';
 
 const TAG: Record<ApprovalType, Tag> = {
   UPDATE_SPREAD_FEE: 'price',
@@ -40,6 +44,7 @@ const TAG: Record<ApprovalType, Tag> = {
   CAPITAL_MOVEMENT: 'treasury',
   CARRY_FORWARD_CASE: 'treasury',
   CLOSE_BUSINESS_DAY: 'treasury',
+  ADJUST_CUSTOMER_BALANCE: 'customer',
 };
 
 /** The side card's list, in the board's order. */
@@ -92,6 +97,19 @@ function describe(a: StaffApprovalView, change: StaffPricingChange | undefined):
     const p = updateSettingMoneyPayloadSchema.safeParse(a.payload);
     return { title: typeLabel, details: p.success ? [fillMessage(t('admin.approvals.settingKey'), { key: p.data.key })] : [] };
   }
+  if (a.type === 'ADJUST_CUSTOMER_BALANCE') {
+    const p = walletAdjustmentPayloadSchema.safeParse(a.payload);
+    return {
+      title: typeLabel,
+      details: p.success
+        ? [
+            fillMessage(t(`admin.approvals.adjust.${p.data.direction}`), { amount: quantity(p.data.unit, p.data.amount) }),
+            fillMessage(t('admin.approvals.adjust.customer'), { name: p.data.customerName ?? '—' }),
+            fillMessage(t('admin.approvals.adjust.reason'), { reason: p.data.reason }),
+          ]
+        : [],
+    };
+  }
   return { title: typeLabel, details: [] };
 }
 
@@ -105,11 +123,15 @@ function manualMove(a: StaffApprovalView, pricing: StaffPricingView | undefined)
 }
 
 function PendingCard({ a, change, move, mine, onFlash }: { a: StaffApprovalView; change: StaffPricingChange | undefined; move: string | null; mine: boolean; onFlash: (m: string) => void }) {
-  const action = useStaffAction([...INVALIDATE]);
+  const action = useStaffAction(APPROVALS_KEY);
+  const rule = useRuleText();
+  const locked = useTwoPersonRequired() && mine;
   const queryClient = useQueryClient();
   const [dialog, setDialog] = useState<'approve' | 'reject' | null>(null);
   const [reason, setReason] = useState('');
   const { title, details: lines } = describe(a, change);
+  const adjustment = a.type === 'ADJUST_CUSTOMER_BALANCE' ? walletAdjustmentPayloadSchema.safeParse(a.payload) : null;
+  const customerId = adjustment?.success ? adjustment.data.customerId : null;
   const details = move ? [...lines, move] : lines;
 
   async function decide() {
@@ -118,6 +140,7 @@ function PendingCard({ a, change, move, mine, onFlash }: { a: StaffApprovalView;
         ? await action.run(`/v1/staff/approvals/${a.id}/approve`)
         : await action.run(`/v1/staff/approvals/${a.id}/reject`, { reason: reason.trim() });
     if (res) {
+      for (const key of INVALIDATE) void queryClient.invalidateQueries({ queryKey: [key] });
       const handoff = dialog === 'approve' && (a.type === 'CREATE_STAFF' || a.type === 'RESET_STAFF_2FA');
       if (handoff) void queryClient.invalidateQueries({ queryKey: ['staff-handoffs'] });
       onFlash(handoff ? t('admin.approvals.handoffReady') : dialog === 'approve' ? t('admin.approvals.approved') : t('admin.approvals.rejected'));
@@ -139,14 +162,19 @@ function PendingCard({ a, change, move, mine, onFlash }: { a: StaffApprovalView;
           ))}
           <span>{fillMessage(t('admin.approvals.maker'), { name: a.makerName })}</span>
         </span>
-        {mine ? <span className="adm-caption">{t('admin.approvals.own')}</span> : null}
+        {a.type === 'ADJUST_CUSTOMER_BALANCE' && customerId ? (
+          <Link to="/customers/$id" params={{ id: customerId }} className="adm-tbl__link">
+            {t('admin.approvals.adjust.open')}
+          </Link>
+        ) : null}
+        {mine ? <span className="adm-caption">{rule('admin.approvals.own')}</span> : null}
       </div>
       <div className="adm-actions adm-actions--nowrap">
-        <button type="button" className="adm-btn adm-btn--danger-soft" disabled={mine} onClick={() => setDialog('reject')}>
+        <button type="button" className="adm-btn adm-btn--danger-soft" disabled={locked} onClick={() => setDialog('reject')}>
           <I.CloseIcon />
           <span>{t('admin.approvals.reject')}</span>
         </button>
-        <button type="button" className="adm-btn adm-btn--primary" disabled={mine} onClick={() => setDialog('approve')}>
+        <button type="button" className="adm-btn adm-btn--primary" disabled={locked} onClick={() => setDialog('approve')}>
           <I.CheckIcon />
           <span>{t('admin.approvals.approve')}</span>
         </button>
@@ -219,16 +247,25 @@ function RecentCard({ rows, changes }: { rows: StaffApprovalView[]; changes: Map
 }
 
 function RulesCard() {
+  const required = useTwoPersonRequired();
   return (
     <AdmCard titleId="ar-t" title={t('admin.approvals.rules')}>
       <div className="adm-card__body adm-apv-rules">
-        {RULE_KEYS.map((k) => (
-          <div key={k} className="adm-apv-rules__item">
-            <I.InfoIcon />
-            <span>{t(k)}</span>
-          </div>
-        ))}
-        <p className="adm-caption">{t('admin.approvals.rulesNote')}</p>
+        {required ? (
+          <>
+            {RULE_KEYS.map((k) => (
+              <div key={k} className="adm-apv-rules__item">
+                <I.InfoIcon />
+                <span>{t(k)}</span>
+              </div>
+            ))}
+            <p className="adm-caption">{t('admin.approvals.rulesNote')}</p>
+          </>
+        ) : (
+          <Alert tone="warning" title={t('admin.one.notice')}>
+            {t('admin.one.noticeText')}
+          </Alert>
+        )}
       </div>
     </AdmCard>
   );
@@ -241,17 +278,19 @@ export function ApprovalsPage() {
   const pricing = useStaffQuery<{ pricing: StaffPricingView }>(['staff-pricing'], '/v1/staff/pricing', { refetchIntervalMs: 15_000 });
   const shell = useStaffQuery<{ shell: StaffShell }>(['staff-shell'], '/v1/staff/dashboard/shell', { refetchIntervalMs: 30_000 });
   const flash = useFlash();
+  const rule = useRuleText();
+  const required = useTwoPersonRequired();
   const me = shell.data?.shell.staff.id;
   const byId = new Map((changes.data?.changes ?? []).map((c) => [c.id, c]));
   const open = pending.data?.approvals ?? [];
-  const forMe = open.filter((a) => a.makerId !== me).length;
+  const forMe = open.filter((a) => !required || a.makerId !== me).length;
   const decided = (all.data?.approvals ?? []).filter((a) => a.state !== 'PENDING').slice(0, 10);
 
   return (
     <>
       <AdmPageHead
         title={t('admin.nav.approvals')}
-        subtitle={t('admin.approvals.subtitle')}
+        subtitle={rule('admin.approvals.subtitle')}
         extra={forMe > 0 ? <StatusDot tone="warning">{fillMessage(t('admin.approvals.waiting'), { n: toPersianDigits(forMe) })}</StatusDot> : null}
       />
       <HandoffPanel />

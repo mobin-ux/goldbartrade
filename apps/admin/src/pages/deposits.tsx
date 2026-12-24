@@ -12,6 +12,7 @@ import { Link } from '@tanstack/react-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { staffBlob, useStaffAction, useStaffQuery } from '../api.js';
 import * as I from '../icons.js';
+import { useCan, useTwoPersonRequired } from '../two-person.js';
 import { BankFileDialog, BankLineDialog } from './bank-check.js';
 import { AdmPageHead, Flash, LoadError, TableSkeleton, initials, tailMask, toman, useFlash } from './common.js';
 import { OrderCard } from './orders.js';
@@ -39,13 +40,16 @@ export function capText(capToman: string): string {
 
 const approvable = (d: StaffDepositRow): boolean =>
   (d.state === 'AWAITING_STATEMENT' || d.state === 'FIRST_APPROVED') && d.cardCheck === 'PASS' && d.statementCheck === 'MATCHED';
+/** May be approved on staff's own word: the payer is right and the bank has not said anything else (P6-66). */
+const waivable = (d: StaffDepositRow): boolean => open(d) && d.cardCheck === 'PASS' && (d.statementCheck === 'WAIVED' || (d.state === 'AWAITING_STATEMENT' && d.statementCheck === 'PENDING'));
 const open = (d: StaffDepositRow): boolean => d.state !== 'APPROVED' && d.state !== 'REJECTED';
 /** As the server's rule: more Rial than the cap in Toman × 10 needs a second approver. */
-const needsSecond = (d: StaffDepositRow, capToman: string): boolean => BigInt(d.amountIrr) > BigInt(capToman) * 10n;
+const aboveCap = (d: StaffDepositRow, capToman: string): boolean => BigInt(d.amountIrr) > BigInt(capToman) * 10n;
 
 /** The chip under the amount in the queue (one, the most pressing). */
 function flagOf(d: StaffDepositRow): { tone: 'warning' | 'danger' | 'neutral'; label: string } | null {
   if (d.state === 'REJECTED' && d.rejectReason) return { tone: 'danger', label: t(`admin.dep.reason.${d.rejectReason}`) };
+  if (d.state === 'APPROVED' && d.statementCheck === 'WAIVED' && !d.statementRow) return { tone: 'neutral', label: t('admin.dep.flag.waived') };
   if (!open(d)) return null;
   if (d.state === 'FIRST_APPROVED') return { tone: 'neutral', label: t('admin.dep.flag.second') };
   if (d.statementCheck === 'AMOUNT_MISMATCH') return { tone: 'danger', label: t('admin.dep.flag.amountMismatch') };
@@ -241,7 +245,14 @@ function foundLine(d: StaffDepositRow): { tone: 'ok' | 'wait'; title: string; su
   return { tone: 'ok', title: t('admin.dep.check.statementFound'), sub: d.bankLineByName ? fillMessage(t('admin.bank.checkLinkedSub'), who) : who.time };
 }
 
+/** Approved without a bank record: who answers for it, and the bank's line if it turned up later. */
+function waivedLine(d: StaffDepositRow): { tone: 'ok' | 'wait'; title: string; sub: string } {
+  const by = fillMessage(t('admin.dep.check.waivedSub'), { name: d.bankWaivedByName ?? '—' });
+  return d.statementRow ? { tone: 'ok', title: t('admin.dep.check.waivedFound'), sub: by } : { tone: 'wait', title: t('admin.dep.check.waived'), sub: by };
+}
+
 function Checks({ d, capToman }: { d: StaffDepositRow; capToman: string }) {
+  const required = useTwoPersonRequired();
   const card =
     d.cardCheck === 'PASS'
       ? { tone: 'ok' as const, title: t('admin.dep.check.cardPass') }
@@ -251,10 +262,12 @@ function Checks({ d, capToman }: { d: StaffDepositRow; capToman: string }) {
   const statement =
     d.statementCheck === 'MATCHED'
       ? foundLine(d)
-      : d.statementCheck === 'AMOUNT_MISMATCH'
+      : d.statementCheck === 'WAIVED'
+        ? waivedLine(d)
+        : d.statementCheck === 'AMOUNT_MISMATCH'
         ? { tone: 'bad' as const, title: t('admin.dep.check.statementMismatch'), sub: t('admin.dep.check.auto') }
         : { tone: 'wait' as const, title: t('admin.dep.check.statementPending'), sub: t('admin.dep.check.statementPendingSub') };
-  const two = needsSecond(d, capToman);
+  const two = required && aboveCap(d, capToman);
   return (
     <div className="adm-dep__checks">
       <DepCheck tone={card.tone} title={card.title} sub={t('admin.dep.check.cardSub')} />
@@ -262,7 +275,7 @@ function Checks({ d, capToman }: { d: StaffDepositRow; capToman: string }) {
       <DepCheck tone="ok" title={t('admin.dep.check.tracking')} sub={t('admin.dep.check.auto')} />
       <DepCheck
         tone={two && d.state !== 'FIRST_APPROVED' && open(d) ? 'wait' : 'ok'}
-        title={fillMessage(t(two ? 'admin.dep.check.double' : 'admin.dep.check.single'), { cap: capText(capToman) })}
+        title={required ? fillMessage(t(two ? 'admin.dep.check.double' : 'admin.dep.check.single'), { cap: capText(capToman) }) : t('admin.dep.check.oneOff')}
         sub={d.firstApprovedByName ? fillMessage(t('admin.dep.check.firstBy'), { name: d.firstApprovedByName }) : t('admin.dep.check.twoSig')}
       />
     </div>
@@ -280,7 +293,9 @@ function ReceiptLine({ label, children }: { label: string; children: ReactNode }
 
 function ReviewPanel({ d, capToman, onFlash }: { d: StaffDepositRow; capToman: string; onFlash: (m: string) => void }) {
   const action = useStaffAction(KEY);
-  const [dialog, setDialog] = useState<'approve' | 'reject' | 'bank' | null>(null);
+  const required = useTwoPersonRequired();
+  const canDecide = useCan('second_approval_money_price');
+  const [dialog, setDialog] = useState<'approve' | 'waive' | 'reject' | 'bank' | null>(null);
   const [viewer, setViewer] = useState<{ url: string | null; turn: number } | null>(null);
   const [imgError, setImgError] = useState(false);
   useEffect(() => () => (viewer?.url ? URL.revokeObjectURL(viewer.url) : undefined), [viewer?.url]);
@@ -325,7 +340,11 @@ function ReviewPanel({ d, capToman, onFlash }: { d: StaffDepositRow; capToman: s
   useEffect(() => {
     if (closed) setDialog(null);
   }, [closed]);
-  const first = d.state === 'AWAITING_STATEMENT' && needsSecond(d, capToman);
+  const two = required && aboveCap(d, capToman);
+  const first = d.state === 'AWAITING_STATEMENT' && two;
+  const canWaive = canDecide && waivable(d);
+  // the second approval of a receipt the first person took without a bank record is the same decision
+  const waiveAgain = d.statementCheck === 'WAIVED' && canWaive;
   const otherNumber = open(d) && d.statementRow !== null && d.statementRow.trackingNumber !== d.trackingNumber;
 
   return (
@@ -381,7 +400,7 @@ function ReviewPanel({ d, capToman, onFlash }: { d: StaffDepositRow; capToman: s
 
       <div className="adm-dep__checks-head">
         <span className="adm-dep__checks-title">{t('admin.dep.checks')}</span>
-        {open(d) && (d.cardCheck !== 'PASS' || d.statementCheck !== 'MATCHED') ? (
+        {open(d) && d.statementCheck !== 'WAIVED' && (d.cardCheck !== 'PASS' || d.statementCheck !== 'MATCHED') ? (
           <button type="button" className="adm-btn adm-btn--ghost adm-btn--sm" disabled={action.busy} onClick={() => void recheck()}>
             <I.RotateIcon size={16} />
             <span>{t('admin.dep.recheck')}</span>
@@ -393,6 +412,12 @@ function ReviewPanel({ d, capToman, onFlash }: { d: StaffDepositRow; capToman: s
         <button type="button" className="adm-btn adm-btn--secondary" disabled={action.busy} onClick={() => setDialog('bank')}>
           <I.BankIcon />
           <span>{t('admin.bank.hand')}</span>
+        </button>
+      ) : null}
+      {canWaive && !waiveAgain ? (
+        <button type="button" className="adm-btn adm-btn--ghost" disabled={action.busy} onClick={() => setDialog('waive')}>
+          <I.CheckIcon size={18} />
+          <span>{t('admin.dep.waive')}</span>
         </button>
       ) : null}
       {d.possibleDuplicate ? (
@@ -413,7 +438,7 @@ function ReviewPanel({ d, capToman, onFlash }: { d: StaffDepositRow; capToman: s
             <I.CloseIcon size={18} />
             <span>{t('admin.dep.reject')}</span>
           </button>
-          <button type="button" className="adm-btn adm-btn--primary adm-btn--lg" disabled={action.busy || !approvable(d)} onClick={() => setDialog('approve')}>
+          <button type="button" className="adm-btn adm-btn--primary adm-btn--lg" disabled={action.busy || !(approvable(d) || waiveAgain)} onClick={() => setDialog(waiveAgain ? 'waive' : 'approve')}>
             <I.CheckIcon size={18} />
             <span>{t(first ? 'admin.dep.approveFirst' : d.state === 'FIRST_APPROVED' ? 'admin.dep.approveSecond' : 'admin.dep.approve')}</span>
           </button>
@@ -442,10 +467,25 @@ function ReviewPanel({ d, capToman, onFlash }: { d: StaffDepositRow; capToman: s
           }}
         />
       ) : null}
+      {dialog === 'waive' && canWaive ? (
+        <WaiveDialog
+          d={d}
+          first={first}
+          busy={action.busy}
+          error={action.error}
+          onClose={() => setDialog(null)}
+          onConfirm={async () => {
+            const res = await action.run(`/v1/staff/deposits/${d.id}/approve`, { withoutBankRecord: true });
+            if (res === null) return;
+            setDialog(null);
+            onFlash(t(res['secondApprovalRequired'] ? 'admin.dep.firstFlash' : 'admin.dep.approvedFlash'));
+          }}
+        />
+      ) : null}
       {dialog === 'bank' ? (
         <BankLineDialog
           d={d}
-          capText={needsSecond(d, capToman) ? capText(capToman) : null}
+          capText={two ? capText(capToman) : null}
           onClose={() => setDialog(null)}
           onDone={() => {
             // straight on to the approval, if the checks allow it
@@ -511,6 +551,49 @@ function ApproveDialog({ d, first, busy, error, onClose, onConfirm }: { d: Staff
       <div className="adm-dlg__body">
         <p className="adm-dlg__text">{fillMessage(t(first ? 'admin.dep.confirmFirstText' : 'admin.dep.confirmText'), { amount: toman(d.amountIrr), name: name(d) })}</p>
         {error ? <Alert tone="danger" title={error} /> : null}
+      </div>
+    </Dialog>
+  );
+}
+
+/** Taking a receipt without the bank's word (P6-66): says so plainly, and asks for it to be said back. */
+function WaiveDialog({ d, first, busy, error, onClose, onConfirm }: { d: StaffDepositRow; first: boolean; busy: boolean; error: string | null; onClose: () => void; onConfirm: () => Promise<void> }) {
+  const [sure, setSure] = useState(false);
+  return (
+    <Dialog
+      isOpen
+      onOpenChange={(o) => (o ? undefined : onClose())}
+      role="alertdialog"
+      className="adm-dlg"
+      title={t('admin.dep.waive.title')}
+      footer={
+        <>
+          <button type="button" className="adm-btn adm-btn--secondary" onClick={onClose}>
+            {t('common.cancel')}
+          </button>
+          <button type="button" className="adm-btn adm-btn--primary" disabled={busy || !sure} onClick={() => void onConfirm()}>
+            {t('admin.dep.waive')}
+          </button>
+        </>
+      }
+    >
+      <div className="adm-dlg__body">
+        <p className="adm-dlg__text">{fillMessage(t(first ? 'admin.dep.waive.firstText' : 'admin.dep.waive.text'), { amount: toman(d.amountIrr), name: name(d) })}</p>
+        <div className="adm-dlg__info">
+          <I.InfoIcon />
+          <span>{t('admin.dep.waive.later')}</span>
+        </div>
+        {d.hasReceipt ? null : <Alert tone="warning" title={t('admin.dep.waive.noImage')} />}
+        {d.possibleDuplicate ? (
+          <Alert tone="warning" title={t('admin.bank.duplicate')}>
+            {t('admin.bank.duplicateText')}
+          </Alert>
+        ) : null}
+        <label className="adm-reason">
+          <input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} />
+          <span>{t('admin.dep.waive.understood')}</span>
+        </label>
+        {error ? <Alert tone="danger" title={error.startsWith('BANK_LINE_MISMATCH') ? t('admin.err.BANK_LINE_MISMATCH') : error} /> : null}
       </div>
     </Dialog>
   );

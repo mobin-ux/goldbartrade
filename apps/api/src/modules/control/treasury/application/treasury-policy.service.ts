@@ -5,7 +5,7 @@ import type { RequestMeta } from '../../../../common/http.js';
 import { errorBody } from '../../../../common/http.js';
 import type { Db } from '../../../../db/kysely.js';
 import { KYSELY } from '../../../../db/tokens.js';
-import type { JsonValue } from '../../../../db/types.js';
+import type { ApprovalState, JsonValue } from '../../../../db/types.js';
 import { okResult, refusal } from '../../../customer-access/common/results.js';
 import { ApprovalsService } from '../../../platform/approvals/application/approvals.service.js';
 import type { StaffActor } from '../../../platform/approvals/domain/approval.types.js';
@@ -82,13 +82,13 @@ export class TreasuryPolicyService {
     const waiting = changes.find((c) => pending.some((p) => p.key === c.key));
     if (waiting) return refusal(409, ErrorCode.CONFLICT, `A change to ${waiting.key} is already waiting for its second approval`);
 
-    const submitted: Array<{ id: string; key: PolicyKey }> = [];
+    const submitted: Array<{ id: string; key: PolicyKey; state: ApprovalState }> = [];
     for (const c of changes) {
-      const r = await this.approvals.submit(trx, staff, { type: 'UPDATE_SETTING_MONEY', payload: { key: c.key, value: c.value } }, meta);
+      const r = await this.approvals.request(trx, staff, { type: 'UPDATE_SETTING_MONEY', payload: { key: c.key, value: c.value } }, meta);
       if (!r.ok) return { status: r.status, body: errorBody(r.code, r.message) };
-      submitted.push({ id: r.value.id, key: c.key });
+      submitted.push({ id: r.value.id, key: c.key, state: r.value.state });
     }
-    return okResult(202, { approvals: submitted.map((s) => ({ id: s.id, type: 'UPDATE_SETTING_MONEY', key: s.key, state: 'PENDING' })) });
+    return okResult(202, { approvals: submitted.map((s) => ({ id: s.id, type: 'UPDATE_SETTING_MONEY', key: s.key, state: s.state })) });
   }
 
   /** PENDING UPDATE_SETTING_MONEY approvals for a policy key, whoever submitted them. */
