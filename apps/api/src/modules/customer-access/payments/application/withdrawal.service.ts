@@ -10,6 +10,7 @@ import { KYSELY } from '../../../../db/tokens.js';
 import type { Database, JsonValue, WithdrawalState, WithdrawalsTable } from '../../../../db/types.js';
 import { LedgerService } from '../../../money-core/ledger/application/ledger.service.js';
 import { SMS_PORT, type SmsPort } from '../../../platform/adapters/ports.js';
+import { twoPersonRequired } from '../../../platform/approvals/application/two-person.js';
 import { AuditService } from '../../../platform/audit/audit.service.js';
 import { canonicalJson, type HandlerResult } from '../../../platform/idempotency/idempotency.service.js';
 import { generateOtpCode, hashOtp, otpMatches } from '../../../platform/identity-access/domain/otp.js';
@@ -370,11 +371,12 @@ export class WithdrawalService {
       }
       if (w.state === 'READY') {
         const cap = await this.settings.getBigInt('payments.single_approver_cap_toman', trx);
-        if (requiresSecondApproval(w.amount_irr, cap)) {
+        // with the two-person rule off, a payer who may approve pays in one step (P1-15)
+        if (requiresSecondApproval(w.amount_irr, cap) && (!staff.permissions.has('second_approval_money_price') || (await twoPersonRequired(trx)))) {
           return refusal(422, ErrorCode.CHECKS_NOT_PASSED, 'Above the single-approver cap: a first approval is required');
         }
       } else {
-        if (w.first_approved_by === staff.id) {
+        if (w.first_approved_by === staff.id && (await twoPersonRequired(trx))) {
           return refusal(403, ErrorCode.MAKER_CHECKER_VIOLATION, 'The payer must differ from the first approver');
         }
         if (!staff.permissions.has('second_approval_money_price')) {

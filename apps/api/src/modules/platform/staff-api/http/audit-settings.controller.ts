@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Inject, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
-import { adminSettingsChangeSchema, staffAuditQuerySchema } from '@sharghi/contracts';
+import { adminSettingsChangeSchema, staffAuditQuerySchema, twoPersonRuleChangeSchema } from '@sharghi/contracts';
 import type { FastifyReply } from 'fastify';
 import { getRequestMeta, parseBody } from '../../../../common/http.js';
 import type { JsonValue } from '../../../../db/types.js';
@@ -10,6 +10,7 @@ import { idempotent } from '../../idempotency/http-helpers.js';
 import { IdempotencyService } from '../../idempotency/idempotency.service.js';
 import { AdminSettingsService } from '../../settings/admin-settings.service.js';
 import { SettingsService } from '../../settings/settings.service.js';
+import { TwoPersonRuleService } from '../application/two-person-rule.service.js';
 
 /** AdminAudit. Read access: every role holding `view_dashboard_reports` (OPEN P1-2 default). */
 @Controller('v1/staff/audit')
@@ -47,6 +48,7 @@ export class SettingsController {
   constructor(
     @Inject(SettingsService) private readonly settings: SettingsService,
     @Inject(AdminSettingsService) private readonly admin: AdminSettingsService,
+    @Inject(TwoPersonRuleService) private readonly twoPerson: TwoPersonRuleService,
     @Inject(IdempotencyService) private readonly idempotency: IdempotencyService,
   ) {}
 
@@ -71,6 +73,30 @@ export class SettingsController {
     return idempotent(
       { idempotency: this.idempotency, req, reply, actor: { type: 'staff', id: staff.id }, endpoint: 'POST /v1/staff/settings/admin', request: body },
       (trx) => this.admin.change(trx, staff, body, meta),
+    );
+  }
+
+  /** The two-person rule: on or off, since when and by whom (P1-15). */
+  @Get('two-person')
+  @RequirePermission('view_dashboard_reports')
+  async twoPersonView(@CurrentStaff() staff: StaffPrincipal): Promise<{ twoPerson: JsonValue }> {
+    return { twoPerson: { ...(await this.twoPerson.view(staff)) } };
+  }
+
+  /** The general manager's switch. The authenticator code is never stored with the idempotency key. */
+  @Post('two-person')
+  @RequirePermission('settings_staff')
+  async twoPersonChange(
+    @Req() req: AuthedRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+    @CurrentStaff() staff: StaffPrincipal,
+    @Body() raw: unknown,
+  ): Promise<JsonValue> {
+    const body = parseBody(twoPersonRuleChangeSchema, raw);
+    const meta = getRequestMeta(req);
+    return idempotent(
+      { idempotency: this.idempotency, req, reply, actor: { type: 'staff', id: staff.id }, endpoint: 'POST /v1/staff/settings/two-person', request: { required: body.required } },
+      (trx) => this.twoPerson.change(trx, staff, body, meta),
     );
   }
 

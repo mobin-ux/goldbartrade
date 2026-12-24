@@ -18,6 +18,7 @@ import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { useDeferredValue, useState, type ReactNode } from 'react';
 import { useStaffAction, useStaffQuery, useStaffStream } from '../api.js';
 import * as I from '../icons.js';
+import { useRuleText } from '../two-person.js';
 import { AdmCard, AdmPageHead, Flash, initials, LoadError, StatusDot, TableSkeleton, toman, useFlash, type StatusDotTone } from './common.js';
 import { saveCsv } from './csv.js';
 import { shareOf } from './dashboard.js';
@@ -403,6 +404,7 @@ const amountText = (amount: string): string => toPersianDigits(BigInt(amount).to
 
 /** AdminOrderDetail: summary, ledger journals and timeline; the customer, checks at approval and internal notes. */
 export function OrderDetailPage() {
+  const rule = useRuleText();
   const { id } = useParams({ strict: false }) as { id: string };
   const key = ['staff-order', id] as const;
   const detail = useStaffQuery<StaffOrderDetail>(key, `/v1/staff/orders/${id}`, { refetchIntervalMs: 15_000 });
@@ -546,7 +548,7 @@ export function OrderDetailPage() {
           <NotesCard id={o.id} notes={d.notes} invalidate={key} onAdded={() => flash.show(t('admin.orderDetail.noteAdded'))} />
         </div>
       </div>
-      <p className="adm-caption">{t('admin.orderDetail.reversalNote')}</p>
+      <p className="adm-caption">{rule('admin.orderDetail.reversalNote')}</p>
       <Flash message={flash.message} />
     </>
   );

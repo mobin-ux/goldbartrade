@@ -125,9 +125,9 @@ export class TreasuryService {
       operatingAccountId: accounts.operatingAccountId,
       note: body.note ?? null,
     };
-    const r = await this.approvals.submit(trx, staff, { type: 'TREASURY_TRANSFER', payload: payload as unknown as JsonValue }, meta);
+    const r = await this.approvals.request(trx, staff, { type: 'TREASURY_TRANSFER', payload: payload as unknown as JsonValue }, meta);
     if (!r.ok) return { status: r.status, body: errorBody(r.code, r.message) };
-    return okResult(202, { approval: { id: r.value.id, type: 'TREASURY_TRANSFER', state: 'PENDING' } });
+    return okResult(202, { approval: { id: r.value.id, type: 'TREASURY_TRANSFER', state: r.value.state } });
   }
 
   /** Approved TREASURY_TRANSFER: runs inside the approving transaction; throws to keep it PENDING. */

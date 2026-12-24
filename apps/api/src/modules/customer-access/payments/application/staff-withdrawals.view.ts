@@ -5,6 +5,7 @@ import type { Db } from '../../../../db/kysely.js';
 import { KYSELY } from '../../../../db/tokens.js';
 import type { JsonValue, WithdrawalState } from '../../../../db/types.js';
 import { LedgerService } from '../../../money-core/ledger/application/ledger.service.js';
+import { twoPersonRequired } from '../../../platform/approvals/application/two-person.js';
 import { SettingsService } from '../../../platform/settings/settings.service.js';
 import { maskIban, maskMobile, normaliseDigits } from '../../common/identifiers.js';
 import { iso } from '../../common/results.js';
@@ -57,7 +58,7 @@ export class StaffWithdrawalsView {
         query = query.where(sql<boolean>`concat_ws(' ', p.first_name, p.last_name) ILIKE ${`%${escapeLike(term)}%`}`);
       } else query = query.where(sql<boolean>`false`);
     }
-    const [rows, cap] = await Promise.all([query.execute(), this.settings.getBigInt('payments.single_approver_cap_toman')]);
+    const [rows, cap, twoPerson] = await Promise.all([query.execute(), this.settings.getBigInt('payments.single_approver_cap_toman'), twoPersonRequired(this.db)]);
     return rows.map((r) => ({
       ...(withdrawalView(r, r.masked, r.iban_bank) as Record<string, JsonValue>),
       ref: shortRef('W', r.id),
@@ -70,7 +71,7 @@ export class StaffWithdrawalsView {
       firstApprovedByName: r.first_name_staff,
       paidByName: r.paid_name_staff,
       returnReason: r.return_reason,
-      needsSecondApproval: requiresSecondApproval(r.amount_irr, cap),
+      needsSecondApproval: twoPerson && requiresSecondApproval(r.amount_irr, cap),
     }));
   }
 

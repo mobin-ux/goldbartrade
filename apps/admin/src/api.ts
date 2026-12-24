@@ -128,7 +128,7 @@ export function useStaffStream(invalidate: Partial<Record<'price' | 'desk' | 're
 
 /** What staff read when the server refuses; other codes stay as the server words them. */
 function refusalText(err: ApiError): string {
-  if (err.code === 'BELOW_CASH_FLOOR' || err.code === 'FREE_LIQUIDITY_INSUFFICIENT' || err.code === 'INSUFFICIENT_CAPACITY') return t(`admin.err.${err.code}`);
+  if (err.code === 'BELOW_CASH_FLOOR' || err.code === 'FREE_LIQUIDITY_INSUFFICIENT' || err.code === 'INSUFFICIENT_CAPACITY' || err.code === 'INSUFFICIENT_FUNDS' || err.code === 'MAKER_CHECKER_VIOLATION') return t(`admin.err.${err.code}`);
   const detail = (key: string): string => {
     const v = typeof err.details === 'object' && err.details !== null ? (err.details as Record<string, unknown>)[key] : undefined;
     return typeof v === 'string' || typeof v === 'number' ? String(v) : '';

@@ -6,6 +6,7 @@ import type { Db } from '../../../../db/kysely.js';
 import { KYSELY } from '../../../../db/tokens.js';
 import type { SafeAccessLogTable, SafePurpose } from '../../../../db/types.js';
 import { concurrentModification, iso, okResult, refusal } from '../../../customer-access/common/results.js';
+import { twoPersonRequired } from '../../../platform/approvals/application/two-person.js';
 import { AuditService } from '../../../platform/audit/audit.service.js';
 import type { HandlerResult } from '../../../platform/idempotency/idempotency.service.js';
 import { canConfirm, checkSafeSession } from '../domain/safe.js';
@@ -107,7 +108,7 @@ export class SafeAccessService {
     const s = await this.lock(trx, id);
     if (!s) return refusal(404, ErrorCode.NOT_FOUND, 'Safe session not found');
     if (s.state !== 'AWAITING_CONFIRM') return refusal(409, ErrorCode.ILLEGAL_STATE, `Safe session is ${s.state}`);
-    if (s.opener_id === staff.id) return refusal(403, ErrorCode.DUAL_CONTROL_REQUIRED, 'A different person must confirm the safe opening');
+    if (s.opener_id === staff.id && (await twoPersonRequired(trx))) return refusal(403, ErrorCode.DUAL_CONTROL_REQUIRED, 'A different person must confirm the safe opening');
     if (!canConfirm(staff.permissions)) return refusal(403, ErrorCode.FORBIDDEN, 'open_safe or second_approval_money_price required to confirm');
     const updated = await trx
       .updateTable('safe_access_log')

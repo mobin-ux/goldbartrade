@@ -54,7 +54,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, errorText, useApiQuery, useMoneyMutation, type Parser } from '../api.js';
 import { useOnline } from '../online.js';
 import { useGoBack } from '../nav.js';
-import { BackHeader, Empty, ErrorState, Loading, Screen, useFlash, showFirstProblem } from './common.js';
+import { BackHeader, Empty, ErrorState, heldAmount, Loading, Screen, useFlash, showFirstProblem } from './common.js';
 
 /* ───────── /bank-accounts (BankAccounts.dc.html, BankRemove.dc.html) ───────── */
 
@@ -382,6 +382,7 @@ function noticeLook(kind: string): { tone: NoticeTone; icon: ReactNode } {
 type NoticeTarget =
   | { kind: 'order' | 'deposit' | 'withdrawal' | 'delivery'; id: string }
   | { kind: 'verification' }
+  | { kind: 'activity' }
   | { kind: 'security' }
   | { kind: 'ticket' | 'news'; id: string }
   | { kind: 'price'; instrument: 'gold' | 'coin' };
@@ -398,6 +399,7 @@ function noticeTarget(n: NotificationView): NoticeTarget | null {
   const delivery = id('deliveryId');
   if (delivery) return { kind: 'delivery', id: delivery };
   if (n.kind === 'KYC_DECIDED') return { kind: 'verification' };
+  if (n.kind === 'WALLET_ADJUSTED') return { kind: 'activity' };
   if (n.kind === 'NEW_DEVICE_LOGIN') return { kind: 'security' };
   const ticket = id('ticketId');
   if (n.kind === 'SUPPORT_REPLY' && ticket) return { kind: 'ticket', id: ticket };
@@ -421,6 +423,13 @@ function noticeTitle(n: NotificationView): string {
     return fillMessage(t('notification.SUPPORT_REPLY'), { number: toPersianDigits(number) });
   }
   if (n.kind === 'BROADCAST' && typeof n.data.title === 'string') return n.data.title;
+  if (n.kind === 'WALLET_ADJUSTED') {
+    const { unit, amount, direction } = n.data;
+    if ((unit === 'IRR' || unit === 'XAU750_MG' || unit === 'EMAMI_PC') && typeof amount === 'string' && /^\d+$/.test(amount) && (direction === 'CREDIT' || direction === 'DEBIT')) {
+      const held = heldAmount(unit, amount);
+      return fillMessage(t(`notification.WALLET_ADJUSTED.${direction}`), { amount: `${held.text} ${held.unit}` });
+    }
+  }
   return tDynamic(`notification.${n.kind}`);
 }
 
@@ -465,6 +474,7 @@ export function NotificationsPage() {
     else if (to.kind === 'withdrawal') void navigate({ to: '/withdrawals/$id', params: { id: to.id } });
     else if (to.kind === 'delivery') void navigate({ to: '/delivery/$id', params: { id: to.id } });
     else if (to.kind === 'price') void navigate({ to: '/prices/$instrument', params: { instrument: to.instrument } });
+    else if (to.kind === 'activity') void navigate({ to: '/transactions' });
     else if (to.kind === 'security') void navigate({ to: '/security' });
     else if (to.kind === 'news') void navigate({ to: '/news/$id', params: { id: to.id } });
     else if (to.kind === 'ticket') void navigate({ to: '/support/tickets/$id', params: { id: to.id } });

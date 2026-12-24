@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { useStaffAction, useStaffQuery, useStaffStream } from '../api.js';
 import * as I from '../icons.js';
+import { useTwoPersonRequired } from '../two-person.js';
 import { AdmCard, AdmPageHead, Flash, LoadError, mmss, StatusDot, TableSkeleton, toman, useFlash, useServerNow } from './common.js';
 import { saveCsv } from './csv.js';
 import { addDays, jalali } from './jalali.js';
@@ -504,7 +505,7 @@ function TodayCard({ d }: { d: StaffDashboard }) {
 type AlertTone = 'danger' | 'warning' | 'info';
 
 /** What an alert says, how serious it is and where it is handled. */
-export function alertView(a: DashboardAlert): { tone: AlertTone; title: string; detail: string | null; to: string | null } {
+export function alertView(a: DashboardAlert, twoPerson = true): { tone: AlertTone; title: string; detail: string | null; to: string | null } {
   switch (a.code) {
     case 'SEGREGATION_SHORTFALL':
       return { tone: 'danger', title: t('admin.dashboardPage.alert.SEGREGATION_SHORTFALL'), detail: `${tomanText(a.shortfallIrr)} ${t('admin.dashboardPage.alert.SEGREGATION_SHORTFALL.detail')}`, to: '/finance' };
@@ -543,7 +544,7 @@ export function alertView(a: DashboardAlert): { tone: AlertTone; title: string; 
         to: '/pricing',
       };
     case 'VAULT_COUNT_PENDING':
-      return { tone: 'info', title: t('admin.dashboardPage.alert.VAULT_COUNT_PENDING'), detail: t('admin.dashboardPage.alert.VAULT_COUNT_PENDING.detail'), to: '/treasury' };
+      return { tone: 'info', title: t('admin.dashboardPage.alert.VAULT_COUNT_PENDING'), detail: t(twoPerson ? 'admin.dashboardPage.alert.VAULT_COUNT_PENDING.detail' : 'admin.dashboardPage.alert.VAULT_COUNT_PENDING.detail.one'), to: '/treasury' };
   }
 }
 
@@ -555,6 +556,7 @@ function AlertIcon({ a, tone }: { a: DashboardAlert; tone: AlertTone }) {
 }
 
 function AlertsCard({ alerts }: { alerts: DashboardAlert[] }) {
+  const twoPerson = useTwoPersonRequired();
   return (
     <AdmCard titleId="al-t" title={t('admin.dashboardPage.alerts')}>
       <div className="adm-card__body adm-card__body--flush">
@@ -562,7 +564,7 @@ function AlertsCard({ alerts }: { alerts: DashboardAlert[] }) {
           <p className="adm-empty">{t('admin.dashboardPage.noAlerts')}</p>
         ) : (
           alerts.map((a, i) => {
-            const v = alertView(a);
+            const v = alertView(a, twoPerson);
             const body = (
               <>
                 <AlertIcon a={a} tone={v.tone} />

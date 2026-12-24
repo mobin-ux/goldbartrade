@@ -15,7 +15,7 @@ import type { RequestMeta } from '../../../common/http.js';
 import { errorBody } from '../../../common/http.js';
 import type { Db } from '../../../db/kysely.js';
 import { KYSELY } from '../../../db/tokens.js';
-import type { JsonValue } from '../../../db/types.js';
+import type { ApprovalState, JsonValue } from '../../../db/types.js';
 import { ApprovalsService } from '../approvals/application/approvals.service.js';
 import type { StaffActor } from '../approvals/domain/approval.types.js';
 import type { HandlerResult } from '../idempotency/idempotency.service.js';
@@ -201,24 +201,24 @@ export class AdminSettingsService {
       return { status: 409, body: errorBody(ErrorCode.CONFLICT, `A change to ${ADMIN_SETTING_FIELDS[waiting]} is already waiting for its second approval`) };
     }
 
-    const approvals: Array<{ id: string; field: AdminSettingField }> = [];
+    const approvals: Array<{ id: string; field: AdminSettingField; state: ApprovalState }> = [];
     const applied: AdminSettingField[] = [];
     for (const field of changed) {
       const key = ADMIN_SETTING_FIELDS[field];
       const value = toStored(field, body[field] as AdminSettingValues[AdminSettingField]);
       const setting = await this.settings.require(key, trx);
       if (setting.affectsMoney) {
-        const r = await this.approvals.submit(trx, staff, { type: 'UPDATE_SETTING_MONEY', payload: { key, value } }, meta);
+        const r = await this.approvals.request(trx, staff, { type: 'UPDATE_SETTING_MONEY', payload: { key, value } }, meta);
         if (!r.ok) return { status: r.status, body: errorBody(r.code, r.message) };
-        approvals.push({ id: r.value.id, field });
+        approvals.push({ id: r.value.id, field, state: r.value.state });
       } else {
         await this.settings.setNonMoney({ key, value, actorStaffId: staff.id }, trx);
         applied.push(field);
       }
     }
     return {
-      status: approvals.length > 0 ? 202 : 200,
-      body: { approvals: approvals.map((a) => ({ id: a.id, type: 'UPDATE_SETTING_MONEY', field: a.field, state: 'PENDING' })), applied },
+      status: approvals.some((a) => a.state === 'PENDING') ? 202 : 200,
+      body: { approvals: approvals.map((a) => ({ id: a.id, type: 'UPDATE_SETTING_MONEY', field: a.field, state: a.state })), applied },
     };
   }
 

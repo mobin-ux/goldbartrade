@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.js';
 import { decimalToUnits, unitsToDecimal, unitsToInput } from './pages/settings.js';
 import { createAppRouter } from './router.js';
-import { SHELL } from './test-shell.js';
+import { SHELL, TWO_PERSON } from './test-shell.js';
 
 type Call = { method: string; path: string; body: unknown; idempotencyKey: string | null };
 
@@ -24,6 +24,7 @@ function stubApi(routes: Record<string, unknown>, post: Record<string, { status:
       if (path === '/health') return Response.json({ status: 'ok', service: 'api', version: '0', time: new Date().toISOString() });
       if (path in routes) return Response.json(routes[path]);
       if (path === '/v1/staff/dashboard/shell') return Response.json(SHELL);
+      if (path === '/v1/staff/settings/two-person') return Response.json(TWO_PERSON);
       return Response.json({ code: 'UNAUTHORIZED', message: 'x' }, { status: 401 });
     }),
   );

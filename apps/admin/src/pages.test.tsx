@@ -3,7 +3,7 @@ import { createMemoryHistory } from '@tanstack/react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.js';
 import { createAppRouter } from './router.js';
-import { SHELL } from './test-shell.js';
+import { ME, SHELL, TWO_PERSON } from './test-shell.js';
 
 function stubApi(routes: Record<string, unknown>) {
   vi.stubGlobal(
@@ -13,6 +13,8 @@ function stubApi(routes: Record<string, unknown>) {
       if (path === '/health') return Response.json({ status: 'ok', service: 'api', version: '0', time: new Date().toISOString() });
       if (path in routes) return Response.json(routes[path]);
       if (path === '/v1/staff/dashboard/shell') return Response.json(SHELL);
+      if (path === '/v1/staff/auth/me') return Response.json(ME);
+      if (path === '/v1/staff/settings/two-person') return Response.json(TWO_PERSON);
       return Response.json({ code: 'UNAUTHORIZED', message: 'x' }, { status: 401 });
     }),
   );

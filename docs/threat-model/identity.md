@@ -26,6 +26,6 @@ Trust boundaries: browser ↔ API (cookies, CSRF headers); API ↔ SMS port (OTP
 
 ## Known gaps (tracked)
 
-1. TOTP code replay within its window (needs a `totp_last_step` column).
+1. TOTP code replay within its window (needs a `totp_last_step` column). This also holds for the code asked before turning the two-person rule off (P1-15), which is checked and rate-limited like the one at sign-in.
 2. No FIDO2/WebAuthn yet (port stub only).
 3. Audit rows are written inside the request transaction and serialise on one advisory lock; revisit if audit volume becomes a bottleneck.

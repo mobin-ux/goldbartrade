@@ -17,6 +17,7 @@ export const NOTIFICATION_KINDS: Readonly<Record<string, string>> = {
   'withdrawal.returned': 'WITHDRAWAL_RETURNED',
   'withdrawal.cancelled': 'WITHDRAWAL_CANCELLED',
   'kyc.decided': 'KYC_DECIDED',
+  'wallet.adjusted': 'WALLET_ADJUSTED',
   'order.completed': 'ORDER_COMPLETED',
   'order.rejected': 'ORDER_REJECTED',
   'order.expired': 'ORDER_EXPIRED',
@@ -24,14 +25,14 @@ export const NOTIFICATION_KINDS: Readonly<Record<string, string>> = {
 };
 
 /** Payload keys copied onto the notification (never PII: ids, amounts, states, reason codes). */
-const SAFE_KEYS = ['depositId', 'withdrawalId', 'orderId', 'instrument', 'side', 'quantity', 'amountIrr', 'reason', 'level', 'state', 'browser', 'system'] as const;
+const SAFE_KEYS = ['depositId', 'withdrawalId', 'orderId', 'instrument', 'side', 'quantity', 'amountIrr', 'unit', 'direction', 'amount', 'reason', 'level', 'state', 'browser', 'system'] as const;
 
 /**
  * Settings.dc.html's switches: which notification kinds each one silences. Kinds not listed here
  * (verification decisions, sign-ins from a new device) are always delivered.
  */
 const KIND_PREFERENCE: ReadonlyArray<[RegExp, 'notify_transactions' | 'notify_price_alerts' | 'notify_news']> = [
-  [/^(DEPOSIT|WITHDRAWAL|ORDER|DELIVERY)_/, 'notify_transactions'],
+  [/^(DEPOSIT|WITHDRAWAL|WALLET|ORDER|DELIVERY)_/, 'notify_transactions'],
   [/^PRICE_ALERT$/, 'notify_price_alerts'],
   [/^BROADCAST/, 'notify_news'],
 ];

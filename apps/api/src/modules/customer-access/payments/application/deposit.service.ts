@@ -15,6 +15,7 @@ import {
   type InquiryOutcome,
   type ObjectStoragePort,
 } from '../../../platform/adapters/ports.js';
+import { twoPersonRequired } from '../../../platform/approvals/application/two-person.js';
 import { AuditService } from '../../../platform/audit/audit.service.js';
 import type { HandlerResult } from '../../../platform/idempotency/idempotency.service.js';
 import { OutboxService } from '../../../platform/outbox/outbox.service.js';
@@ -63,7 +64,8 @@ export function depositView(d: DepositRow, sourceCardMasked: string | null): Jso
     paidAt: d.paid_at.toISOString(),
     sourceCardMasked,
     cardCheck: d.card_check,
-    statementCheck: d.statement_check,
+    // how staff checked it is not the customer's business; the staff view names it
+    statementCheck: d.statement_check === 'WAIVED' ? 'MATCHED' : d.statement_check,
     rejectReason: d.reject_reason,
     refundToMasked: d.refund_to_masked,
     createdAt: d.created_at.toISOString(),
@@ -73,7 +75,8 @@ export function depositView(d: DepositRow, sourceCardMasked: string | null): Jso
 
 /**
  * Deposits by receipt (brief §10). The customer's figures are a claim: the journal amount is the
- * matched bank-statement amount, and approval is impossible until every check is green.
+ * matched bank-statement amount, and approval is impossible until every check is green. A second
+ * approver may waive the bank record by name (P6-66); then the receipt's own amount is credited.
  */
 @Injectable()
 export class DepositService {
@@ -320,22 +323,43 @@ export class DepositService {
   // -------------------------------------------------------------------------
   // Staff decisions
   // -------------------------------------------------------------------------
-  async staffApprove(trx: Db, staff: StaffActor, depositId: string, meta: RequestMeta): Promise<HandlerResult> {
+  async staffApprove(trx: Db, staff: StaffActor, depositId: string, withoutBankRecord: boolean, meta: RequestMeta): Promise<HandlerResult> {
     return mapDomainErrors(async () => {
-      const d = await this.lock(trx, depositId);
+      let d = await this.lock(trx, depositId);
       if (!d) {
         return refusal(404, ErrorCode.NOT_FOUND, 'Deposit not found');
       }
       if (d.state !== 'AWAITING_STATEMENT' && d.state !== 'FIRST_APPROVED') {
         return refusal(409, ErrorCode.ILLEGAL_STATE, `Deposit is ${d.state}`);
       }
+      const seniorApprover = staff.permissions.has('second_approval_money_price');
+      if (withoutBankRecord && d.statement_check !== 'MATCHED') {
+        if (!seniorApprover) return refusal(403, ErrorCode.FORBIDDEN, 'Second approval permission required');
+        if (d.card_check !== 'PASS') return refusal(422, ErrorCode.CHECKS_NOT_PASSED, 'The paying card is not verified');
+        if (d.statement_check === 'AMOUNT_MISMATCH' || (await this.bankContradicts(trx, d))) {
+          return refusal(422, ErrorCode.BANK_LINE_MISMATCH, 'The bank shows this tracking number with another amount, or for another movement');
+        }
+        if (d.statement_check === 'PENDING') {
+          d = await this.patch(trx, d, { statement_check: 'WAIVED', bank_waived_by: staff.id });
+          await this.audit.append(
+            { actorType: 'staff', actorId: staff.id, action: 'deposit.bank_waived', entityType: 'deposit', entityId: d.id, after: { amountIrr: d.amount_irr.toString() }, ip: meta.ip, userAgent: meta.userAgent },
+            trx,
+          );
+        }
+      } else if (d.statement_check === 'WAIVED') {
+        // the second approver must say it too, not just press the ordinary button
+        return refusal(422, ErrorCode.CHECKS_NOT_PASSED, 'This receipt has no bank record: approve it as such or reject it');
+      }
       if (!depositChecksPassed({ cardCheck: d.card_check, statementCheck: d.statement_check, statementRowId: d.statement_row_id })) {
         return refusal(422, ErrorCode.CHECKS_NOT_PASSED, 'Every check must pass, including a matched statement row');
       }
-      const single = d.state === 'AWAITING_STATEMENT' && !requiresSecondApproval(d.amount_irr, await this.settings.getBigInt('payments.single_approver_cap_toman', trx));
+      const secondPerson = await twoPersonRequired(trx);
+      const aboveCap = requiresSecondApproval(d.amount_irr, await this.settings.getBigInt('payments.single_approver_cap_toman', trx));
+      // with the two-person rule off, one approver who holds the second-approval permission is enough (P1-15)
+      const single = !aboveCap || (seniorApprover && !secondPerson);
       // Whoever checked the payment in mobile banking, or uploaded a bank file, may approve it up to the
       // single-approver cap; above it they are one of two different approvers (P6-55, P6-57: the owner's choice).
-      if (d.bank_line_by !== null && !staff.permissions.has('second_approval_money_price')) {
+      if (d.bank_line_by !== null && !seniorApprover) {
         return refusal(403, ErrorCode.FORBIDDEN, 'Second approval permission required');
       }
       const actor = { type: 'staff' as const, id: staff.id };
@@ -346,31 +370,46 @@ export class DepositService {
         }
         return this.credit(trx, d, 'approve', staff, meta);
       }
-      if (d.first_approved_by === staff.id) {
+      if (d.first_approved_by === staff.id && secondPerson) {
         await this.audit.append(
           { actorType: 'staff', actorId: staff.id, action: 'deposit.self_second_approval_denied', entityType: 'deposit', entityId: d.id, ip: meta.ip, userAgent: meta.userAgent },
           trx,
         );
         return refusal(403, ErrorCode.MAKER_CHECKER_VIOLATION, 'The second approver must be a different person');
       }
-      if (!staff.permissions.has('second_approval_money_price')) {
+      if (!seniorApprover) {
         return refusal(403, ErrorCode.FORBIDDEN, 'Second approval permission required');
       }
       return this.credit(trx, d, 'secondApprove', staff, meta);
     });
   }
 
+  /** The bank does show the receipt's number on this account, but not as this payment. */
+  private async bankContradicts(trx: Db, d: DepositRow): Promise<boolean> {
+    const line = await trx
+      .selectFrom('bank_statement_rows as r')
+      .innerJoin('company_receiving_accounts as a', 'a.iban', 'r.company_iban')
+      .select(['r.amount_irr', 'r.direction', 'r.matched_deposit_id', 'r.matched_kind'])
+      .where('a.id', '=', d.receiving_account_id)
+      .where('r.tracking_number', '=', d.tracking_number)
+      .executeTakeFirst();
+    return line !== undefined && (line.direction !== 'CREDIT' || line.amount_irr !== d.amount_irr || line.matched_deposit_id !== null || line.matched_kind !== null);
+  }
+
   /** Post the deposit journal and close the deposit in the same transaction. */
   private async credit(trx: Db, d: DepositRow, event: 'approve' | 'secondApprove', staff: StaffActor, meta: RequestMeta): Promise<HandlerResult> {
-    const statement = await trx
-      .selectFrom('bank_statement_rows')
-      .select(['amount_irr', 'matched_deposit_id'])
-      .where('id', '=', d.statement_row_id!)
-      .executeTakeFirstOrThrow();
-    if (statement.matched_deposit_id !== d.id || statement.amount_irr !== d.amount_irr) {
-      return refusal(422, ErrorCode.CHECKS_NOT_PASSED, 'Statement row no longer matches the deposit');
+    if (d.statement_check !== 'WAIVED') {
+      const statement = await trx
+        .selectFrom('bank_statement_rows')
+        .select(['amount_irr', 'matched_deposit_id'])
+        .where('id', '=', d.statement_row_id!)
+        .executeTakeFirstOrThrow();
+      if (statement.matched_deposit_id !== d.id || statement.amount_irr !== d.amount_irr) {
+        return refusal(422, ErrorCode.CHECKS_NOT_PASSED, 'Statement row no longer matches the deposit');
+      }
     }
-    const amount = statement.amount_irr;
+    // equal to the bank line's amount when there is one
+    const amount = d.amount_irr;
     const [bankId, availableId] = await Promise.all([
       this.ledger.getCompanyAccountId('customer_funds_bank', 'IRR', trx),
       this.ledger.getCustomerAccountId(d.customer_id, 'available', 'IRR', trx),

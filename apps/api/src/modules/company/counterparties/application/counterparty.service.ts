@@ -15,7 +15,7 @@ import type { RequestMeta } from '../../../../common/http.js';
 import { errorBody } from '../../../../common/http.js';
 import type { Db } from '../../../../db/kysely.js';
 import { KYSELY } from '../../../../db/tokens.js';
-import type { CounterpartiesTable, CounterpartyStatus, CounterpartyType, JsonValue } from '../../../../db/types.js';
+import type { ApprovalState, CounterpartiesTable, CounterpartyStatus, CounterpartyType, JsonValue } from '../../../../db/types.js';
 import { concurrentModification, okResult, refusal } from '../../../customer-access/common/results.js';
 import { ApprovalsService } from '../../../platform/approvals/application/approvals.service.js';
 import type { ApprovalExecutionContext } from '../../../platform/approvals/domain/approval.types.js';
@@ -197,7 +197,7 @@ export class CounterpartyService {
     if (input.creditLimitIrr && BigInt(input.creditLimitIrr) > 0n) {
       const submitted = await this.submit(trx, staff, 'UPDATE_COUNTERPARTY_CREDIT', { counterpartyId: id, creditLimitIrr: input.creditLimitIrr, reason: 'سقف اعتبار اولیه' }, meta);
       if (!submitted.ok) throw new Error(`credit approval submit failed: ${submitted.message}`);
-      approval = { id: submitted.id, type: 'UPDATE_COUNTERPARTY_CREDIT' };
+      approval = { id: submitted.id, type: 'UPDATE_COUNTERPARTY_CREDIT', state: submitted.state };
     }
     return okResult(201, { counterparty: await this.view(trx, id), approval });
   }
@@ -248,9 +248,9 @@ export class CounterpartyService {
     type: 'SUSPEND_COUNTERPARTY' | 'UPDATE_COUNTERPARTY_CREDIT',
     payload: Record<string, JsonValue>,
     meta: RequestMeta,
-  ): Promise<{ ok: true; id: string } | { ok: false; status: number; code: ErrorCode; message: string }> {
-    const r = await this.approvals.submit(trx, { id: staff.id, permissions: staff.permissions }, { type, payload }, meta);
-    return r.ok ? { ok: true, id: r.value.id } : r;
+  ): Promise<{ ok: true; id: string; state: ApprovalState } | { ok: false; status: number; code: ErrorCode; message: string }> {
+    const r = await this.approvals.request(trx, { id: staff.id, permissions: staff.permissions }, { type, payload }, meta);
+    return r.ok ? { ok: true, id: r.value.id, state: r.value.state } : r;
   }
 
   /** Submits UPDATE_COUNTERPARTY_CREDIT (P4-8); a second person with second-approval rights decides. */
@@ -260,7 +260,7 @@ export class CounterpartyService {
     if (BigInt(body.creditLimitIrr) === cp.credit_limit_irr) return refusal(409, ErrorCode.CONFLICT, 'The credit limit is already this value');
     const r = await this.submit(trx, staff, 'UPDATE_COUNTERPARTY_CREDIT', { counterpartyId: id, creditLimitIrr: body.creditLimitIrr, reason: body.reason }, meta);
     if (!r.ok) return { status: r.status, body: errorBody(r.code, r.message) };
-    return okResult(202, { approval: { id: r.id, type: 'UPDATE_COUNTERPARTY_CREDIT', state: 'PENDING' } });
+    return okResult(202, { approval: { id: r.id, type: 'UPDATE_COUNTERPARTY_CREDIT', state: r.state } });
   }
 
   /** Submits SUSPEND_COUNTERPARTY (suspend or reactivate). */
@@ -270,7 +270,7 @@ export class CounterpartyService {
     if (suspend === (cp.status === 'SUSPENDED')) return refusal(409, ErrorCode.ILLEGAL_STATE, `Counterparty is ${cp.status}`);
     const r = await this.submit(trx, staff, 'SUSPEND_COUNTERPARTY', { counterpartyId: id, suspend, reason }, meta);
     if (!r.ok) return { status: r.status, body: errorBody(r.code, r.message) };
-    return okResult(202, { approval: { id: r.id, type: 'SUSPEND_COUNTERPARTY', state: 'PENDING' } });
+    return okResult(202, { approval: { id: r.id, type: 'SUSPEND_COUNTERPARTY', state: r.state } });
   }
 
   /** Approved SUSPEND_COUNTERPARTY: runs inside the approving transaction. */

@@ -1,4 +1,4 @@
-import type { BankInstrumentView, DepositView, KycStatus, Profile, StaffOrderList, StaffShell, Wallet, WithdrawalView } from '@sharghi/contracts';
+import type { BankInstrumentView, DepositView, KycStatus, Profile, StaffOrderList, StaffShell, StaffWalletAdjustment, Wallet, WithdrawalView } from '@sharghi/contracts';
 import { fillMessage, formatGramsFromMg, formatMaskedMobile, formatTehranJalali, t, tDynamic, toPersianDigits } from '@sharghi/i18n';
 import { holdingsEstimateToman } from '@sharghi/money';
 import { Alert, Dialog } from '@sharghi/ui';
@@ -6,10 +6,12 @@ import { Link, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useStaffAction, useStaffQuery } from '../api.js';
 import * as I from '../icons.js';
+import { useCan } from '../two-person.js';
 import { AdmCard, Flash, LoadError, StatusDot, TableSkeleton, toman, useFlash } from './common.js';
 import { customerStatus, lastSeen } from './customers.js';
 import { capText } from './deposits.js';
 import { OrderCard, orderQty, orderStatus, SideChip } from './orders.js';
+import { AdjustBalanceDialog, AdjustmentsTab } from './wallet-adjustment.js';
 
 type Device = 'android' | 'ios' | 'web' | null;
 type Activity =
@@ -35,10 +37,12 @@ export interface StaffCustomerDetail {
   activity: Activity[];
   notes: Array<{ id: string; text: string; authorName: string; createdAt: string }>;
   orderCount: number;
+  /** Balance changes made by hand, newest first (P6-65). */
+  adjustments: StaffWalletAdjustment[];
 }
 
-type Tab = 'orders' | 'tx' | 'dw' | 'delivery' | 'notes';
-const TABS: readonly Tab[] = ['orders', 'tx', 'dw', 'delivery', 'notes'];
+type Tab = 'orders' | 'tx' | 'dw' | 'adj' | 'delivery' | 'notes';
+const TABS: readonly Tab[] = ['orders', 'tx', 'dw', 'adj', 'delivery', 'notes'];
 const ORDERS_PER_PAGE = 5;
 
 const sideWord = (side: 'BUY' | 'SELL'): string => (side === 'BUY' ? t('trade.buy') : t('trade.sell'));
@@ -53,7 +57,9 @@ export function CustomerDetailPage() {
   const detail = useStaffQuery<StaffCustomerDetail>(key, `/v1/staff/customers/${id}`);
   const shell = useStaffQuery<{ shell: StaffShell }>(['staff-shell'], '/v1/staff/dashboard/shell', { refetchIntervalMs: 30_000 });
   const flash = useFlash();
+  const canAdjust = useCan('second_approval_money_price');
   const [blocking, setBlocking] = useState(false);
+  const [adjusting, setAdjusting] = useState(false);
   const [tab, setTab] = useState<Tab>('orders');
 
   if (detail.isPending) return <TableSkeleton />;
@@ -106,10 +112,12 @@ export function CustomerDetailPage() {
             <I.MessageIcon />
             <span>{t('admin.cd.message')}</span>
           </Link>
-          <Link to="/approvals" className="adm-btn adm-btn--secondary">
-            <I.PencilIcon />
-            <span>{t('admin.cd.correction')}</span>
-          </Link>
+          {canAdjust ? (
+            <button type="button" className="adm-btn adm-btn--secondary" onClick={() => setAdjusting(true)}>
+              <I.PencilIcon />
+              <span>{t('admin.cd.correction')}</span>
+            </button>
+          ) : null}
           <button type="button" className={`adm-btn ${p.status === 'BLOCKED' ? 'adm-btn--secondary' : 'adm-btn--danger-soft'}`} onClick={() => setBlocking(true)}>
             <I.BlockIcon />
             <span>{p.status === 'BLOCKED' ? t('admin.unblock') : t('admin.block')}</span>
@@ -159,6 +167,7 @@ export function CustomerDetailPage() {
             {tab === 'orders' ? <OrdersTab customerId={id} total={d.orderCount} /> : null}
             {tab === 'tx' ? <TransactionsTab d={d} /> : null}
             {tab === 'dw' ? <DepositsWithdrawalsTab d={d} /> : null}
+            {tab === 'adj' ? <AdjustmentsTab rows={d.adjustments} /> : null}
             {tab === 'delivery' ? <p className="adm-empty adm-card__body">{t('admin.cd.deliverySoon')}</p> : null}
             {tab === 'notes' ? <NotesTab customerId={id} notes={d.notes} onSaved={() => flash.show(t('admin.cd.notes.saved'))} /> : null}
           </section>
@@ -177,6 +186,18 @@ export function CustomerDetailPage() {
         </div>
       </div>
 
+      {adjusting ? (
+        <AdjustBalanceDialog
+          customerId={id}
+          name={name}
+          wallet={w}
+          onClose={() => setAdjusting(false)}
+          onDone={(message) => {
+            setAdjusting(false);
+            flash.show(message);
+          }}
+        />
+      ) : null}
       {blocking ? (
         <BlockDialog
           customerId={id}

@@ -175,6 +175,14 @@ export class SettingsService {
   }
 
   /**
+   * The two-person rule itself (P1-15). It is marked `affects_money` so that no other way of changing a
+   * setting reaches it; `TwoPersonRuleService` decides who may call this.
+   */
+  async setTwoPersonRule(trx: Db, input: { key: string; required: boolean; actorStaffId: string }): Promise<EffectiveSetting> {
+    return this.insertVersion(trx, { key: input.key, value: input.required, createdBy: input.actorStaffId, approvalRequestId: null });
+  }
+
+  /**
    * Spreads and fees stay within `pricing.max_spread_fee_ppm` (P3-56). Checked for every way in: the
    * spread / fee request, a generic setting request, when it is made and again when it is approved.
    */

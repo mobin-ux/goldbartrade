@@ -11,6 +11,7 @@ import type { HandlerResult } from '../../../platform/idempotency/idempotency.se
 import { iso, okResult, refusal } from '../../common/results.js';
 import { DepositService } from '../../payments/application/deposit.service.js';
 import { WithdrawalService } from '../../payments/application/withdrawal.service.js';
+import { WalletAdjustmentService } from '../../wallet/wallet-adjustment.service.js';
 import { WalletService } from '../../wallet/wallet.service.js';
 import { BankInstrumentService } from './bank-instrument.service.js';
 import { CustomerWatchService } from './customer-watch.service.js';
@@ -40,6 +41,7 @@ export class CustomerDirectoryService {
     @Inject(KycService) private readonly kyc: KycService,
     @Inject(CustomerWatchService) private readonly watch: CustomerWatchService,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(WalletAdjustmentService) private readonly adjustments: WalletAdjustmentService,
   ) {}
 
   async detail(customerId: string): Promise<JsonValue | null> {
@@ -49,7 +51,7 @@ export class CustomerDirectoryService {
       .where('id', '=', customerId)
       .executeTakeFirst();
     if (!c) return null;
-    const [profile, wallet, deposits, withdrawals, instruments, kyc, watch, transactions, used, security, activity, notes, orders] = await Promise.all([
+    const [profile, wallet, deposits, withdrawals, instruments, kyc, watch, transactions, used, security, activity, notes, orders, adjustments] = await Promise.all([
       this.kyc.profile({ id: c.id, mobileE164: c.mobile_e164 }, maskMobile),
       this.wallet.getWallet(c.id),
       this.deposits.staffList({ customerId: c.id }),
@@ -63,6 +65,7 @@ export class CustomerDirectoryService {
       this.activity(c.id),
       this.notes(c.id),
       this.db.selectFrom('orders').select(sql<string>`count(*)`.as('n')).where('customer_id', '=', c.id).executeTakeFirstOrThrow(),
+      this.adjustments.listForStaff(c.id),
     ]);
     return {
       profile,
@@ -74,6 +77,7 @@ export class CustomerDirectoryService {
       memberSince: c.created_at.toISOString(),
       watched: watch !== null,
       transactions,
+      adjustments,
       limitsUsedToday: used,
       security,
       activity,

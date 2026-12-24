@@ -5,6 +5,7 @@ import type { Db } from '../../../../db/kysely.js';
 import { KYSELY } from '../../../../db/tokens.js';
 import { HedgeService } from '../../../company/hedging/application/hedge.service.js';
 import { LedgerService } from '../../../money-core/ledger/application/ledger.service.js';
+import { twoPersonRequired } from '../../../platform/approvals/application/two-person.js';
 import { freeLiquidity, segregationShortfall } from '../../../money-core/ledger/domain/cash-position.js';
 import { PricingService } from '../../../money-core/pricing/application/pricing.service.js';
 import { sellCapacity } from '../../../money-core/pricing/application/sell-capacity.js';
@@ -40,13 +41,14 @@ export class DashboardService {
    * market state and the published prices. Read-only; every signed-in staff member may read it.
    */
   async shell(staff: { id: string; displayName: string; roleCode: string }): Promise<StaffShell> {
-    const [queues, market, latest, now, window, role] = await Promise.all([
+    const [queues, market, latest, now, window, role, twoPerson] = await Promise.all([
       this.queues(),
       this.market.getStatus(this.db),
       this.pricing.getLatestPublished(),
       this.pricing.dbNow(),
       this.pricing.stalenessSeconds(),
       this.db.selectFrom('roles').select('name_fa').where('code', '=', staff.roleCode).executeTakeFirst(),
+      twoPersonRequired(this.db),
     ]);
     const order = new Map(INSTRUMENT_CODES.map((code, i) => [code, i]));
     return {
@@ -60,6 +62,7 @@ export class DashboardService {
         delivery: queues.deliveriesNew,
         support: queues.ticketsOpen,
       },
+      twoPersonRequired: twoPerson,
       market: { open: market.open, closesAt: market.closesAt, nextOpenAt: market.nextOpenAt },
       prices: [...latest]
         .sort((a, b) => (order.get(a.instrumentCode) ?? 0) - (order.get(b.instrumentCode) ?? 0))

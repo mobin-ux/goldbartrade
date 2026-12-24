@@ -94,6 +94,7 @@ describe('customer screens', () => {
       '/v1/orders': { orders: [ORDER] },
       '/v1/deposits': { deposits: [{ ...DEPOSIT, state: 'UNDER_REVIEW', decidedAt: null }] },
       '/v1/withdrawals': { withdrawals: [WITHDRAWAL] },
+      '/v1/wallet/adjustments': { adjustments: [{ id: WITHDRAWAL.id, unit: 'XAU750_MG', direction: 'DEBIT', amount: '1250', createdAt: WITHDRAWAL.createdAt }] },
     });
     render(<App router={createAppRouter(createMemoryHistory({ initialEntries: ['/transactions'] }))} />);
     expect(await screen.findByText('خرید طلا')).toBeTruthy();
@@ -101,7 +102,10 @@ describe('customer screens', () => {
     expect(screen.getByText('+۱۰٬۰۰۰٬۰۰۰')).toBeTruthy();
     expect(screen.getByText('در حال بررسی')).toBeTruthy();
     expect(screen.getByText('ناموفق')).toBeTruthy();
+    expect(screen.getByText('اصلاح موجودی')).toBeTruthy();
+    expect(screen.getByText('–۱٫۲۵۰')).toBeTruthy();
     fireEvent.click(screen.getByRole('radio', { name: 'واریز' }));
+    expect(screen.queryByText('اصلاح موجودی')).toBeNull();
     expect(screen.queryByText('خرید طلا')).toBeNull();
     expect(screen.getByText('واریز تومان')).toBeTruthy();
   });

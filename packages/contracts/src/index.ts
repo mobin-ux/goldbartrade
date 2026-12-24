@@ -331,6 +331,8 @@ export const APPROVAL_TYPES = [
   'CLOSE_BUSINESS_DAY',
   // Admin slice E2: a new authenticator secret (and optionally a temporary password)
   'RESET_STAFF_2FA',
+  // P6-65: a manual change of a customer's balance
+  'ADJUST_CUSTOMER_BALANCE',
 ] as const;
 export type ApprovalType = (typeof APPROVAL_TYPES)[number];
 
@@ -538,6 +540,42 @@ export const depositViewSchema = z.object({
 });
 export type DepositView = z.infer<typeof depositViewSchema>;
 
+/**
+ * Approving a receipt. `withoutBankRecord` states in so many words that nobody saw the payment in the
+ * bank (P6-66); without it, a receipt with no bank line is refused.
+ */
+export const depositApproveSchema = z.object({ withoutBankRecord: z.boolean().optional() }).strict();
+export type DepositApprove = z.infer<typeof depositApproveSchema>;
+
+/** Manual change of a customer's free balance (P6-65), in the unit's smallest part (Rial, mg, pieces). */
+export const WALLET_ADJUSTMENT_UNITS = ['IRR', 'XAU750_MG', 'EMAMI_PC'] as const;
+export type WalletAdjustmentUnit = (typeof WALLET_ADJUSTMENT_UNITS)[number];
+export const WALLET_ADJUSTMENT_DIRECTIONS = ['CREDIT', 'DEBIT'] as const;
+export const walletAdjustmentRequestSchema = z
+  .object({
+    unit: z.enum(WALLET_ADJUSTMENT_UNITS),
+    direction: z.enum(WALLET_ADJUSTMENT_DIRECTIONS),
+    amount: z.string().regex(/^[1-9][0-9]{0,14}$/, 'must be a positive integer'),
+    reason: z.string().trim().min(3).max(500),
+  })
+  .strict();
+export type WalletAdjustmentRequest = z.infer<typeof walletAdjustmentRequestSchema>;
+/** What waits for approval; the server fills in the customer and checks the name again. */
+export const walletAdjustmentPayloadSchema = walletAdjustmentRequestSchema.extend({ customerId: uuidSchema, customerName: z.string().nullable() }).strict();
+export type WalletAdjustmentPayload = z.infer<typeof walletAdjustmentPayloadSchema>;
+
+export const walletAdjustmentViewSchema = z.object({
+  id: uuidSchema,
+  unit: z.enum(WALLET_ADJUSTMENT_UNITS),
+  direction: z.enum(WALLET_ADJUSTMENT_DIRECTIONS),
+  amount: integerStringSchema,
+  createdAt: z.string(),
+});
+export type WalletAdjustmentView = z.infer<typeof walletAdjustmentViewSchema>;
+export const walletAdjustmentListResponseSchema = z.object({ adjustments: z.array(walletAdjustmentViewSchema) });
+export const staffWalletAdjustmentSchema = walletAdjustmentViewSchema.extend({ reason: z.string(), requestedByName: z.string(), approvedByName: z.string() });
+export type StaffWalletAdjustment = z.infer<typeof staffWalletAdjustmentSchema>;
+
 export const depositRejectSchema = z.object({
   reason: z.enum(DEPOSIT_REJECT_REASONS),
   note: z.string().max(500).optional(),
@@ -549,6 +587,8 @@ export const STAFF_DEPOSIT_GROUPS = ['pending', 'approved', 'rejected'] as const
 export type StaffDepositGroup = (typeof STAFF_DEPOSIT_GROUPS)[number];
 
 export const staffDepositRowSchema = depositViewSchema.extend({
+  /** `WAIVED`: approved without a bank record. Customers read `MATCHED`. */
+  statementCheck: z.enum(['PENDING', 'MATCHED', 'AMOUNT_MISMATCH', 'WAIVED']),
   /** Short display reference ("D-" + the id's last six hex digits); the id stays the key. */
   ref: z.string(),
   customerId: uuidSchema,
@@ -577,7 +617,10 @@ export const staffDepositRowSchema = depositViewSchema.extend({
       confirmedByFile: z.boolean(),
     })
     .nullable(),
-  /** Who linked or typed the bank line by hand: never allowed to approve this deposit. */
+  /** Who approved it without a bank record (P6-66), if anyone did. */
+  bankWaivedBy: uuidSchema.nullable(),
+  bankWaivedByName: z.string().nullable(),
+  /** Who linked or typed the bank line by hand. */
   bankLineBy: uuidSchema.nullable(),
   bankLineByName: z.string().nullable(),
   /** Another hand-recorded line of the same amount is not in any bank file yet: could be the same payment. */
@@ -1646,6 +1689,8 @@ export const staffShellSchema = z.object({
     /** Support tickets waiting for a staff answer (OPEN). */
     support: z.number().int(),
   }),
+  /** Off when the general manager switched the two-person rule off (P1-15). */
+  twoPersonRequired: z.boolean(),
   market: z.object({ open: z.boolean(), closesAt: z.string().nullable(), nextOpenAt: z.string().nullable() }),
   prices: z.array(
     z.object({
@@ -2073,9 +2118,9 @@ export const AUDIT_SECTION_PREFIXES: Readonly<Record<Exclude<AuditSection, 'othe
   deposit: ['deposit.'],
   withdrawal: ['withdrawal.', 'payout_batch.'],
   vault: ['safe.', 'vault_count.', 'inventory.'],
-  settings: ['setting.', 'market.'],
+  settings: ['setting.', 'market.', 'two_person_rule.'],
   kyc: ['kyc.'],
-  customers: ['customer.', 'bank_instrument.'],
+  customers: ['customer.', 'bank_instrument.', 'wallet.'],
   hedging: ['hedge.', 'counterparty.', 'counterparty_statement.'],
   reconciliation: ['reconciliation.', 'business_day.', 'bank_statement.', 'ledger.'],
   finance: ['finance.', 'expense.', 'capital.', 'treasury.', 'report.'],
@@ -3397,7 +3442,7 @@ export type BusinessDayDetail = z.infer<typeof businessDayDetailSchema>;
 const caseNoteSchema = z.string().trim().min(1).max(1000);
 
 /** Manual match (P5-20 b, c): the line and the movement that caused it; amounts must agree. */
-export const MANUAL_MATCH_KINDS = ['withdrawal', 'treasury_transfer', 'expense', 'capital_movement', 'hedge_cash_leg'] as const;
+export const MANUAL_MATCH_KINDS = ['deposit', 'withdrawal', 'treasury_transfer', 'expense', 'capital_movement', 'hedge_cash_leg'] as const;
 export const caseMatchSchema = z.object({
   lineId: uuidSchema,
   movement: z.object({ kind: z.enum(MANUAL_MATCH_KINDS), id: uuidSchema }),
@@ -3667,6 +3712,24 @@ export type AdminSettingsView = z.infer<typeof adminSettingsViewSchema>;
 /** A save from AdminSettings: only the fields the member changed. */
 export const adminSettingsChangeSchema = adminSettingValuesSchema.partial().strict();
 export type AdminSettingsChange = z.infer<typeof adminSettingsChangeSchema>;
+
+/** The two-person rule (P1-15): one switch for every process that asks for a second person. */
+export const twoPersonRuleViewSchema = z.object({
+  required: z.boolean(),
+  /** Null until somebody changed it. */
+  changedAt: z.string().nullable(),
+  changedByName: z.string().nullable(),
+  /** The general manager only. */
+  canChange: z.boolean(),
+});
+export type TwoPersonRuleView = z.infer<typeof twoPersonRuleViewSchema>;
+
+/** Switching it off also needs the general manager's authenticator code. */
+export const twoPersonRuleChangeSchema = z
+  .object({ required: z.boolean(), totp: z.string().regex(/^[0-9]{6}$/, 'must be 6 digits').optional() })
+  .strict()
+  .refine((b) => b.required || b.totp !== undefined, { message: 'the authenticator code is required to switch the rule off', path: ['totp'] });
+export type TwoPersonRuleChange = z.infer<typeof twoPersonRuleChangeSchema>;
 
 export const journalListQuerySchema = z.object({
   /** Journals with a lower number than this (paging back). */

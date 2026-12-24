@@ -504,7 +504,7 @@ export class StaffAdminService {
   // ---------------------------------------------------------------------------
 
   private async submit(trx: Db, maker: StaffActor, type: string, payload: JsonValue, meta: RequestMeta): Promise<HandlerResult> {
-    const r = await this.approvals.submit(trx, maker, { type, payload }, meta);
+    const r = await this.approvals.request(trx, maker, { type, payload }, meta);
     if (!r.ok) return refuse(r.status, r.code, r.message);
     return { status: 202, body: { approval: { id: r.value.id, type, state: r.value.state } } };
   }

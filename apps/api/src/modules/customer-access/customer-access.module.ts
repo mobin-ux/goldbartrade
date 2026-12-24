@@ -1,5 +1,7 @@
-import { Module } from '@nestjs/common';
+import { Inject, Module, type OnModuleInit } from '@nestjs/common';
 import { LedgerModule } from '../money-core/ledger/ledger.module.js';
+import { ApprovalHandlerRegistry } from '../platform/approvals/application/approval-handler.registry.js';
+import { ApprovalsModule } from '../platform/approvals/approvals.module.js';
 import { AuditModule } from '../platform/audit/audit.module.js';
 import { IdempotencyModule } from '../platform/idempotency/idempotency.module.js';
 import { IdentityModule } from '../platform/identity-access/identity.module.js';
@@ -30,12 +32,13 @@ import { PriceAlertOutboxConsumer, PriceAlertService } from './price-alerts/pric
 import { PriceAlertsController } from './price-alerts/price-alerts.controller.js';
 import { CustomerPaymentsController } from './payments/http/customer-payments.controller.js';
 import { StaffDepositsController, StaffWithdrawalsController } from './payments/http/staff-payments.controller.js';
+import { AdjustCustomerBalanceHandler, WalletAdjustmentService } from './wallet/wallet-adjustment.service.js';
 import { WalletController } from './wallet/wallet.controller.js';
 import { WalletService } from './wallet/wallet.service.js';
 
 /** Layer 3 — customer access: KYC/AML, bank instruments, payments, wallet, notifications (Phase 2). */
 @Module({
-  imports: [IdentityModule, LedgerModule, AuditModule, OutboxModule, SettingsModule, IdempotencyModule],
+  imports: [IdentityModule, LedgerModule, ApprovalsModule, AuditModule, OutboxModule, SettingsModule, IdempotencyModule],
   controllers: [
     WalletController,
     CustomerPaymentsController,
@@ -52,6 +55,7 @@ import { WalletService } from './wallet/wallet.service.js';
     PiiCipher,
     CustomerContextLoader,
     WalletService,
+    WalletAdjustmentService,
     KycService,
     BankInstrumentService,
     CustomerDirectoryService,
@@ -83,4 +87,13 @@ import { WalletService } from './wallet/wallet.service.js';
     NotificationOutboxConsumer,
   ],
 })
-export class CustomerAccessModule {}
+export class CustomerAccessModule implements OnModuleInit {
+  constructor(
+    @Inject(ApprovalHandlerRegistry) private readonly registry: ApprovalHandlerRegistry,
+    @Inject(WalletAdjustmentService) private readonly adjustments: WalletAdjustmentService,
+  ) {}
+
+  onModuleInit(): void {
+    this.registry.register('ADJUST_CUSTOMER_BALANCE', new AdjustCustomerBalanceHandler(this.adjustments));
+  }
+}

@@ -69,6 +69,7 @@ const SIGNED_IN: Record<string, unknown> = {
   'GET /v1/profile': { profile: { customerId: id(9), mobileMasked: '0912***6789', level: 'L1', firstName: 'علی', lastName: 'محمدی', nationalIdMasked: '001****678', status: 'ACTIVE' } },
   'GET /v1/orders': { orders: [] },
   'GET /v1/withdrawals': { withdrawals: [] },
+  'GET /v1/wallet/adjustments': { adjustments: [] },
   'GET /v1/notifications': { notifications: [], unread: 0 },
   'GET /v1/preferences': { preferences: { notifyTransactions: true, notifyPriceAlerts: true, notifyNews: true, hideBalances: false, buyUnit: 'TOMAN' } },
   'GET /v1/broadcasts/banner': { banner: null },

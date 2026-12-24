@@ -15,6 +15,7 @@ import {
   type StaffActor,
 } from '../domain/approval.types.js';
 import { ApprovalHandlerRegistry } from './approval-handler.registry.js';
+import { twoPersonRequired } from './two-person.js';
 
 const NO_META: RequestMeta = { ip: null, userAgent: null };
 
@@ -48,7 +49,8 @@ function toRecord(row: ApprovalRow): ApprovalRecord {
 /**
  * Generic maker-checker module (brief §13). Stores the exact command, the maker, the checker and
  * the outcome; approval executes the stored command in ONE transaction. The maker can never decide
- * their own request (service guard here + `approval_maker_not_checker` CHECK in the database).
+ * their own request (service guard here + the `approval_maker_not_checker` trigger in the database)
+ * unless the general manager switched the two-person rule off (P1-15).
  *
  * Every method takes the caller's transaction (`trx`) and returns a `ServiceResult` for expected
  * failures so the caller can commit audit rows written before the refusal.
@@ -116,6 +118,29 @@ export class ApprovalsService {
     return { ok: true, value: toRecord(row) };
   }
 
+  /** `submit`, then `settle`: for callers with nothing of their own to record in between. */
+  async request(
+    trx: Db,
+    maker: StaffActor,
+    input: { type: string; payload: JsonValue },
+    meta: RequestMeta = NO_META,
+  ): Promise<ServiceResult<ApprovalRecord>> {
+    const submitted = await this.submit(trx, maker, input, meta);
+    return submitted.ok ? this.settle(trx, maker, submitted.value, meta) : submitted;
+  }
+
+  /**
+   * With the two-person rule off, a maker who may approve carries out their own request at once. A
+   * maker without that permission still waits for someone who has it: the switch removes the second
+   * person, never a permission.
+   */
+  async settle(trx: Db, maker: StaffActor, record: ApprovalRecord, meta: RequestMeta = NO_META): Promise<ServiceResult<ApprovalRecord>> {
+    if (!maker.permissions.has(CHECKER_PERMISSION) || (await twoPersonRequired(trx))) {
+      return { ok: true, value: record };
+    }
+    return this.approve(trx, maker, record.id, meta);
+  }
+
   async approve(trx: Db, checker: StaffActor, id: string, meta: RequestMeta = NO_META): Promise<ServiceResult<ApprovalRecord>> {
     const gate = await this.lockForDecision(trx, checker, id, meta, 'approve');
     if (!gate.ok) {
@@ -144,7 +169,7 @@ export class ApprovalsService {
         entityType: 'approval_request',
         entityId: row.id,
         before: { state: row.state },
-        after: { state: to, type: row.type, makerId: row.maker_id },
+        after: { state: to, type: row.type, makerId: row.maker_id, ...(row.maker_id === checker.id ? { onePerson: true } : {}) },
         ip: meta.ip,
         userAgent: meta.userAgent,
       },
@@ -184,7 +209,7 @@ export class ApprovalsService {
         entityType: 'approval_request',
         entityId: row.id,
         before: { state: row.state },
-        after: { state: to, type: row.type, makerId: row.maker_id },
+        after: { state: to, type: row.type, makerId: row.maker_id, ...(row.maker_id === checker.id ? { onePerson: true } : {}) },
         ip: meta.ip,
         userAgent: meta.userAgent,
       },
@@ -232,7 +257,7 @@ export class ApprovalsService {
     return new Map(rows.map((r) => [r.id, r.display_name]));
   }
 
-  /** Shared guards for approve/reject: permission, row lock, state, maker != checker. */
+  /** Shared guards for approve/reject: permission, row lock, state, maker != checker (while the rule is on). */
   private async lockForDecision(
     trx: Db,
     checker: StaffActor,
@@ -255,7 +280,7 @@ export class ApprovalsService {
     if (row.state !== 'PENDING') {
       return fail(409, ErrorCode.APPROVAL_NOT_PENDING, `Approval request is already ${row.state}`);
     }
-    if (isSelfApproval(row.maker_id, checker.id)) {
+    if (isSelfApproval(row.maker_id, checker.id) && (await twoPersonRequired(trx))) {
       await this.audit.append(
         {
           actorType: 'staff',

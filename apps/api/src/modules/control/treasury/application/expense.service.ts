@@ -233,9 +233,9 @@ export class ExpenseService {
   // -------------------------------------------------------------------------
 
   private async submit(trx: Db, staff: TreasuryActor, type: 'RECORD_EXPENSE' | 'CAPITAL_MOVEMENT', payload: JsonValue, meta: RequestMeta): Promise<HandlerResult> {
-    const r = await this.approvals.submit(trx, staff, { type, payload }, meta);
+    const r = await this.approvals.request(trx, staff, { type, payload }, meta);
     if (!r.ok) return { status: r.status, body: errorBody(r.code, r.message) };
-    return okResult(202, { approval: { id: r.value.id, type, state: 'PENDING' } });
+    return okResult(202, { approval: { id: r.value.id, type, state: r.value.state } });
   }
 
   private async operatingAccount(trx: Db, id: string | undefined): Promise<{ ok: true; value: OperatingAccount } | Refusal> {

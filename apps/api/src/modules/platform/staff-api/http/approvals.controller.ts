@@ -76,7 +76,7 @@ export class ApprovalsController {
       { actor: { type: 'staff', id: staff.id }, key, endpoint: 'POST /v1/staff/approvals', request: body },
       async (trx) =>
         toHandlerResult(
-          await this.approvals.submit(
+          await this.approvals.request(
             trx,
             { id: staff.id, permissions: staff.permissions },
             { type: body.type, payload: body.payload as JsonValue },

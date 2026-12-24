@@ -22,6 +22,7 @@ import { Alert, Dialog } from '@sharghi/ui';
 import { useState, type ReactNode } from 'react';
 import { useStaffAction, useStaffQuery } from '../api.js';
 import * as I from '../icons.js';
+import { sentOrApplied, useRuleText } from '../two-person.js';
 import {
   AdmCard,
   AdmPageHead,
@@ -386,7 +387,7 @@ function Detail({ id, onFlash }: { id: string; onFlash: (m: string) => void }) {
         <SuspendDialog
           c={c}
           onClose={() => setDialog(null)}
-          onDone={() => onFlash(t('admin.counterparties.sentForSecond'))}
+          onDone={onFlash}
         />
       ) : null}
     </div>
@@ -474,6 +475,7 @@ function TermsDialog({
   onClose: () => void;
   onFlash: (m: string) => void;
 }) {
+  const rule = useRuleText();
   const save = useStaffAction(CP_KEY);
   const credit = useStaffAction(CP_KEY);
   const [mode, setMode] = useState(c.settlementTerms.mode);
@@ -574,7 +576,7 @@ function TermsDialog({
             label={t('admin.counterparties.form.creditToman')}
             value={limit}
             onChange={setLimit}
-            hint={t('admin.counterparties.creditHint')}
+            hint={rule('admin.counterparties.creditHint')}
           />
           <div className="adm-field">
             <label htmlFor="cp-reason" className="adm-field__label">
@@ -594,18 +596,16 @@ function TermsDialog({
             className="adm-btn adm-btn--secondary"
             disabled={credit.busy || limit === '' || reason.trim() === ''}
             onClick={async () => {
-              if (
-                (await credit.run(`/v1/staff/counterparties/${c.id}/credit`, {
-                  creditLimitIrr: tomanToRialString(limit),
-                  reason: reason.trim(),
-                })) === null
-              )
-                return;
+              const res = await credit.run(`/v1/staff/counterparties/${c.id}/credit`, {
+                creditLimitIrr: tomanToRialString(limit),
+                reason: reason.trim(),
+              });
+              if (res === null) return;
               onClose();
-              onFlash(t('admin.counterparties.sentForSecond'));
+              onFlash(sentOrApplied(res, 'admin.counterparties.sentForSecond'));
             }}
           >
-            {t('admin.counterparties.saveForSecond')}
+            {rule('admin.counterparties.saveForSecond')}
           </button>
           {credit.error ? <Alert tone="danger" title={credit.error} /> : null}
         </div>
@@ -621,8 +621,9 @@ function SuspendDialog({
 }: {
   c: CounterpartyDetail;
   onClose: () => void;
-  onDone: () => void;
+  onDone: (message: string) => void;
 }) {
+  const rule = useRuleText();
   const action = useStaffAction(CP_KEY);
   const [reason, setReason] = useState('');
   const suspended = c.status === 'SUSPENDED';
@@ -644,25 +645,23 @@ function SuspendDialog({
             className={`adm-btn ${suspended ? 'adm-btn--primary' : 'adm-btn--danger'}`}
             disabled={action.busy || reason.trim() === ''}
             onClick={async () => {
-              if (
-                (await action.run(
-                  `/v1/staff/counterparties/${c.id}/${suspended ? 'reactivate' : 'suspend'}`,
-                  { reason: reason.trim() },
-                )) === null
-              )
-                return;
+              const res = await action.run(
+                `/v1/staff/counterparties/${c.id}/${suspended ? 'reactivate' : 'suspend'}`,
+                { reason: reason.trim() },
+              );
+              if (res === null) return;
               onClose();
-              onDone();
+              onDone(sentOrApplied(res, 'admin.counterparties.sentForSecond'));
             }}
           >
-            {t('admin.counterparties.saveForSecond')}
+            {rule('admin.counterparties.saveForSecond')}
           </button>
         </>
       }
     >
       <div className="adm-dlg__body">
         <p className="adm-dlg__text">
-          {t(
+          {rule(
             suspended ? 'admin.counterparties.reactivateText' : 'admin.counterparties.suspendText',
           )}
         </p>
@@ -686,6 +685,7 @@ function SuspendDialog({
 }
 
 function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const rule = useRuleText();
   const action = useStaffAction(CP_KEY);
   const [name, setName] = useState('');
   const [type, setType] = useState<CounterpartyType>('WHOLESALE');
@@ -796,7 +796,7 @@ function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
           label={t('admin.counterparties.form.creditToman')}
           value={credit}
           onChange={setCredit}
-          hint={t('admin.counterparties.creditHint')}
+          hint={rule('admin.counterparties.creditHint')}
         />
         {action.error ? <Alert tone="danger" title={action.error} /> : null}
       </div>
